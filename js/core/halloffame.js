@@ -2,7 +2,7 @@
 // Хранится в localStorage отдельно от турнира и карьеры.
 
 const HALL_KEY = 'footballSimPro.hall';
-const HALL_LIMIT = 50;
+const HALL_LIMIT = 250;
 
 function readHall() {
     try {

@@ -631,6 +631,9 @@ body.fs-lock { overflow: hidden; }
 .stand-flag { position: absolute; z-index: 2; width: 16px; height: 10px; border-radius: 1px; pointer-events: none; transform-origin: left center;
     background: linear-gradient(180deg, var(--c1) 50%, var(--c2) 50%); animation: flagWave 0.5s ease-in-out infinite alternate; box-shadow: -1px 0 0 #ddd; }
 @keyframes flagWave { from { transform: skewY(-8deg) scaleX(0.92); } to { transform: skewY(8deg) scaleX(1); } }
+.stand-flag { display: grid; place-items: center; width: 22px; height: 19px; border: 1px solid rgba(255,255,255,.72); border-radius: 5px 5px 8px 8px; background: linear-gradient(180deg, #f8fafc, #cbd5e1); box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.stand-flag::after { content: none; }
+.stand-flag .crest { --size: 14px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
 .stadium.pulse { animation: standsPulse 0.25s ease-in-out 8 alternate; }
 @keyframes standsPulse { to { background-position: 0 -1px, 3.5px 2.5px, 1.7px 4px, 0 0; } }
 @media (max-width: 600px) { .stadium { padding: 8px; } }
@@ -712,6 +715,32 @@ body.fs-lock { overflow: hidden; }
 .chron-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .chron-dots { display: flex; gap: 5px; } .chron-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 0, 0, 0.2); } .chron-dots i.on { background: #b8860b; }
 .chron-box .eleven-pitch .eleven-p b, .chron-box .eleven-pitch .eleven-p small { color: #fff; }
+
+/* ===== Контраст светлой темы в таблицах и игровых карточках ===== */
+body.theme-light .table-container th,
+body.theme-light .stats-table th { background: var(--surface-2); }
+body.theme-light .table-container tr:hover td,
+body.theme-light .stats-table tbody tr:hover td { background: rgba(15, 25, 45, 0.045); }
+body.theme-light .pc-tile:not(.rt-top):not(.rt-good):not(.rt-mid):not(.rt-low) {
+    background: var(--surface-2); border: 1px solid var(--line);
+}
+body.theme-light .pc-D { background: var(--surface-3); color: var(--text-2); }
+body.theme-light .pc-W { color: #13753b; }
+body.theme-light .pc-L { color: #a92332; }
+body.theme-light .badge-injury { color: #a92332; }
+body.theme-light .ua-item b { color: #a92332; }
+body.theme-light .f-hot { color: #087ba8; }
+body.theme-light .f-down { color: #a65b00; }
+body.theme-light .f-cold { color: #b42332; }
+body.theme-light .m-bad { color: #925000; }
+body.theme-light .m-awful { color: #a92332; }
+body.theme-light .hall-row, body.theme-light .series-lines { color: var(--text); }
+body.theme-light .bracket-round-title { color: var(--text-2); }
+body.theme-light .ucl-table tr.ucl-out td { opacity: 1; color: var(--muted); }
+body.theme-light .ucl-table tr.ucl-cut td { border-bottom-color: rgba(15, 25, 45, 0.24); }
+body.theme-light.theme-ucl .champion-box-v2,
+body.theme-light.theme-uel .champion-box-v2,
+body.theme-light.theme-uecl .champion-box-v2 { background: var(--surface-2); color: var(--text); border-color: var(--line); }
 
 /* ===== Окна поверх экрана: всегда помещаются, крестик всегда виден ===== */
 .confirm-overlay { overflow-y: auto; place-items: safe center; }

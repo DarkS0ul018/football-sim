@@ -82,7 +82,7 @@ function serializeMatch(m) {
     return {
         id: m.id, t1: m.team1.id, t2: m.team2.id, legs: m.legs, stage: m.stage,
         roundName: m.roundName, roundIndex: m.roundIndex,
-        isFinished: m.isFinished, isFinal: m.isFinal,
+        isFinished: m.isFinished, isFinal: m.isFinal, isStageOnly: !!m.isStageOnly,
         leg1: m.leg1, leg2: m.leg2, currentLeg: m.currentLeg,
         score1: m.score1, score2: m.score2, penalties: m.penalties,
         winner: m.winner ? m.winner.id : null, isAutoSimulated: m.isAutoSimulated, extraTime: m.extraTime, matchday: m.matchday || null,
@@ -93,7 +93,7 @@ function serializeMatch(m) {
 function deserializeMatch(d, teamById) {
     const m = new Match(d.id, teamById(d.t1), teamById(d.t2), d.legs, d.stage, d.roundName, d.roundIndex);
     Object.assign(m, {
-        isFinished: d.isFinished, isFinal: d.isFinal,
+        isFinished: d.isFinished, isFinal: d.isFinal, isStageOnly: !!d.isStageOnly,
         leg1: d.leg1, leg2: d.leg2, currentLeg: d.currentLeg,
         score1: d.score1, score2: d.score2, penalties: d.penalties,
         winner: d.winner === null ? null : teamById(d.winner),
@@ -122,6 +122,7 @@ function saveGame() {
         savedAt: Date.now(),
         settings: state.settings,
         teams: state.teams.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, rating: t.rating, stats: t.stats })),
+        extraTeams: (state.extraTeams || []).map(t => ({ id: t.id, name: t.name, emoji: t.emoji, rating: t.rating, stats: t.stats })),
         groups: state.groups.map(g => g.map(t => t.id)),
         groupMatches: state.settings.mode === 'groups' ? [] : state.groupMatches.map(ref),
         currentMatches: state.matches.map(ref),
@@ -170,7 +171,12 @@ function loadGame(id = currentSlotId) {
 
     state.settings = data.settings;
     state.teams = data.teams.map(d => Object.assign(new Team(d.id, d.name, d.emoji, d.rating), { stats: d.stats }));
-    const teamById = id => state.teams.find(t => t.id === id);
+    state.extraTeams = (data.extraTeams || []).map(d => {
+        const team = new Team(d.id, d.name, d.emoji, d.rating);
+        team.stats = d.stats || team.stats;
+        return team;
+    });
+    const teamById = id => getTeamById(id);
 
     const matches = data.matches.map(d => deserializeMatch(d, teamById));
     state.groups = data.groups.map(g => g.map(teamById));

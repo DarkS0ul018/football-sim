@@ -37,9 +37,26 @@ function validateTeamData(name, squad, rating, emoji) {
     return { errors, warnings };
 }
 
+// Полнота официальных составов чемпионатов 2026/27 и наличие клубных данных.
+function validateTop5Leagues() {
+    const expected = { eng: 20, esp: 20, ita: 20, ger: 18, fra: 18 };
+    return Object.entries(TOP5_LEAGUES || {}).map(([id, league]) => {
+        const errors = [], seen = new Set();
+        league.teams.forEach(name => {
+            if (seen.has(name)) errors.push(`повтор команды «${name}»`);
+            seen.add(name);
+            if (!worldTeams.names.includes(name)) errors.push(`нет в общем списке клубов: «${name}»`);
+            if (!SQUADS.world[name]) errors.push(`нет состава: «${name}»`);
+            if (CLUB_COUNTRY[name] !== league.country) errors.push(`неверная страна клуба «${name}»`);
+        });
+        if (league.teams.length !== expected[id]) errors.push(`в лиге ${league.teams.length} клубов, ожидается ${expected[id]}`);
+        return { id, title: league.title, count: league.teams.length, expected: expected[id], errors };
+    });
+}
+
 // Полная проверка всех данных игры
 function validateGameData() {
-    const report = { teams: [], crossTeam: [], summary: { teams: 0, players: 0, errors: 0, warnings: 0 } };
+    const report = { teams: [], crossTeam: [], top5: [], summary: { teams: 0, players: 0, errors: 0, warnings: 0 } };
     const playerTeams = new Map();
     [['world', worldTeams], ['russia', russianTeams]].forEach(([type, data]) => {
         data.names.forEach((name, i) => {
@@ -53,7 +70,9 @@ function validateGameData() {
             });
         });
         Object.keys(SQUADS[type] || {}).forEach(name => {
-            if (!data.names.includes(name)) report.crossTeam.push(`Состав «${name}» есть, но команды нет в списке`);
+            // Легендарные составы намеренно не входят в текущие списки клубов.
+            const isLegacy = type === 'world' && typeof isLegendTeam === 'function' && isLegendTeam(name);
+            if (!data.names.includes(name) && !isLegacy) report.crossTeam.push(`Состав «${name}» есть, но команды нет в списке`);
         });
     });
     playerTeams.forEach((teams, player) => {
@@ -72,5 +91,8 @@ function validateGameData() {
     report.summary.players = playerTeams.size;
     report.summary.errors = report.teams.reduce((s, t) => s + t.errors.length, 0);
     report.summary.warnings = report.teams.reduce((s, t) => s + t.warnings.length, 0) + report.crossTeam.length;
+    report.top5 = validateTop5Leagues();
+    report.summary.top5Passed = report.top5.filter(l => !l.errors.length).length;
+    report.summary.top5Errors = report.top5.reduce((s, l) => s + l.errors.length, 0);
     return report;
 }

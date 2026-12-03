@@ -2,6 +2,7 @@
 
 const state = {
     teams: [],              // все команды турнира (Team)
+    extraTeams: [],         // команды из прошлых этапов той же серии, нужны для общей статистики
     matches: [],            // матчи текущего этапа (Match)
     groups: [],             // группы: массивы Team
     groupMatches: [],       // матчи группового этапа (нужны для тай-брейков и после выхода из групп)
@@ -38,6 +39,7 @@ class Match {
         this.roundIndex = roundIndex;
         this.isFinished = false;
         this.isFinal = false;
+        this.isStageOnly = false;
         this.leg1 = { t1: 0, t2: 0 };
         this.leg2 = { t1: 0, t2: 0 };
         this.currentLeg = 1;
@@ -198,7 +200,7 @@ function initPlayerStats() {
 }
 
 function getTeamById(id) {
-    return state.teams.find(t => t.id === id) || null;
+    return state.teams.find(t => t.id === id) || (state.extraTeams || []).find(t => t.id === id) || null;
 }
 
 function addPlayerStat(teamId, playerNumber, field) {

@@ -58,7 +58,23 @@ function createTournament(settings, teamsPool, userTeamName = null) {
     state.stageDone = false;
     state.uclPhase = null;
     state.uclRanking = null;
-    state.teams = teamsPool.map((d, i) => new Team(i, d.name, d.emoji, d.rating));
+    // Участник может попасть в пул одновременно из нескольких источников (например, из квоты
+    // лиги и общего рейтинга). Оставляем первую запись, чтобы один клуб не занял два места.
+    const wanted = Math.max(0, Number(settings.count) || 0);
+    const unique = [], seen = new Set();
+    const addUnique = d => {
+        const key = String(d && d.name || '').trim().toLocaleLowerCase('ru-RU');
+        if (!key || seen.has(key) || unique.length >= wanted) return;
+        seen.add(key); unique.push(d);
+    };
+    (teamsPool || []).forEach(addUnique);
+    if (unique.length < wanted && typeof getTeamsData === 'function') {
+        const data = getTeamsData(settings.teamType);
+        data.names.forEach((name, i) => addUnique({ name, emoji: data.emojis[i] || '⚽', rating: teamRatings[name] || 70 }));
+    }
+    state.settings.count = unique.length;
+    state.teams = unique.map((d, i) => new Team(i, d.name, d.emoji, d.rating));
+    state.extraTeams = [];
     state.matches = [];
     state.groups = [];
     state.groupMatches = [];
@@ -139,7 +155,11 @@ function createGroups() {
     // Серия: группы заданы заранее (посев по корзинам, группы могут быть по 3–5 команд)
     if (state.settings.presetGroups) {
         const byName = n => state.teams.find(t => t.name === n);
-        state.groups = state.settings.presetGroups.map(g => g.map(byName).filter(Boolean));
+        const placed = new Set();
+        state.groups = state.settings.presetGroups.map(g => g.map(byName).filter(t => {
+            if (!t || placed.has(t.id)) return false;
+            placed.add(t.id); return true;
+        }));
     } else {
         const groupCount = state.settings.count / 4;
         state.groups = Array.from({ length: groupCount }, () => []);
@@ -189,9 +209,13 @@ function createKnockoutRound(teams, pairs = null, title = null) {
         for (let i = 0; i < shuffled.length; i += 2) pairs.push([shuffled[i], shuffled[i + 1]]);
     }
     // Кубок: клуб из лиги ниже принимает у себя
-    if (state.settings.lowerHosts) pairs = pairs.map(([a, b]) => (FNL_CLUBS.has(b.name) && !FNL_CLUBS.has(a.name) ? [b, a] : [a, b]));
+    if (state.settings.lowerHosts) {
+        const lower = new Set(state.settings.lowerHostNames || FNL_CLUBS);
+        pairs = pairs.map(([a, b]) => (lower.has(b.name) && !lower.has(a.name) ? [b, a] : [a, b]));
+    }
     const count = pairs.length * 2;
-    const roundName = title || (state.settings.pairsTitle && state.settings.presetPairs && !state.tournamentHistory.length ? state.settings.pairsTitle : getRoundName(count));
+    const stageLabel = state.settings.stageOnly ? (state.settings.pairsTitle || 'Стыковые матчи') : null;
+    const roundName = title || stageLabel || (state.settings.pairsTitle && state.settings.presetPairs && !state.tournamentHistory.length ? state.settings.pairsTitle : getRoundName(count));
     const roundIndex = getRoundIndex(count);
     const isFinal = count === 2 && !state.settings.stageOnly;
     const legs = isFinal ? 1 : state.settings.playoffLegs;
@@ -205,6 +229,7 @@ function createKnockoutRound(teams, pairs = null, title = null) {
     state.matches = pairs.map((pair, i) => {
         const match = new Match(i, pair[0], pair[1], legs, 'playoff', roundName, roundIndex);
         match.isFinal = isFinal;
+        match.isStageOnly = !!state.settings.stageOnly;
         return match;
     });
     state.tournamentHistory.push({ round: roundName, roundIndex, matches: state.matches });

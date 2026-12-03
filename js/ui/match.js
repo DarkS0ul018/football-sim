@@ -193,9 +193,9 @@ function setMatchInProgress(inProgress) {
 
 // ----- Лента событий -----
 const EVENT_ICONS = {
-    'goal': '⚽', 'shot': '🧤', 'shot-off': '💨', 'corner': '🚩', 'foul': '⚠️',
+    'goal': '⚽', 'shot': '🧤', 'shot-off': '💨', 'corner': '🚩', 'block': '🧱', 'foul': '⚠️',
     'card-yellow': '🟨', 'card-red': '🟥', 'substitution': '🔄', 'injury': '🚑',
-    'half': '⏱️', 'weather': '🌤️', 'freekick': '🎯', 'tactic': '📋', 'penalties': '🎲', 'penalty-goal': '✅', 'penalty-miss': '❌', 'finish': '🏁', 'comment': '🎙️', 'stoppage': '⏱️', 'offside': '🚩', 'var': '📺', 'post': '🥅'
+    'half': '⏱️', 'weather': '🌤️', 'freekick': '🎯', 'penalty-awarded': '⚪', 'tactic': '📋', 'penalties': '🎲', 'penalty-goal': '✅', 'penalty-miss': '❌', 'finish': '🏁', 'comment': '🎙️', 'stoppage': '⏱️', 'offside': '🚩', 'var': '📺', 'post': '🥅'
 };
 
 function addMatchEvent(match, minute, type, text, team = null, extraCls = '') {
@@ -500,7 +500,7 @@ function startSimulation(m) {
 }
 
 // ----- Быстрый результат: тот же движок, но без показа по минутам -----
-const KEY_EVENTS = new Set(['goal', 'card-red', 'penalty-miss', 'injury']);
+const KEY_EVENTS = new Set(['goal', 'card-red', 'penalty-miss', 'penalty-awarded', 'injury', 'corner', 'block', 'foul', 'freekick', 'offside']);
 
 function instantResult(m) {
     const legs = [];

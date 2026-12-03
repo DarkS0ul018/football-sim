@@ -66,19 +66,29 @@ celebrateGoal = function (side) {
 function showMatchIntro(m, done) {
     if (reduceMotion) { done(); return; }
     const kits = getMatchKits(m);
+    const sim = currentSim && currentSim.match === m ? currentSim : null;
     const intro = document.createElement('div');
     intro.className = 'match-intro';
     intro.style.setProperty('--kit1', kits.team1.primary);
+    intro.style.setProperty('--kit1b', kits.team1.secondary);
     intro.style.setProperty('--kit2', kits.team2.primary);
+    intro.style.setProperty('--kit2b', kits.team2.secondary);
     const stage = $('match-stage-info') ? $('match-stage-info').textContent : '';
-    intro.innerHTML = `
-        <div class="mi-side mi-home">${crestHtml(m.team1, 'xl')}<h2>${m.team1.name}</h2><div class="mi-form">${teamFormHtml(m.team1)}</div></div>
-        <div class="mi-side mi-away">${crestHtml(m.team2, 'xl')}<h2>${m.team2.name}</h2><div class="mi-form">${teamFormHtml(m.team2)}</div></div>
-        <div class="mi-vs"><b>VS</b><small>${stage}</small></div>`;
+    const side = (name, team, players, key) => `<section class="mi-side mi-${key}" style="--kit:${key === 'home' ? 'var(--kit1)' : 'var(--kit2)'};--kit-alt:${key === 'home' ? 'var(--kit1b)' : 'var(--kit2b)'}">
+        <header class="mi-team-head">${crestHtml(team, 'sm')}<div><b>${escapeHtml(team.name)}</b><small>${key === 'home' ? 'Хозяева' : 'Гости'} · ${players.length} игроков</small></div></header>
+        <div class="mi-players">${players.map((p, i) => `<div class="mi-player" style="--i:${i}"><span class="mi-shirt" aria-hidden="true">${p.number}</span><b>${escapeHtml(p.name)}</b><small>${p.position}</small></div>`).join('')}</div>
+        <div class="mi-form">Форма · ${teamFormHtml(team) || '—'}</div>
+    </section>`;
+    const home = sim ? sim.sides.team1.onPitch : [];
+    const away = sim ? sim.sides.team2.onPitch : [];
+    intro.innerHTML = `<div class="mi-stadium" aria-hidden="true"><i></i><b></b><i></i></div>
+        <div class="mi-heading"><span>ВЫХОД КОМАНД</span><h2>Игроки выходят на поле</h2><small>${escapeHtml(stage)}</small></div>
+        <div class="mi-lineups">${side('home', m.team1, home, 'home')}<div class="mi-mid"><span>VS</span></div>${side('away', m.team2, away, 'away')}</div>
+        <footer class="mi-anthem">🏟️ ${escapeHtml(teamShort(m.team1.name))} <span>·</span> ${escapeHtml(teamShort(m.team2.name))} · Гимн и приветствие</footer>`;
     document.body.appendChild(intro);
     playSound('whistle-short');
-    setTimeout(done, 1500);                   // матч стартует, пока интро растворяется
-    setTimeout(() => intro.remove(), 2300);
+    setTimeout(done, 1850);                   // команды успевают выйти и выстроиться
+    setTimeout(() => intro.remove(), 2600);
 }
 
 const _startSimulation = startSimulation;

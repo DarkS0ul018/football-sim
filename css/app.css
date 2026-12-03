@@ -845,6 +845,7 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .sm-dot.sm-team1 { --c: var(--kit1, var(--info)); }
 .sm-dot.sm-team2 { --c: var(--kit2, var(--live)); }
 .sm-dot.sm-save { fill: var(--c); fill-opacity: 0.75; stroke: rgba(255, 255, 255, 0.85); }
+.sm-dot.sm-blocked { fill: none; stroke: var(--c); stroke-width: 1; stroke-dasharray: 1.5 0.8; }
 .sm-dot.sm-off { fill: var(--c); fill-opacity: 0.12; stroke: var(--c); stroke-width: 0.6; }
 .sm-dot.sm-goal { fill: var(--c); stroke: var(--accent); stroke-width: 0.9; filter: drop-shadow(0 0 1.2px var(--accent)); }
 .sm-dot.sm-new { transform-box: fill-box; transform-origin: center; animation: smPop 0.5s cubic-bezier(.3, 1.6, .5, 1); }
@@ -1261,6 +1262,12 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .tile-series-rpl { --t1: #7a1f2b; --t2: #2a0a10; }
 .tile-series-euro { --t1: #3d2a8f; --t2: #170f3d; }
 .tile-series-nations { --t1: #145c45; --t2: #06261c; }
+.tile-series-copa { --t1: #0f7a6d; --t2: #083b36; }
+.tile-series-eng { --t1: #5b2b87; --t2: #24103f; }
+.tile-series-esp { --t1: #a3283a; --t2: #3f0d17; }
+.tile-series-ita { --t1: #17684d; --t2: #082d24; }
+.tile-series-ger { --t1: #80600e; --t2: #302407; }
+.tile-series-fra { --t1: #1b4f8f; --t2: #0d2547; }
 @media (max-width: 900px) { .home-tiles-series { grid-template-columns: 1fr; } }
 
 /* Экран серии */
@@ -1390,6 +1397,15 @@ body.theme-uecl .champion-box-v2 { background: radial-gradient(600px 260px at 50
 .hall-tabs { margin: 10px 0 6px; }
 .hall-body h4 { margin: 14px 0 6px; }
 .hall-row small { margin-left: 6px; }
+.hall-history-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.hall-filter { min-height: 34px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: 600 .78rem var(--font-body); cursor: pointer; }
+.hall-filter:hover, .hall-filter.active { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.home-quick { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.home-quick button { min-height: 40px; padding: 8px 13px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(5,12,24,.55); color: #fff; font: 600 .82rem var(--font-body); cursor: pointer; transition: background .15s, transform .15s; }
+.home-quick button:hover { background: rgba(255,255,255,.16); transform: translateY(-1px); }
+.home-quick button:first-child { color: var(--accent-ink); border-color: var(--accent); background: var(--accent); }
+.home-quick button:first-child:hover { background: #c8ff5e; }
+@media (max-width: 520px) { .home-quick { gap: 6px; } .home-quick button { min-height: 36px; padding: 6px 10px; font-size: .73rem; } }
 
 /* ===== Погода на поле ===== */
 .football-field[data-weather]::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 6; border-radius: inherit; }
@@ -1455,6 +1471,7 @@ body.theme-uecl .champion-box-v2 { background: radial-gradient(600px 260px at 50
 
 /* ===== Светлая тема ===== */
 body.theme-light {
+    color-scheme: light;
     --bg: #f3f6fb; --bg-2: #e9eef6; --surface: #ffffff; --surface-2: #f2f5fa; --surface-3: #e3e9f3;
     --line: #d5dce8; --line-soft: rgba(15, 25, 45, 0.08);
     --text: #121a2b; --text-2: #3d4a63; --muted: #6c7a95;
@@ -1466,6 +1483,7 @@ body.theme-light {
 body.theme-light .topbar { background: rgba(255, 255, 255, 0.9); border-bottom-color: var(--line); }
 body.theme-light .card, body.theme-light .table-container, body.theme-light .confirm-box { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow); }
 body.theme-light .home-hero { color: #fff; }
+body.theme-light .home-hero .hr-info .muted { color: #c5d5ce; }
 body.theme-light .home-hero h1, body.theme-light .home-tile { color: #fff; }
 body.theme-light .stats-table tbody tr:hover td, body.theme-light .table-container tr:hover td { background: rgba(15, 25, 45, 0.03); }
 body.theme-light .btn-secondary { background: var(--surface); }

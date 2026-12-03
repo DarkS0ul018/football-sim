@@ -10,7 +10,13 @@
 const SERIES_TYPES = {
     rpl: { title: 'РПЛ: сезон по календарю', icon: '🏟️' },
     euro: { title: 'Лига чемпионов по сезонам', icon: '★' },
-    nations: { title: 'Сборные: отбор и турниры', icon: '🌍' }
+    nations: { title: 'Сборные: ЧЕ и ЧМ по сезонам', icon: '🌍' },
+    copa: { title: 'Кубок Америки по сезонам', icon: '🌎' },
+    eng: { title: 'Чемпионат Англии', icon: '🏴' },
+    esp: { title: 'Чемпионат Испании', icon: '🇪🇸' },
+    ita: { title: 'Чемпионат Италии', icon: '🇮🇹' },
+    ger: { title: 'Чемпионат Германии', icon: '🇩🇪' },
+    fra: { title: 'Чемпионат Франции', icon: '🇫🇷' }
 };
 
 const CONFEDS = {
@@ -140,6 +146,13 @@ function createSeries(type, gameMode, userTeam = null) {
         const rpl = rplEuroSpots();
         s.qual = [...top.slice(28), ...rpl, ...pool.filter(n => !top.includes(n))].filter((n, i, a) => a.indexOf(n) === i).slice(0, 16);
         s.phase = 'qual';
+        s.seasonStats = {};
+    } else if (TOP5_LEAGUES[type]) {
+        s.leagueTeams = [...TOP5_LEAGUES[type].teams];
+        s.phase = 'league';
+    } else if (type === 'copa') {
+        s.year = 2028;
+        s.phase = 'cup';
     } else {
         s.cycle = 'euro';
         s.year = 2028;
@@ -153,11 +166,6 @@ function seriesUserLeague(s) {
     return s.userTeam && s.fnl.includes(s.userTeam) ? 'fnl' : 'rpl';
 }
 
-// Сборные: в год ЧЕ команды не из Европы играют Кубок Америки (без отбора)
-function nationsUserPlaysCopa(s) {
-    return s.cycle === 'euro' && s.userTeam && confedOf(s.userTeam) !== 'UEFA';
-}
-
 function cycleTitle(s) {
     if (s.cycle === 'euro') return `Чемпионат Европы ${s.year}`;
     return `Чемпионат мира ${s.year}`;
@@ -168,11 +176,14 @@ function seriesStageLabel(s) {
     if (s.type === 'rpl') {
         const league = seriesUserLeague(s) === 'fnl' ? 'Первая лига' : 'РПЛ';
         if (s.phase === 'eurocup') return `Сезон ${s.season}: ${(EURO_CUPS[s.euroKind] || EURO_CUPS.ucl).title.replace(/^[^А-Яа-я]+/, '')}`;
+        if (s.phase === 'cupQual') return `Сезон ${s.season}: отбор Первой лиги в Кубок России`;
+        if (s.phase === 'cup') return `Сезон ${s.season}: Кубок России`;
         if (s.phase === 'super') return `Сезон ${s.season}: Суперкубок России`;
         return s.phase === 'league' ? `Сезон ${s.season}: ${league} и Кубок России` : `Сезон ${s.season}: стыковые матчи`;
     }
     if (s.type === 'euro') return s.phase === 'qual' ? `Сезон ${s.season}: отборочные стыки` : `Сезон ${s.season}: основной турнир`;
-    if (nationsUserPlaysCopa(s)) return `Кубок Америки ${s.year}`;
+    if (s.type === 'copa') return `Кубок Америки ${s.year}`;
+    if (TOP5_LEAGUES[s.type]) return `Сезон ${s.season}: ${TOP5_LEAGUES[s.type].title}`;
     const confed = s.cycle === 'wc' ? (s.userTeam ? confedOf(s.userTeam) : 'UEFA') : 'UEFA';
     if (s.phase === 'qual') return `${cycleTitle(s)}: отбор (${CONFED_NAMES[confed]})`;
     if (s.phase === 'playoffs') return `${cycleTitle(s)}: стыковые матчи`;
@@ -193,6 +204,14 @@ function seriesStage(s) {
         return { names, title, user, settings: { ...base, ...settings, count: names.length, gameMode: user ? s.gameMode : 'simulator', seriesTitle: title } };
     };
 
+    if (TOP5_LEAGUES[s.type]) {
+        const league = TOP5_LEAGUES[s.type];
+        const available = new Set(getTeamsData('world').names);
+        const names = league.teams.filter(n => available.has(n));
+        return make(names, { mode: 'league', teamType: 'world', groupLegs: 2, playoffLegs: 1,
+            leagueCode: s.type, title: league.title }, `${league.title} · сезон ${s.season}`);
+    }
+
     if (s.type === 'rpl') {
         if (s.phase === 'eurocup') {
             // Еврокубок клуба игрока: формат нового общего этапа на 36 клубов
@@ -208,6 +227,18 @@ function seriesStage(s) {
             return make([a, b], { mode: 'knockout', teamType: 'russia', presetPairs: [[a, b]], pairsTitle: 'Финал', title: 'Суперкубок России',
                 playoffLegs: 1, groupLegs: 1 }, `Суперкубок России · сезон ${s.season}`);
         }
+        if (s.phase === 'cup') {
+            const fnl = s.cupQualified || (s.pending && s.pending.fnlTable || s.fnl).slice(0, 16);
+            const names = [...s.rpl, ...fnl].filter((n, i, a) => a.indexOf(n) === i).slice(0, 32);
+            return make(names, { mode: 'knockout', teamType: 'rusall', lowerHosts: true, lowerHostNames: fnl, playoffLegs: 1, groupLegs: 1,
+                title: 'Кубок России' }, `Кубок России · сезон ${s.season}`);
+        }
+        if (s.phase === 'cupQual') {
+            const bottom = (s.pending && s.pending.fnlTable || s.fnl).slice(14);
+            const pairs = [[bottom[3], bottom[0]], [bottom[2], bottom[1]]].filter(p => p[0] && p[1]);
+            return make(pairs.flat(), { mode: 'knockout', teamType: 'fnl', presetPairs: pairs, pairsTitle: 'Отбор Кубка России',
+                lowerHosts: true, lowerHostNames: bottom, stageOnly: true, playoffLegs: 1, groupLegs: 1 }, `Отбор Кубка России · сезон ${s.season}`);
+        }
         if (s.phase === 'league') {
             const fnl = seriesUserLeague(s) === 'fnl';
             return make(fnl ? s.fnl : s.rpl, { mode: 'league', teamType: fnl ? 'fnl' : 'russia', groupLegs: 2, playoffLegs: 1 },
@@ -215,7 +246,7 @@ function seriesStage(s) {
         }
         const pairs = s.pending.pairs;
         return make(pairs.flat(), { mode: 'knockout', teamType: 'russia', presetPairs: pairs, pairsTitle: 'Стыковые матчи',
-            stageOnly: true, playoffLegs: 2, groupLegs: 1 }, `Стыковые матчи РПЛ · сезон ${s.season}`);
+            stageOnly: true, playoffLegs: 2, groupLegs: 1 }, `Стыковые матчи за место в РПЛ · сезон ${s.season}`);
     }
 
     if (s.type === 'euro') {
@@ -231,10 +262,9 @@ function seriesStage(s) {
             groupLegs: 1, playoffLegs: 2, playoffSize: 8 }, `Лига чемпионов · сезон ${s.season}`);
     }
 
-    // Сборные
-    if (nationsUserPlaysCopa(s)) {
-        const conmebol = confedMembers('CONMEBOL');
-        const names = [...conmebol, ...byRating(confedMembers('CONCACAF')).slice(0, 16 - conmebol.length)];
+    // Кубок Америки идёт отдельной серией с собственной историей сезонов.
+    if (s.type === 'copa') {
+        const names = NATION_CUPS.copa.names.filter(n => NATIONS[n]);
         return make(names, { mode: 'groups', teamType: 'copa', presetGroups: seedGroups(names, 4), groupLegs: 1, playoffLegs: 1 }, `Кубок Америки ${s.year}`);
     }
     if (s.phase === 'qual') {
@@ -278,6 +308,45 @@ function stateTieResults() {
     });
 }
 
+// В Лиге чемпионов квалификация и общий этап — один зачёт за сезон.
+// Копим протоколы по клубу и игроку и переносим их в следующую стадию.
+function captureUclSeasonStats(s) {
+    const snapshot = {};
+    Object.values(playerStats || {}).forEach(p => {
+        const team = getTeamById(p.teamId);
+        if (!team || !(p.matches || p.goals || p.assists)) return;
+        const key = `${team.name}|${p.number}|${p.name}`;
+        snapshot[key] = { teamName: team.name, emoji: team.emoji, rating: team.rating, number: p.number, name: p.name, position: p.position,
+            goals: p.goals || 0, assists: p.assists || 0, matches: p.matches || 0, yellowCards: p.yellowCards || 0, redCards: p.redCards || 0,
+            motm: p.motm || 0, rated: p.rated || 0, ratingSum: p.ratingSum || 0 };
+    });
+    s.seasonStats = snapshot;
+}
+
+function applyUclSeasonStats(s) {
+    if (!s || s.type !== 'euro' || !s.seasonStats) return;
+    let extraId = -1;
+    const extras = new Map();
+    Object.values(s.seasonStats).forEach(row => {
+        let team = state.teams.find(t => t.name === row.teamName);
+        if (!team) {
+            team = extras.get(row.teamName);
+            if (!team) {
+                team = new Team(extraId--, row.teamName, row.emoji || '⚽', row.rating || 70);
+                extras.set(row.teamName, team);
+            }
+        }
+        let player = Object.values(playerStats).find(p => p.teamId === team.id && p.name === row.name);
+        if (!player) {
+            const id = `ucl:${team.id}:${row.number}:${row.name}`;
+            player = playerStats[id] = { id, number: row.number, name: row.name, position: row.position, rating: row.rating,
+                teamId: team.id, goals: 0, assists: 0, matches: 0, yellowCards: 0, redCards: 0, ratingSum: 0, rated: 0, motm: 0, log: [] };
+        }
+        ['goals', 'assists', 'matches', 'yellowCards', 'redCards', 'ratingSum', 'rated', 'motm'].forEach(k => { player[k] = row[k] || 0; });
+    });
+    state.extraTeams = [...extras.values()];
+}
+
 // Места в Еврокубке: чемпион, финалист, полуфиналисты… затем третьи и четвёртые места групп
 function stateCupRanking() {
     const order = [];
@@ -296,6 +365,33 @@ function stateCupRanking() {
 function seriesFinishStage(s) {
     const lines = [];
     const add = (icon, text) => lines.push({ icon, text });
+
+    if (TOP5_LEAGUES[s.type]) {
+        const league = TOP5_LEAGUES[s.type], table = sortGroup([...state.teams]);
+        const champion = table[0], runner = table[1];
+        add('🏆', `${league.title}: чемпион — ${champion ? champion.name : '—'}.`);
+        if (runner) add('🥈', `Второе место — ${runner.name}.`);
+        if (s.userTeam) add('⚽', `${s.userTeam}: ${table.findIndex(t => t.name === s.userTeam) + 1}-е место из ${table.length}.`);
+        s.history.unshift({ title: `${league.title} · сезон ${s.season}`, lines: lines.map(l => `${l.icon} ${l.text}`) });
+        s.last = { title: `${league.title} · сезон ${s.season}`, lines };
+        s.season++;
+        s.phase = 'league';
+        return s.last;
+    }
+
+    if (s.type === 'copa') {
+        const final = state.tournamentHistory[state.tournamentHistory.length - 1]?.matches[0];
+        const runner = final && final.winner ? (final.winner === final.team1 ? final.team2 : final.team1).name : null;
+        add('🏆', `Кубок Америки ${s.year}: победитель — ${state.champion.name}${runner ? `, финалист — ${runner}` : ''}.`);
+        if (s.userTeam) add('🎽', `${s.userTeam}: ${userResultText()}.`);
+        s.history.unshift({ title: `Кубок Америки ${s.year}`, lines: [`🏆 ${state.champion.name}${runner ? ` · финал: ${runner}` : ''}`] });
+        s.last = { title: `Кубок Америки ${s.year}`, lines };
+        s.year += 4;
+        s.season++;
+        return s.last;
+    }
+
+    if (s.type === 'euro' && ['qual', 'main'].includes(s.phase)) captureUclSeasonStats(s);
 
     if (s.type === 'rpl') {
         if (s.phase === 'eurocup') {
@@ -325,13 +421,32 @@ function seriesFinishStage(s) {
                 pairs: [[fnl[3], rpl[n - 4]], [fnl[2], rpl[n - 3]]].filter(p => p[0] && p[1])
             };
             s.lastRplTable = rpl; // тройка — в отбор серии «Лига чемпионов по сезонам»
-            s.cupWinner = state.cup && state.cup.winner ? state.cup.winner.name : null; // для Суперкубка
-            if (s.cupWinner) add('🏆', `Кубок России выиграл ${s.cupWinner}.`);
+            s.cupWinner = null; // будет определён в отдельном этапе Кубка России
             add('🏆', `Чемпион РПЛ — ${rpl[0]}. Путёвки в отбор Лиги чемпионов: ${rpl.slice(0, 3).join(', ')}.`);
             add('⬇️', `Вылетают в Первую лигу: ${s.pending.relegated.join(' и ')}.`);
             add('⬆️', `Выходят в РПЛ: ${s.pending.promoted.join(' и ')} (1–2 места Первой лиги).`);
             add('⚔️', `Стыковые матчи: ${s.pending.pairs.map((p, i) => `${p[1]} (${n - 3 + i}-е место РПЛ) — ${p[0]} (${4 - i}-е место Первой лиги)`).join('; ')}.`);
             s.last = { title: `Сезон ${s.season}: чемпионат`, lines, tables: { 'РПЛ': rpl, 'Первая лига': fnl } };
+            s.cupQualified = null;
+            s.phase = 'cupQual';
+            return s.last;
+        }
+        if (s.phase === 'cupQual') {
+            const bottom = s.pending.fnlTable.slice(14);
+            const winners = stateTieResults().map(t => t.winner).filter(Boolean);
+            s.cupQualified = [...s.pending.fnlTable.slice(0, 14), ...winners].filter((n, i, a) => a.indexOf(n) === i).slice(0, 16);
+            add('⚽', `В отборочном раунде сыграли клубы Первой лиги: ${bottom.join(', ')}.`);
+            add('✅', `В Кубок России выходят 16 клубов Первой лиги: ${s.cupQualified.join(', ')}.`);
+            s.last = { title: `Сезон ${s.season}: отбор Кубка России`, lines };
+            s.history.unshift({ title: s.last.title, lines: lines.map(l => `${l.icon} ${l.text}`) });
+            s.phase = 'cup';
+            return s.last;
+        }
+        if (s.phase === 'cup') {
+            s.cupWinner = state.champion ? state.champion.name : null;
+            if (s.cupWinner) add('🏆', `Кубок России выиграл ${s.cupWinner}.`);
+            s.last = { title: `Сезон ${s.season}: Кубок России`, lines };
+            s.history.unshift({ title: `Сезон ${s.season}: Кубок России`, lines: lines.map(l => `${l.icon} ${l.text}`) });
             s.phase = 'playoffs';
             return s.last;
         }
@@ -394,21 +509,11 @@ function seriesFinishStage(s) {
         s.last = { title: `Сезон ${s.season}: Лига чемпионов`, lines };
         s.season++;
         s.phase = 'qual';
+        s.seasonStats = {};
         return s.last;
     }
 
-    // ----- Сборные -----
-    if (nationsUserPlaysCopa(s)) {
-        // Кубок Америки сыгран; Чемпионат Европы того же года — «за кадром»
-        const euro = quickTournament(byRating(confedMembers('UEFA')).slice(0, 24));
-        add('🏆', `Кубок Америки ${s.year}: победитель — ${state.champion.name}.`);
-        add('⭐', `Чемпионат Европы ${s.year}: победитель — ${euro.winner}${euro.loser ? `, финалист — ${euro.loser}` : ''}.`);
-        s.history.unshift({ title: `${s.year}`, lines: [`🌎 Кубок Америки: ${state.champion.name}`, `⭐ ЧЕ: ${euro.winner}`] });
-        s.last = { title: `Кубок Америки ${s.year}`, lines };
-        s.cycle = 'wc'; s.year += 2; s.phase = 'qual'; s.pending = null;
-        return s.last;
-    }
-
+    // ----- Сборные: непрерывный цикл ЧЕ ↔ ЧМ; Кубок Америки живёт в отдельной серии -----
     if (s.phase === 'qual') {
         const visible = state.settings.qualConfed === 'OFC' ? 'UEFA' : state.settings.qualConfed;
         const tables = {};

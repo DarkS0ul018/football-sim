@@ -468,6 +468,21 @@ function animateMinute(sim, events, ms, span = 1) {
         const pre = chain.slice(0, -1);
         pre.forEach(p => wps.push({ ...lead(p), player: p }));
         const flag = spot(98.5, Math.random() < 0.5 ? 2.5 : 97.5);
+        const blocked = play.blocked;
+        if (blocked) {
+            const blockShooter = byNum(team, blocked.shooter);
+            const blocker = byNum(foes, blocked.blocker);
+            if (blockShooter && blocked.at) {
+                const shotSpot = spot(blocked.at.r, blocked.at.y);
+                pitch.overrides.set(blockShooter, shotSpot);
+                wps.push({ ...shotSpot, player: blockShooter, shot: true });
+                if (blocker) {
+                    const blockSpot = spot(Math.min(96, blocked.at.r + 1.8), clampv(blocked.at.y + (flag.y > 50 ? 2 : -2), 5, 95));
+                    pitch.overrides.set(blocker, blockSpot);
+                    wps.push({ ...blockSpot, blocked: true, blocker });
+                }
+            }
+        }
         if (taker) {
             pitch.overrides.set(taker, flag);
             if (!setup) { taker.x = flag.x; taker.y = flag.y; } // быстрый режим: сразу у флажка (монтажная склейка)
@@ -567,12 +582,18 @@ function animateMinute(sim, events, ms, span = 1) {
     pitch.path = wps.map((w, i) => ({
         x: w.x, y: w.y,
         follow: w.player && team.includes(w.player) && !w.corner && !w.penaltySpot ? w.player : null,
-        shot: !!(w.goal || w.save || w.miss),
+        shot: !!(w.shot || w.goal || w.save || w.miss),
         dur: w.wait ? w.wait : Math.max(60, budget * lens[i] / total),
         onStart: () => { if (!fast && i > 0 && !w.wait) playSound('kick'); },
         onArrive: () => {
             if (w.banner) showPitchBanner(w.banner);
             if (w.out) { pitch.holder = null; highlightPlayer(null); showBallTag('аут'); return; }
+            if (w.blocked) {
+                const el = w.blocker ? $(playerElId(w.blocker)) : null;
+                if (el) { el.classList.add('tackling'); setTimeout(() => el.classList.remove('tackling'), 650); }
+                pitch.holder = null; highlightPlayer(null); showBallTag('удар заблокирован');
+                return;
+            }
             if (w.post) { pitch.holder = null; highlightPlayer(null); playSound('post'); showBallTag(w.bar ? 'перекладина!' : 'штанга!', 1200); return; }
             if (w.rebound) { pitch.holder = null; highlightPlayer(null); return; }
             if (w.tackle) {
@@ -1359,11 +1380,15 @@ function renderStandFlags(sim) {
     const spots = [[6, 'top'], [18, 'top'], [31, 'top'], [69, 'top'], [82, 'top'], [94, 'top'], [10, 'bottom'], [27, 'bottom'], [73, 'bottom'], [90, 'bottom'], [30, 'left'], [70, 'left'], [30, 'right'], [70, 'right']];
     spots.forEach(([p, edge], i) => {
         const team1 = edge === 'left' || ((edge === 'top' || edge === 'bottom') && p < 50);
-        const f = document.createElement('i');
+        const side = team1 ? 'team1' : 'team2';
+        const team = sim.sides[side].team;
+        const f = document.createElement('span');
         f.className = 'stand-flag';
         f.style.setProperty('--c1', team1 ? 'var(--kit1, #2d6fe8)' : 'var(--kit2, #e5323b)');
         f.style.setProperty('--c2', team1 ? 'var(--kit1b, #fff)' : 'var(--kit2b, #fff)');
         f.style.animationDelay = `${(i % 5) * -0.11}s`;
+        f.innerHTML = crestHtml(team, 'xs');
+        f.title = team.name;
         if (edge === 'top') { f.style.left = `${p}%`; f.style.top = '2px'; }
         else if (edge === 'bottom') { f.style.left = `${p}%`; f.style.bottom = '2px'; }
         else { f.style.top = `${p}%`; f.style[edge] = '0px'; f.style.width = '12px'; }

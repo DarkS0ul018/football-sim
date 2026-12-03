@@ -23,15 +23,20 @@
 </head>
 <body>
     <h1>🔍 Проверка данных игры</h1>
-    <div class="muted">Проверяются js/data/teams.js и js/data/squads.js (правки из редактора в браузере сюда не попадают).</div>
+    <div class="muted">Проверяются базовые команды, легендарные составы и данные чемпионатов из файлов игры (правки из редактора в браузере сюда не попадают).</div>
     <div class="summary" id="summary"></div>
     <label><input type="checkbox" id="only-problems" checked> Только команды с замечаниями</label>
     <div id="cross" style="margin:16px 0"></div>
+    <div id="top5" style="margin:16px 0"></div>
     <div id="teams"></div>
 
     <script src="../js/data/teams.js"></script>
     <script src="../js/data/squads.js"></script>
+    <script src="../js/data/clubs-extra.js"></script>
+    <script src="../js/data/legends.js"></script>
     <script src="../js/data/ages.js"></script>
+    <script src="../js/data/birthyears.js"></script>
+    <script src="../js/core/ucl.js"></script>
     <script src="../js/data/validate.js"></script>
     <script>
         const report = validateGameData();
@@ -41,9 +46,13 @@
             <div class="pill">Игроков: <b>${s.players}</b></div>
             <div class="pill">С настоящим возрастом: <b>${s.withAge ?? 0}</b> (${Math.round((s.withAge || 0) / s.players * 100)}%)</div>
             <div class="pill ${s.errors ? 'err' : 'okc'}">Ошибок: <b>${s.errors}</b></div>
-            <div class="pill ${s.warnings ? 'warn' : 'okc'}">Замечаний: <b>${s.warnings}</b></div>`;
+            <div class="pill ${s.warnings ? 'warn' : 'okc'}">Замечаний: <b>${s.warnings}</b></div>
+            <div class="pill ${s.top5Passed === 5 ? 'okc' : 'err'}">Полные лиги: <b>${s.top5Passed}/5</b> · проблем <b>${s.top5Errors}</b></div>`;
         document.getElementById('cross').innerHTML = report.crossTeam.length
             ? `<h3 class="warn">Между командами</h3><ul>${report.crossTeam.map(x => `<li class="warn">${x}</li>`).join('')}</ul>` : '';
+        document.getElementById('top5').innerHTML = `<h2>Проверка состава чемпионатов 2026/27</h2>${report.top5.map(l => `
+            <div class="team ${l.errors.length ? '' : 'ok'}"><h3>${l.title} <span class="muted">${l.count}/${l.expected} клубов</span>${!l.errors.length ? '<span class="okc">✓</span>' : ''}</h3>
+                ${l.errors.length ? `<ul>${l.errors.map(e => `<li class="err">${e}</li>`).join('')}</ul>` : ''}</div>`).join('')}`;
         function render() {
             const only = document.getElementById('only-problems').checked;
             document.getElementById('teams').innerHTML = report.teams

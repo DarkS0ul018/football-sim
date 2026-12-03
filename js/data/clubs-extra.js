@@ -1,4 +1,4 @@
-// ===== ДОПОЛНИТЕЛЬНЫЕ КЛУБЫ ЕВРОПЫ (сезон 2025/26) =====
+// ===== ДОПОЛНИТЕЛЬНЫЕ КЛУБЫ ЕВРОПЫ (сезон 2026/27) =====
 // Добавляются к европейским клубам (worldTeams): рейтинг, код для табло и год основания, состав по линиям.
 // Составы можно поправить в редакторе команд — правки сохраняются поверх этих данных.
 
@@ -62,7 +62,61 @@ const EXTRA_CLUBS = [
         goalkeepers: ['Мерт Гюнок', 'Эрсин Дестаноглу', 'Эмре Билги'],
         defenders: ['Габриэл Пайшан', 'Эмирхан Топчу', 'Амир Мурильо', 'Рыдван Йылмаз', 'Тайлан Буланык', 'Йонас Свенссон'],
         midfielders: ['Вилфред Ндиди', 'Орку Кёкчю', 'Жота Силва', 'Милот Рашица', 'Салих Учан', 'Картал Йылмаз'],
-        forwards: ['Тэмми Абрахам', 'Эль-Билаль Туре', 'Мустафа Хекимоглу'] } }
+        forwards: ['Тэмми Абрахам', 'Эль-Билаль Туре', 'Мустафа Хекимоглу'] } },
+    // Участники полных чемпионатов топ-5 сезона 2026/27. Игровые составы хранятся в squads.js.
+    { name: 'Борнмут', emoji: '⚫🔴', rating: 78, code: 'БОР', year: 1899 },
+    { name: 'Брентфорд', emoji: '🔴⚪', rating: 77, code: 'БРЕ', year: 1889 },
+    { name: 'Ковентри', emoji: '🔵⚪', rating: 70, code: 'КОВ', year: 1883 },
+    { name: 'Эвертон', emoji: '🔵⚪', rating: 76, code: 'ЭВЕ', year: 1878 },
+    { name: 'Фулхэм', emoji: '⚫⚪', rating: 77, code: 'ФУЛ', year: 1879 },
+    { name: 'Халл Сити', emoji: '🟠⚫', rating: 68, code: 'ХАЛ', year: 1904 },
+    { name: 'Ипсвич', emoji: '🔵⚪', rating: 70, code: 'ИПС', year: 1878 },
+    { name: 'Лидс', emoji: '⚪🔵', rating: 74, code: 'ЛИД', year: 1919 },
+    { name: 'Сандерленд', emoji: '🔴⚪', rating: 72, code: 'САН', year: 1879 },
+    { name: 'Алавес', emoji: '🔵⚪', rating: 72, code: 'АЛА', year: 1921 },
+    { name: 'Сельта', emoji: '🔵⚪', rating: 77, code: 'СЕЛ', year: 1923 },
+    { name: 'Депортиво', emoji: '🔵⚪', rating: 72, code: 'ДЕП', year: 1906 },
+    { name: 'Эльче', emoji: '⚪🟢', rating: 70, code: 'ЭЛЬ', year: 1923 },
+    { name: 'Эспаньол', emoji: '🔵⚪', rating: 75, code: 'ЭСП', year: 1900 },
+    { name: 'Хетафе', emoji: '🔵⚪', rating: 74, code: 'ХЕТ', year: 1946 },
+    { name: 'Леванте', emoji: '🔴🔵', rating: 69, code: 'ЛЕВ', year: 1909 },
+    { name: 'Малага', emoji: '🔵⚪', rating: 68, code: 'МАЛ', year: 1904 },
+    { name: 'Райо Вальекано', emoji: '⚪🔴', rating: 74, code: 'РАЙ', year: 1924 },
+    { name: 'Расинг Сантандер', emoji: '⚪🟢', rating: 69, code: 'РАС', year: 1913 },
+    { name: 'Кальяри', emoji: '🔵🔴', rating: 74, code: 'КАЛ', year: 1920 },
+    { name: 'Комо', emoji: '🔵⚪', rating: 77, code: 'КОМ', year: 1907 },
+    { name: 'Фрозиноне', emoji: '🟡🔵', rating: 69, code: 'ФРО', year: 1912 },
+    { name: 'Дженоа', emoji: '🔴🔵', rating: 75, code: 'ДЖЕ', year: 1893 },
+    { name: 'Лечче', emoji: '🟡🔴', rating: 71, code: 'ЛЕЧ', year: 1908 },
+    { name: 'Монца', emoji: '⚪🔴', rating: 71, code: 'МОН', year: 1912 },
+    { name: 'Парма', emoji: '🟡🔵', rating: 74, code: 'ПАР', year: 1913 },
+    { name: 'Сассуоло', emoji: '🟢⚫', rating: 74, code: 'САС', year: 1920 },
+    { name: 'Торино', emoji: '🟤⚪', rating: 76, code: 'ТОР', year: 1906 },
+    { name: 'Удинезе', emoji: '⚫⚪', rating: 74, code: 'УДИ', year: 1896 },
+    { name: 'Венеция', emoji: '🟢🟠', rating: 69, code: 'ВЕН', year: 1907 },
+    { name: 'Аугсбург', emoji: '🟢⚪', rating: 74, code: 'АУГ', year: 1907 },
+    { name: 'Хоффенхайм', emoji: '🔵⚪', rating: 77, code: 'ХОФ', year: 1899 },
+    { name: 'Майнц', emoji: '🔴⚪', rating: 75, code: 'МАЙ', year: 1905 },
+    { name: 'Унион Берлин', emoji: '🔴⚪', rating: 74, code: 'УНИ', year: 1966 },
+    { name: 'Боруссия М', emoji: '⚫⚪', rating: 75, code: 'БМГ', year: 1900 },
+    { name: 'Гамбург', emoji: '⚪🔵', rating: 74, code: 'ГАМ', year: 1887 },
+    { name: 'Кёльн', emoji: '🔴⚪', rating: 74, code: 'КЁЛ', year: 1948 },
+    { name: 'Вердер', emoji: '🟢⚪', rating: 76, code: 'ВЕР', year: 1899 },
+    { name: 'Эльферсберг', emoji: '⚫⚪', rating: 68, code: 'ЭЛВ', year: 1907 },
+    { name: 'Падерборн', emoji: '🔵⚫', rating: 70, code: 'ПАД', year: 1907 },
+    { name: 'Шальке', emoji: '🔵⚪', rating: 72, code: 'ШАЛ', year: 1904 },
+    { name: 'Анже', emoji: '⚫⚪', rating: 70, code: 'АНЖ', year: 1919 },
+    { name: 'Осер', emoji: '🔵⚪', rating: 72, code: 'ОСЕ', year: 1905 },
+    { name: 'Брест', emoji: '🔴⚪', rating: 77, code: 'БРС', year: 1950 },
+    { name: 'Гавр', emoji: '🔵⚪', rating: 70, code: 'ГАВ', year: 1872 },
+    { name: 'Ланс', emoji: '🟡🔴', rating: 78, code: 'ЛАН', year: 1906 },
+    { name: 'Лорьян', emoji: '🟠⚫', rating: 72, code: 'ЛОР', year: 1926 },
+    { name: 'Ренн', emoji: '🔴⚫', rating: 77, code: 'РЕН', year: 1901 },
+    { name: 'Страсбур', emoji: '🔵⚪', rating: 75, code: 'СТР', year: 1906 },
+    { name: 'Тулуза', emoji: '🟣⚪', rating: 74, code: 'ТУЛ', year: 1970 },
+    { name: 'Ле-Ман', emoji: '🔴🟡', rating: 68, code: 'ЛЕМ', year: 1985 },
+    { name: 'Труа', emoji: '🔵⚪', rating: 69, code: 'ТРУ', year: 1986 },
+    { name: 'Пари ФК', emoji: '🔵⚪', rating: 75, code: 'ПФК', year: 1969 }
 ];
 
 (function registerExtraClubs() {
@@ -76,7 +130,7 @@ const EXTRA_CLUBS = [
         worldTeams.emojis.splice(at + i, 0, c.emoji);
         teamRatings[c.name] = c.rating;
         teamMeta[c.name] = [c.code, c.year];
-        if (typeof SQUADS !== 'undefined') SQUADS.world[c.name] = c.squad;
+        if (c.squad && typeof SQUADS !== 'undefined') SQUADS.world[c.name] = c.squad;
     });
     if (typeof mixedTeams !== 'undefined') {
         mixedTeams.names = [...russianTeams.names, ...worldTeams.names];

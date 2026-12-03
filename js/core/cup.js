@@ -7,8 +7,8 @@ const CUP_NAME = 'Кубок';
 
 function cupEnabled(settings) {
     const mode = settings.originalMode || settings.mode;
-    // В серии РПЛ кубок тоже идёт параллельно с чемпионатом (сезон по календарю)
-    const seriesOk = !settings.seriesId || (settings.seriesType === 'rpl' && settings.seriesPhase === 'league' && settings.teamType === 'russia');
+    // В серии РПЛ Кубок России — самостоятельный этап на клубах РПЛ и Первой лиги.
+    const seriesOk = !settings.seriesId;
     return settings.gameMode === 'career' && seriesOk && (mode === 'league' || mode === 'leaguePlayoff') && state.teams.length >= 6;
 }
 

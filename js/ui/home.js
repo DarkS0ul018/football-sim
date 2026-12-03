@@ -35,6 +35,18 @@ const HOME_MODES = {
     duo: { icon: '👥', title: 'Вдвоём', text: 'Две команды на одном устройстве — по очереди' }
 };
 
+const HOME_SERIES_SUBS = {
+    rpl: 'Переходы между лигами, отбор Первой лиги в Кубок России и Суперкубок каждый сезон',
+    euro: 'Лига чемпионов по сезонам: квалификация и основной этап в общей статистике',
+    nations: 'Отбор и непрерывная очередь турниров: чемпионат Европы → чемпионат мира',
+    copa: 'Отдельный турнир каждые четыре года со своей историей и статистикой',
+    eng: `${TOP5_LEAGUES.eng.teams.length} клубов · таблица и два круга`,
+    esp: `${TOP5_LEAGUES.esp.teams.length} клубов · таблица и два круга`,
+    ita: `${TOP5_LEAGUES.ita.teams.length} клубов · таблица и два круга`,
+    ger: `${TOP5_LEAGUES.ger.teams.length} клубов · таблица и два круга`,
+    fra: `${TOP5_LEAGUES.fra.teams.length} клубов · таблица и два круга`
+};
+
 function homeCupInfo(c) {
     if (c.nations) {
         const cup = NATION_CUPS[c.type];
@@ -67,6 +79,7 @@ function renderHome() {
     const last = slots[0];
     $('home-resume').style.display = last ? '' : 'none';
     if (last) {
+        setText('home-resume-label', last.series ? 'Продолжить сезон' : 'Продолжить турнир');
         setText('home-resume-title', last.title);
         setText('home-resume-details', last.details);
     }
@@ -100,7 +113,7 @@ function renderHome() {
     $('home-series').innerHTML = Object.entries(SERIES_TYPES).map(([id, t]) => `<button type="button" class="home-tile tile-series-${id}" data-series="${id}">
         <span class="ht-icon">${t.icon}</span>
         <span class="ht-title">${t.title}</span>
-        <span class="ht-sub">${{ rpl: 'Сезон за сезоном: 15–16 места вылетают, 13–14 играют стыки с Первой лигой', euro: '36 клубов в новом формате; 28 лучших остаются, тройка РПЛ — через отбор', nations: 'Отбор по континентам → стыки → ЧЕ и ЧМ по очереди' }[id]}</span>
+        <span class="ht-sub">${HOME_SERIES_SUBS[id] || ''}</span>
         <span class="ht-go">→</span>
     </button>`).join('');
 
@@ -213,6 +226,21 @@ function initHome() {
         if (m === 'career' || m === 'duo') openModeSheet(m);
         else if (m === 'custom') showScreen('setup');
         else if (m === 'editor') { editor.returnTo = 'home'; openEditor(); }
+    });
+    $('screen-home').addEventListener('click', e => {
+        const b = e.target.closest('[data-home-quick]');
+        if (!b) return;
+        const target = b.dataset.homeQuick;
+        if (target === 'settings') openSettings();
+        else if (target === 'tournaments') $('home-cups').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        else if (target === 'series') $('home-series').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        else if (target === 'history') {
+            const hall = $('hall-card');
+            if (!readHall().tournaments.length) { notify('История появится после первого завершённого турнира.'); return; }
+            renderHallTab('recent');
+            hall.open = true;
+            hall.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
     });
     $('btn-home-resume').onclick = () => resumeTournament();
     $('btn-home-next').onclick = () => quickNextMatch();

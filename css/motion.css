@@ -221,6 +221,59 @@ body::after {
     .match-intro .mi-side { gap: 8px; padding-top: 140px; }
 }
 
+/* Полноценный выход: на экран выходят именно стартовые XI из состава матча. */
+.match-intro {
+    display: flex; flex-direction: column; justify-content: center; gap: 14px;
+    padding: clamp(14px, 3vh, 30px) clamp(12px, 3vw, 42px);
+    color: #f7f9ff;
+    background: radial-gradient(ellipse at 50% 55%, rgba(32, 104, 76, 0.72), rgba(7, 17, 26, 0.96) 62%), #07111a;
+    animation: miFade 0.42s ease-in 2.15s forwards;
+}
+.mi-stadium { position: absolute; inset: 12% 9%; pointer-events: none; opacity: 0.2; border: 1px solid rgba(255,255,255,.5); border-radius: 48%; }
+.mi-stadium::before { content: ''; position: absolute; inset: 0 50%; border-left: 1px solid rgba(255,255,255,.55); }
+.mi-stadium b { position: absolute; width: 15vw; aspect-ratio: 1; left: 50%; top: 50%; transform: translate(-50%,-50%); border: 1px solid rgba(255,255,255,.5); border-radius: 50%; }
+.mi-stadium i { position: absolute; width: 10%; height: 36%; top: 32%; border: 1px solid rgba(255,255,255,.45); }
+.mi-stadium i:first-child { left: 0; border-left: 0; }
+.mi-stadium i:last-child { right: 0; border-right: 0; }
+.mi-heading { z-index: 1; text-align: center; font-family: var(--font-display); text-transform: uppercase; }
+.mi-heading > span { display: inline-block; padding: 3px 11px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .75rem; letter-spacing: .15em; }
+.mi-heading h2 { margin: 5px 0 2px; color: #fff; font-size: clamp(1.25rem, 3vw, 2rem); text-shadow: 0 2px 12px #000; }
+.mi-heading small { color: rgba(255,255,255,.72); letter-spacing: .1em; }
+.mi-lineups { z-index: 1; display: grid; grid-template-columns: minmax(0,1fr) 44px minmax(0,1fr); align-items: center; width: min(1120px,100%); max-height: 65vh; margin: 0 auto; }
+.match-intro .mi-side { display: flex; min-width: 0; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px; padding: 12px; text-align: left; text-transform: none; letter-spacing: 0; clip-path: none; margin: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; background: linear-gradient(145deg,color-mix(in srgb,var(--kit) 52%,rgba(8,15,28,.95)),rgba(7,13,26,.88)); box-shadow: 0 14px 36px rgba(0,0,0,.24); animation: miPanelIn .55s cubic-bezier(.2,.8,.2,1) both; }
+.match-intro .mi-away { animation-name: miPanelInRight; }
+.mi-team-head { display: flex; align-items: center; gap: 9px; min-height: 34px; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,.16); }
+.mi-team-head .crest { --size: 30px; flex: none; animation: none; }
+.mi-team-head div { display: flex; flex-direction: column; min-width: 0; }
+.mi-team-head b { overflow: hidden; color: #fff; font: 700 clamp(.9rem,1.8vw,1.2rem)/1.1 var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.mi-team-head small { color: rgba(255,255,255,.7); font: 500 .65rem var(--font-body); text-transform: uppercase; letter-spacing: .08em; }
+.mi-players { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 7px; }
+.mi-player { display: flex; min-width: 0; align-items: center; gap: 6px; height: 25px; padding-right: 3px; border-radius: 6px; background: rgba(0,0,0,.2); color: #fff; font: 500 clamp(.57rem,1vw,.72rem)/1 var(--font-body); animation: miWalkIn .42s ease-out calc(180ms + var(--i) * 42ms) both; }
+.mi-player b { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+.mi-player small { color: rgba(255,255,255,.55); font-size: .55rem; }
+.mi-shirt { display: grid; width: 21px; height: 21px; flex: none; place-items: center; border: 1px solid rgba(255,255,255,.75); border-radius: 6px 6px 8px 8px; background: linear-gradient(135deg,var(--kit),color-mix(in srgb,var(--kit-alt) 35%,var(--kit))); color: #fff; font: 700 .6rem var(--font-display); text-shadow: 0 1px 3px #000; }
+.mi-mid { display: grid; place-items: center; color: var(--accent); font: 700 1rem var(--font-display); text-shadow: 0 0 18px var(--accent); }
+.mi-form { color: rgba(255,255,255,.72); font: 600 .65rem var(--font-body); text-transform: uppercase; }
+.mi-form .form-pill { width: 17px; height: 17px; margin-left: 2px; font-size: .55rem; }
+.mi-anthem { z-index: 1; text-align: center; color: rgba(255,255,255,.7); font: 600 .7rem var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
+.mi-anthem span { color: var(--accent); padding: 0 4px; }
+@keyframes miWalkIn { from { opacity: 0; transform: translateX(-24px) translateY(7px); } to { opacity: 1; transform: none; } }
+@keyframes miPanelIn { from { opacity: 0; transform: translateX(-35px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes miPanelInRight { from { opacity: 0; transform: translateX(35px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes miFade { to { opacity: 0; visibility: hidden; } }
+@media (max-width: 700px) {
+    .match-intro { gap: 8px; padding: 12px 8px; }
+    .mi-lineups { grid-template-columns: minmax(0,1fr) 24px minmax(0,1fr); max-height: 72vh; }
+    .match-intro .mi-side { padding: 7px; gap: 6px; border-radius: 10px; }
+    .mi-players { grid-template-columns: 1fr; gap: 2px; }
+    .mi-player { height: 22px; font-size: .62rem; }
+    .mi-player small { display: none; }
+    .mi-team-head .crest { --size: 24px; }
+    .mi-team-head b { font-size: .83rem; }
+    .mi-form { font-size: .55rem; }
+    .mi-stadium { inset: 20% 5%; }
+}
+
 /* ----- Уважение к настройке «уменьшить движение» ----- */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

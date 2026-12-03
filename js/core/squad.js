@@ -81,9 +81,9 @@ function playerSkills(p) {
     if (worst >= best) worst++;
     const out = { pos, best: keys[best], worst: keys[worst], edge: {} };
     keys.forEach((k, i) => {
-        let d = (h(i + 2) - 0.5) * 6;              // ±3
-        if (i === best) d += 6;
-        if (i === worst) d -= 6;
+        let d = (h(i + 2) - 0.5) * 4;              // ±2: индивидуальные навыки не перевешивают общий класс игрока
+        if (i === best) d += 4;
+        if (i === worst) d -= 4;
         out[k] = Math.round(Math.max(30, Math.min(99, p.rating + prof[k] + d)));
         out.edge[k] = Math.round(d); // отклонение от «обычного» для позиции (без обрезки 99 — у звёзд тоже)
     });
@@ -252,7 +252,9 @@ function autoLineup(team, formation = getSquad(team).formation) {
     const order = slots.map((s, i) => i).sort((a, b) => ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[a][0]) - ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[b][0]));
     order.forEach(i => {
         const slot = slots[i][0];
-        pool.sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot));
+        pool.sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot)
+            || Number(b.position === slot) - Number(a.position === slot)
+            || b.rating - a.rating);
         const pick = pool.shift();
         lineup[i] = pick ? pick.number : null;
     });
@@ -272,7 +274,9 @@ function validateLineup(team) {
         if (num !== null && byNum[num] && isAvailable(byNum[num])) return num;
         const slot = slots[i][0];
         const pick = players.filter(p => isAvailable(p) && !used.has(p.number))
-            .sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot))[0];
+            .sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot)
+                || Number(b.position === slot) - Number(a.position === slot)
+                || b.rating - a.rating)[0];
         if (!pick) return null;
         used.add(pick.number);
         if (num !== null && byNum[num]) changes.push(`${byNum[num].name} ${isInjured(byNum[num]) ? 'травмирован (' + absenceText(byNum[num]) + ')' : 'дисквалифицирован'} → ${pick.name}`);

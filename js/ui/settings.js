@@ -9,11 +9,10 @@ const ACCENTS = {
     purple: { name: 'Фиолет',  dark: ['#b98aff', '#9356f0', '#12061f'], light: ['#7a3fd6', '#632fb5', '#ffffff'] }
 };
 
-// Применяет тему и акцент. В еврокубках своё оформление важнее — светлая тема там не включается.
+// Применяет тему и акцент; турнирная расцветка остаётся акцентом и не отключает светлую тему.
 function applyPrefs() {
     const body = document.body;
-    const cup = ['theme-ucl', 'theme-uel', 'theme-uecl'].some(c => body.classList.contains(c));
-    const light = prefs.theme === 'light' && !cup;
+    const light = prefs.theme === 'light';
     body.classList.toggle('theme-light', light);
     const a = (ACCENTS[prefs.accent] || ACCENTS.lime)[light ? 'light' : 'dark'];
     const root = document.documentElement.style;

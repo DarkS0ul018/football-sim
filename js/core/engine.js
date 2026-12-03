@@ -662,6 +662,21 @@ class MatchSimulation {
         return chain;
     }
 
+    // Точка нарушения считается в координатах атаки (0 — свои ворота, 100 — чужие).
+    // Игроки ближе к воротам чаще зарабатывают стандарты в опасной зоне.
+    attackFoulSpot(side, pre, victim, counter = false) {
+        const chain = pre || [];
+        const last = chain.length ? chain[chain.length - 1] : victim;
+        const progress = last ? (side === 'team2' ? 100 - last.baseX : last.baseX) : 48;
+        // Координата фола не должна автоматически оказываться у ворот лишь потому,
+        // что атакующий — форвард. Базовый сдвиг учитывает продвижение мяча, а не позицию игрока.
+        const r = clamp(progress + 20 + (counter ? 4 : 0) + (Math.random() - 0.5) * 16, 48, 96);
+        const y = clamp((victim && victim.baseY || 50) + (Math.random() - 0.5) * 20, 3, 97);
+        return { r: Math.round(r * 10) / 10, y: Math.round(y * 10) / 10,
+            inPenaltyArea: r >= 84 && y >= 20.5 && y <= 79.5,
+            dangerous: r >= 65 && y >= 12 && y <= 88 };
+    }
+
     playAttack(side) {
         // Контратака: мяч только что сменил владельца, а команда любит играть на выпадах
         const turnover = this.lastPlay && this.lastPlay.side !== side;
@@ -679,15 +694,30 @@ class MatchSimulation {
             this.stats.corners[side]++;
             const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
             const taker = isRealistic() ? this.setPieceTaker(side, 'corner') : weightedPick(field, p => ({ MID: 3, FWD: 2, DEF: 0.5 })[p.position]);
-            this.startPlay(side, 'corner', [...pre, taker]);
+            const attacker = this.pickShooter(side, 'open', taker);
+            const blocker = weightedPick(this.sides[otherSide(side)].onPitch.filter(p => p.position !== 'GK'), p => p.position === 'DEF' ? 3 : 1);
+            const at = attacker ? pickShotSpot(attacker.position, 'open', counter) : null;
+            const xg = at ? shotXg(at.r, at.y, { counter }) : 0;
+            this.stats.shots[side]++;
+            this.stats.xg[side] += xg;
+            const blockedShot = attacker ? { side, minute: this.minute, r: at.r, y: at.y, xg, result: 'blocked', header: false,
+                player: attacker.number, name: attacker.name, blocker: blocker ? blocker.number : null } : null;
+            if (blockedShot) this.shotLog.push(blockedShot);
+            const play = this.startPlay(side, 'corner', [...pre, taker]);
+            play.blocked = blockedShot ? { shooter: attacker.number, blocker: blocker ? blocker.number : null, at, xg } : null;
+            this.log('block', side, `${attacker ? attacker.name : 'Удар'} бьёт — ${blocker ? blocker.name : 'защитник'} блокирует, мяч уходит за лицевую`,
+                { player: attacker, blocker, xg, shot: !!blockedShot });
             this.log('corner', side, taker ? `Угловой — подаёт ${taker.name}` : 'Угловой', { player: taker });
             // Качество подачи: пас подающего (лучший по пасу — это «обычный» исполнитель)
             if (Math.random() < 0.35 * clamp(1 + (skillEdge(taker, 'pas') - 4) * 0.03, 0.8, 1.2)) this.shot(side, 'corner', pre, false, taker);
         } else if (roll < 0.92) {
+            // Срывают именно текущую атаку: последнего участника цепочки, а не случайного игрока команды.
+            // Так точка фола и возможный пенальти связаны с реальным продвижением мяча.
             const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-            const victim = weightedPick(field, p => ({ FWD: 3, MID: 2, DEF: 0.5 })[p.position]);
+            const victim = pre[pre.length - 1] || weightedPick(field, p => ({ FWD: 3, MID: 2, DEF: 0.5 })[p.position]);
+            const spot = this.attackFoulSpot(side, pre, victim, counter);
             this.startPlay(side, 'foul', [...pre, victim]);
-            this.foul(otherSide(side), side, victim);
+            this.foul(otherSide(side), side, victim, spot);
         } else {
             const fwd = this.sides[side].onPitch.filter(p => p.position === 'FWD');
             if (isRealistic() && fwd.length && Math.random() < 0.35) {
@@ -704,11 +734,14 @@ class MatchSimulation {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK' && p !== exclude);
         const posWeight = kind === 'corner' || kind === 'freekick'
             ? { FWD: 3, MID: 1, DEF: 3 }
-            : { FWD: 6.5, MID: 2.4, DEF: 0.55 };
+            : { FWD: 5.2, MID: 3.2, DEF: 0.4 };
         const setPiece = kind === 'corner' || kind === 'freekick';
         const sk = setPiece ? 'hea' : 'sho';
         const fx = setPiece ? ROLE_FX.set : ROLE_FX.open;
-        return weightedPick(field, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 3) * clamp(1 + skillEdge(p, sk) * 0.04, 0.6, 1.4)
+        const skillScale = setPiece ? 0.035 : 0.02;
+        const skillFloor = setPiece ? 0.65 : 0.8;
+        const skillCeiling = setPiece ? 1.35 : 1.2;
+        return weightedPick(field, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 4) * clamp(1 + skillEdge(p, sk) * skillScale, skillFloor, skillCeiling)
             * (fx[this.roleOf(p)] || 1));
     }
 
@@ -740,11 +773,13 @@ class MatchSimulation {
         return list.length ? list.reduce((a, p) => a + skillEdge(p, k), 0) / list.length : 0;
     }
 
-    pickAssister(side, scorer) {
-        const field = this.sides[side].onPitch.filter(p => p.position !== 'GK' && p.number !== scorer.number);
-        if (!field.length) return null;
+    pickAssister(side, scorer, chain = []) {
+        // Голевой пас может получить только участник розыгрыша, который действительно
+        // доставил мяч к бьющему; полный состав больше не участвует в случайной жеребьёвке.
+        const involved = [...new Set((chain || []).filter(p => p && p.position !== 'GK' && p.number !== scorer.number))].slice(-3);
+        if (!involved.length) return null;
         const posWeight = { MID: 4, FWD: 3, DEF: 1.2 };
-        return weightedPick(field, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 2) * clamp(1 + skillEdge(p, 'pas') * 0.04, 0.6, 1.4)
+        return weightedPick(involved, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 2) * clamp(1 + skillEdge(p, 'pas') * 0.05, 0.55, 1.45)
             * (ROLE_FX.assist[this.roleOf(p)] || 1));
     }
 
@@ -754,7 +789,7 @@ class MatchSimulation {
         if (!shooter) return;
         // Последний пас перед ударом: подающий угловой или партнёр (он же — кандидат на голевую передачу)
         const setPiece = kind === 'corner' || kind === 'freekick';  // навес: голевой пас — у подающего
-        const passer = setPiece ? cornerTaker : this.pickAssister(side, shooter);
+        const passer = setPiece ? cornerTaker : this.pickAssister(side, shooter, pre);
         const play = this.startPlay(side, setPiece ? kind : (counter ? 'counter' : 'attack'),
             [...pre.filter(p => p !== shooter && p !== passer), passer, shooter]);
         const gk = this.goalkeeper(otherSide(side));
@@ -765,10 +800,10 @@ class MatchSimulation {
         const xg = shotXg(at.r, at.y, { header, counter });
         this.stats.xg[side] += xg;
         // Мастерство бьющего и вратаря, тактика — как раньше; xG смещает шанс относительно среднего момента
-        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.004, 0.22, 0.5);
+        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005, 0.22, 0.5);
         // Навыки: удар (или игра головой) бьющего против реакции (или выходов) вратаря
         const skill = skillEdge(shooter, header ? 'hea' : 'sho') - skillEdge(gk, header ? 'out' : 'ref');
-        const pConvert = clamp(0.276 + (effRating(shooter) - effRating(gk)) * 0.0055 + skill * 0.005 + this.finishBonus(side), 0.12, 0.5);
+        const pConvert = clamp(0.276 + (effRating(shooter) - effRating(gk)) * 0.0055 + skill * 0.003 + this.finishBonus(side), 0.12, 0.5);
         const pGoal = clamp(pOnTarget * pConvert * xg / XG_MEAN * WEATHER[this.weather].goals * (isRealistic() ? 1.08 : 1), 0.005, 0.85); // ×1.08: часть голов отменяют офсайд и VAR
         const pSave = Math.min(1 - pGoal, pOnTarget * (1 - pConvert) * clamp(0.6 + xg / XG_MEAN * 0.4, 0.6, 1.6));
         const u = Math.random();
@@ -801,7 +836,7 @@ class MatchSimulation {
         }
         if (result === "goal") {
             // После углового гол почти всегда с передачи подающего (навес — это и есть голевой пас)
-            const assister = setPiece ? (passer && Math.random() < 0.92 ? passer : null) : (Math.random() < 0.75 ? passer : null);
+            const assister = setPiece ? (passer && Math.random() < 0.88 ? passer : null) : (passer && Math.random() < 0.68 ? passer : null);
             shotInfo.assister = assister ? assister.number : null;
             play.end = { type: 'goal', shooter: shooter.number, at, xg, header };
             const spName = kind === 'freekick' ? 'штрафной' : 'угловой';
@@ -826,7 +861,7 @@ class MatchSimulation {
         this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: setPiece ? note : null });
     }
 
-    foul(side, victimSide, victim = null) {
+    foul(side, victimSide, victim = null, spot = null) {
         const s = this.sides[side];
         // Аккуратные команды (владение) фолят реже
         const foulK = isRealistic() ? STYLES[s.style].fouls : 1;
@@ -835,7 +870,7 @@ class MatchSimulation {
         if (!offender) return;
         this.stats.fouls[side]++;
         if (victim && this.play && this.play.side === victimSide) {
-            this.play.end = { type: 'foul', offender: offender.number, victim: victim.number };
+            this.play.end = { type: 'foul', offender: offender.number, victim: victim.number, at: spot || null };
         }
 
         const r = Math.random();
@@ -851,27 +886,37 @@ class MatchSimulation {
             this.log('foul', side, `Фол — ${offender.name}`, { player: offender });
         }
 
-        // Нарушение в штрафной — пенальти; у штрафной — опасный штрафной удар
-        if (Math.random() < 0.0244) {
-            // VAR пересматривает пенальти: иногда нарушения не было
-            if (isRealistic() && Math.random() < 0.18) this.log("var", victimSide, "VAR: пенальти отменён — нарушения не было", { outcome: "no-pen" });
-            else this.penaltyKick(victimSide);
+        // Пенальти назначается только после нарушения с точкой внутри штрафной.
+        // Остальные фолы в опасной зоне дают штрафной, а не случайный пенальти.
+        if (victim && spot && spot.inPenaltyArea) {
+            this.log('penalty-awarded', victimSide, `Фол на ${victim.name} в штрафной — пенальти`, { player: victim, offender, location: spot });
+            if (isRealistic() && Math.random() < 0.12) {
+                this.log('var', victimSide, 'VAR: пенальти отменён — нарушения не было', { outcome: 'no-pen' });
+                this.startPlay(side, 'keep', this.buildChain(side, 2));
+            } else this.penaltyKick(victimSide);
+        } else if (victim && spot && this.play && this.play.side === victimSide) {
+            this.freeKick(victimSide, spot);
         }
-        else if (victim && this.play && this.play.side === victimSide && Math.random() < 0.2) this.freeKick(victimSide);
     }
 
-    // Штрафной у ворот соперника: прямой удар в обвод стенки или навес в штрафную
-    freeKick(side) {
+    // Удар или навес у ворот; в средней/своей трети команда разыгрывает мяч коротко.
+    freeKick(side, spot = null) {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
         if (!field.length) return;
         const taker = isRealistic() ? this.setPieceTaker(side, 'freekick') : [...field].sort((a, b) => (effRating(b) + (b.position === 'MID' ? 3 : 0)) - (effRating(a) + (a.position === 'MID' ? 3 : 0)))[0];
-        const at = { r: Math.round((72 + Math.random() * 10) * 10) / 10, y: Math.round((22 + Math.random() * 56) * 10) / 10 };
-        const direct = at.r > 75 && Math.abs(at.y - 50) < 20 && Math.random() < 0.6;
+        const at = spot ? { r: spot.r, y: spot.y } : { r: Math.round((72 + Math.random() * 10) * 10) / 10, y: Math.round((22 + Math.random() * 56) * 10) / 10 };
+        const dangerous = !spot || spot.dangerous;
+        const direct = dangerous && at.r > 75 && Math.abs(at.y - 50) < 20 && Math.random() < 0.6;
+        this.stats.freeKicks = this.stats.freeKicks || { team1: 0, team2: 0 };
+        this.stats.freeKicks[side]++;
+        if (!dangerous) {
+            this.log('freekick', side, `Штрафной — ${taker.name} разыгрывает мяч`, { player: taker, location: at });
+            this.startPlay(side, 'keep', [taker, ...this.buildChain(side, 2)]);
+            return;
+        }
         const gk = this.goalkeeper(otherSide(side));
         const play = this.startPlay(side, 'freekick', [taker]);
         play.fk = { r: at.r, y: at.y, direct, taker: taker.number };
-        this.stats.freeKicks = this.stats.freeKicks || { team1: 0, team2: 0 };
-        this.stats.freeKicks[side]++;
         if (!direct) {
             this.log('freekick', side, `Штрафной — навес в штрафную подаёт ${taker.name}`, { player: taker });
             if (Math.random() < 0.35 * clamp(1 + (skillEdge(taker, 'pas') - 4) * 0.03, 0.8, 1.2)) this.shot(side, 'freekick', [], false, taker);
@@ -910,6 +955,8 @@ class MatchSimulation {
         if (!field.length) return;
         const taker = isRealistic() ? this.setPieceTaker(side, 'penalty') : [...field].sort((a, b) => effRating(b) - effRating(a) || (a.position === 'FWD' ? -1 : 1))[0];
         const gk = this.goalkeeper(otherSide(side));
+        if (!this.events.some(e => e.type === 'penalty-awarded' && e.side === side && e.minute === this.minute))
+            this.log('penalty-awarded', side, 'Судья назначает пенальти после нарушения в штрафной', { player: taker });
         this.stats.shots[side]++;
         if (!this.play || this.play.side !== side) this.startPlay(side, 'foul', []);
         const play = this.play;
@@ -917,7 +964,7 @@ class MatchSimulation {
         this.stats.xg[side] += PEN_XG;
         const shotInfo = { side, minute: this.minute, r: 89.5, y: 50, xg: PEN_XG, result: "pen-miss", penalty: true, player: taker.number, name: taker.name, keeper: gk ? gk.number : null };
         this.shotLog.push(shotInfo);
-        const penSkill = (skillEdge(taker, 'sho') - 4) * 0.006 - skillEdge(gk, 'ref') * 0.006;
+        const penSkill = (skillEdge(taker, 'sho') - 4) * 0.003 - skillEdge(gk, 'ref') * 0.003;
         if (Math.random() < clamp(0.76 + (effRating(taker) - effRating(gk)) * 0.005 + penSkill, 0.6, 0.92)) {
             this.stats.shotsOnTarget[side]++;
             shotInfo.result = 'pen-goal';
@@ -1111,8 +1158,11 @@ class MatchSimulation {
             if (Math.random() >= chance) return;
             const candidates = s.onPitch.filter(p => p.position !== 'GK' && !s.subbedOff.includes(p) && s.appeared.has(p.number));
             if (!candidates.length) return;
-            candidates.sort((a, b) => (a.fitness - b.fitness) || (a.rating - b.rating));
-            const out = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
+            // В первую очередь меняют уставшего и менее полезного игрока;
+            // небольшая разница в свежести не должна случайно снимать лидера атаки.
+            candidates.sort((a, b) => effectiveRating(a, a.position) - effectiveRating(b, b.position)
+                || a.fitness - b.fitness);
+            const out = candidates[0];
             const inPlayer = this.bestBenchFor(side, out.position);
             if (inPlayer) this.substitute(side, out, inPlayer);
         });

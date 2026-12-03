@@ -179,6 +179,17 @@ function getUserResult(team = state.userTeam) {
     const rounds = state.tournamentHistory.filter(r => r.matches.some(m => m.involves(team)));
     if (!rounds.length) return { text: 'Групповой этап', place: null, trophy: false };
     const last = rounds[rounds.length - 1];
+    if (state.settings.stageOnly || last.matches.some(m => m.isStageOnly)) {
+        const tie = last.matches.find(m => m.involves(team));
+        if (tie && tie.winner === team) {
+            let text = '✅ Прошёл стыковые матчи';
+            if (state.settings.seriesType === 'rpl' && state.settings.seriesPhase === 'playoffs') text = FNL_CLUBS.has(team.name) ? '✅ Выходит в РПЛ' : '✅ Сохраняет место в РПЛ';
+            else if (state.settings.seriesType === 'rpl' && state.settings.seriesPhase === 'cupQual') text = '✅ Прошёл отбор Кубка России';
+            else if (state.settings.seriesType === 'euro') text = '✅ Прошёл отбор в Лигу чемпионов';
+            return { text, place: null, trophy: false };
+        }
+        return { text: `Вылет: ${last.round}`, place: null, trophy: false };
+    }
     if (last.roundIndex === 3) return { text: '🥈 Финал', place: 2, trophy: false };
     return { text: `Вылет: ${last.round}`, place: null, trophy: false };
 }

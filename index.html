@@ -53,7 +53,7 @@
                 </div>
                 <div id="home-resume" class="home-resume" style="display:none;">
                     <div class="hr-info">
-                        <span class="hr-label">Сохранённый турнир</span>
+                        <span class="hr-label" id="home-resume-label">Продолжить</span>
                         <b id="home-resume-title"></b>
                         <span id="home-resume-details" class="muted"></span>
                     </div>
@@ -63,6 +63,12 @@
                         <button id="btn-home-discard" class="btn-secondary" type="button" title="Удалить сохранённый турнир">🗑️</button>
                     </div>
                 </div>
+                <nav class="home-quick" aria-label="Быстрые действия">
+                    <button type="button" data-home-quick="tournaments">⚽ <span>Новый турнир</span></button>
+                    <button type="button" data-home-quick="series">🔁 <span>Сезоны</span></button>
+                    <button type="button" data-home-quick="history">📜 <span>История</span></button>
+                    <button type="button" data-home-quick="settings">⚙️ <span>Настройки</span></button>
+                </nav>
             </div>
 
             <div id="home-saves"></div>

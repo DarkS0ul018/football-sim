@@ -12,9 +12,15 @@ function seriesTeamEmoji(name) {
 function openSeriesStart(type) {
     const t = SERIES_TYPES[type];
     const text = {
-        rpl: '16 клубов РПЛ и 18 клубов Первой лиги. Вылет, подъём и стыки каждый сезон.',
+        rpl: '16 клубов РПЛ и 18 клубов Первой лиги. Отбор худших мест Первой лиги в Кубок России, стыки, подъём и Суперкубок каждый сезон.',
         euro: 'Формат Лиги чемпионов: 36 клубов. 28 лучших остаются, 8 мест — через отборочные стыки, где играет и тройка РПЛ.',
-        nations: 'Отбор по континентам → стыки → ЧЕ или ЧМ. Каждые два года — новый турнир.'
+        nations: 'Отбор по континентам → стыки → чемпионат Европы или мира. Кубок Америки ведётся отдельно.',
+        copa: 'Отдельный цикл Кубка Америки с собственной историей; новый турнир каждые четыре года.',
+        eng: 'Сезонная таблица английских клубов из базы игры · два круга.',
+        esp: 'Сезонная таблица испанских клубов из базы игры · два круга.',
+        ita: 'Сезонная таблица итальянских клубов из базы игры · два круга.',
+        ger: 'Сезонная таблица немецких клубов из базы игры · два круга.',
+        fra: 'Сезонная таблица французских клубов из базы игры · два круга.'
     }[type];
     openHomeSheet(`${t.icon} ${t.title}`, [
         { icon: '📺', title: 'Смотреть серию', text, run: () => beginSeries(type, 'simulator', null) },
@@ -26,6 +32,8 @@ function openSeriesStart(type) {
 function seriesTeamPool(type) {
     if (type === 'rpl') return [...getTeamsData('russia').names, ...getTeamsData('fnl').names];
     if (type === 'euro') return [...getTeamsData('world').names, ...getTeamsData('russia').names];
+    if (TOP5_LEAGUES[type]) return [...TOP5_LEAGUES[type].teams];
+    if (type === 'copa') return [...NATION_CUPS.copa.names];
     return Object.keys(CONFEDS).flatMap(confedMembers);
 }
 
@@ -90,6 +98,7 @@ function openSeries() {
     if (s.type === 'rpl') {
         now.push(seriesListHtml('РПЛ сейчас', byRating(s.rpl), s, true));
         now.push(seriesListHtml('Первая лига сейчас', byRating(s.fnl), s, true));
+        if (s.phase === 'cupQual' || s.phase === 'cup') now.push(seriesListHtml(s.phase === 'cupQual' ? 'Отбор Кубка России' : 'Участники Кубка России', byRating(seriesStage(s).names), s, true));
     } else if (s.type === 'euro') {
         now.push(seriesListHtml(s.phase === 'qual' ? 'Уже в турнире' : 'Участники', byRating(s.phase === 'qual' ? s.direct : s.main), s, true));
         if (s.phase === 'qual') now.push(seriesListHtml('Отбор', byRating(s.qual), s, true));
@@ -120,6 +129,10 @@ function startSeriesStage() {
     const st = seriesStage(s);
     const pool = st.names.map(n => ({ name: n, emoji: seriesTeamEmoji(n) || '⚽', rating: ratingOf(n) }));
     startTournament(st.settings, pool, st.user);
+    if (s.type === 'euro' && s.phase === 'main') {
+        applyUclSeasonStats(s);
+        saveGame(); // сохраняем общий зачёт сразу, чтобы он пережил перезапуск до первого матча
+    }
 }
 
 // ----- Итоги этапа на экране результатов -----

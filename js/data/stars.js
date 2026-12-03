@@ -62,14 +62,13 @@ let PLAYER_RATING_OVERRIDES = {};
 let PLAYER_NUMBER_OVERRIDES = {}; // свои номера игроков из редактора: { команда: { имя: номер } }
 
 // Заданный рейтинг игрока или null (тогда он считается от рейтинга команды).
-// Рейтинг из редактора — точный. Звезда — не ниже уровня своей команды + 1 (в топ-клубе звезда не слабее партнёров).
+// Рейтинг из редактора и рейтинг звезды — точные: общий рейтинг клуба не должен уравнивать звёзд между собой.
 function playerRatingOverride(teamName, playerName, teamRating = null) {
     const own = PLAYER_RATING_OVERRIDES[teamName];
     if (own && own[playerName] != null) return own[playerName];
     const star = STAR_RATINGS[playerName];
     if (star == null) return null;
-    const tr = teamRating ?? teamRatings[teamName] ?? (typeof NATIONS !== 'undefined' && NATIONS[teamName] ? NATIONS[teamName].rating : 0);
-    return Math.min(99, Math.max(star, Math.round(tr + 1)));
+    return star;
 }
 
 // «10. Ламин Ямаль (94)» → { number: 10, name: 'Ламин Ямаль', rating: 94 }; номер и рейтинг — по желанию
