@@ -96,7 +96,13 @@ function openCalendar() {
     };
     render();
     document.body.appendChild(el);
-    el.addEventListener('click', e => { if (e.target === el || e.target.closest('.pc-close')) el.remove(); });
+    if (typeof renderMobileNav === 'function') renderMobileNav();
+    el.addEventListener('click', e => {
+        if (e.target === el || e.target.closest('.pc-close')) {
+            el.remove();
+            if (typeof renderMobileNav === 'function') renderMobileNav();
+        }
+    });
 }
 
 // ----- Страница команды -----
@@ -172,21 +178,25 @@ function tournamentActive() {
 }
 
 function renderMobileNav() {
-    const nav = $('mobile-nav');
-    if (!nav) return;
     const active = document.querySelector('.screen.active');
     const id = active ? active.id : '';
-    nav.querySelectorAll('[data-nav]').forEach(b => {
+    const activeOverlay = document.querySelector('.settings-overlay') ? 'settings'
+        : document.querySelector('.calendar-overlay') ? 'calendar'
+        : id === 'screen-home' && $('hall-card')?.open ? 'hall' : '';
+    const activeKey = activeOverlay || (id === 'screen-home' ? 'home'
+        : ['screen-dashboard', 'screen-match', 'screen-tactics', 'screen-results'].includes(id) ? 'tournament' : '');
+    document.querySelectorAll('#mobile-nav [data-nav], #desktop-nav [data-nav]').forEach(b => {
         const k = b.dataset.nav;
-        b.classList.toggle('active', (k === 'home' && id === 'screen-home') || (k === 'tournament' && ['screen-dashboard', 'screen-match', 'screen-tactics'].includes(id)));
+        b.classList.toggle('active', k === activeKey);
+        if (k === activeKey) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
         if (k === 'tournament' || k === 'calendar') b.disabled = !tournamentActive();
     });
 }
 
 function initTools() {
     $('quick-actions').addEventListener('click', e => { const b = e.target.closest('[data-qa]'); if (b) onQuickAction(b.dataset.qa); });
-    const nav = $('mobile-nav');
-    if (nav) nav.addEventListener('click', e => {
+    $('hall-card')?.addEventListener('toggle', renderMobileNav);
+    document.querySelectorAll('#mobile-nav, #desktop-nav').forEach(nav => nav.addEventListener('click', e => {
         const b = e.target.closest('[data-nav]');
         if (!b || b.disabled) return;
         const k = b.dataset.nav;
@@ -196,6 +206,7 @@ function initTools() {
         else if (k === 'calendar') openCalendar();
         else if (k === 'hall') { goHome(); const h = $('hall-card'); if (h) { h.open = true; h.scrollIntoView({ behavior: 'smooth' }); } }
         else if (k === 'settings') openSettings();
-    });
+        renderMobileNav();
+    }));
     renderMobileNav();
 }

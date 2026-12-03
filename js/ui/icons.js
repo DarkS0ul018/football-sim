@@ -30,9 +30,9 @@ function icon(name, size = 18) {
 // Расставляет значки в постоянных элементах интерфейса (меню на телефоне, шапка)
 function applyIcons() {
     const nav = { home: 'home', tournament: 'chart', calendar: 'calendar', hall: 'trophy', settings: 'gear' };
-    document.querySelectorAll('#mobile-nav [data-nav]').forEach(b => {
+    document.querySelectorAll('#mobile-nav [data-nav], #desktop-nav [data-nav]').forEach(b => {
         const s = b.querySelector('span');
-        if (s && nav[b.dataset.nav]) s.innerHTML = icon(nav[b.dataset.nav], 22);
+        if (s && nav[b.dataset.nav]) s.innerHTML = icon(nav[b.dataset.nav], b.closest('#desktop-nav') ? 17 : 22);
     });
     const st = $('btn-settings');
     if (st) st.innerHTML = icon('gear', 18);

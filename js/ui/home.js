@@ -77,6 +77,7 @@ function renderHome() {
     // Продолжить — последнее сохранение; все остальные — в «Моих сохранениях» ниже
     const slots = readSlotIndex();
     const last = slots[0];
+    $('home-hero').classList.toggle('has-resume', !!last);
     $('home-resume').style.display = last ? '' : 'none';
     if (last) {
         setText('home-resume-label', last.series ? 'Продолжить сезон' : 'Продолжить турнир');

@@ -74,8 +74,13 @@ function openSettings() {
         <button type="button" class="btn-primary set-done" data-done="1">Готово</button>
     </div>`;
     document.body.appendChild(el);
+    if (typeof renderMobileNav === 'function') renderMobileNav();
     el.addEventListener('click', e => {
-        if (e.target === el || e.target.closest('.pc-close') || e.target.closest('[data-done]')) { el.remove(); return; }
+        if (e.target === el || e.target.closest('.pc-close') || e.target.closest('[data-done]')) {
+            el.remove();
+            if (typeof renderMobileNav === 'function') renderMobileNav();
+            return;
+        }
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }

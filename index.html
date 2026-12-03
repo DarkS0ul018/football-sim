@@ -30,6 +30,12 @@
             Football Sim Pro
             <small class="muted">симулятор турниров</small>
         </div>
+        <nav id="desktop-nav" class="primary-nav" aria-label="Разделы игры">
+            <button type="button" data-nav="home"><span></span>Обзор</button>
+            <button type="button" data-nav="tournament"><span></span>Мой турнир</button>
+            <button type="button" data-nav="calendar"><span></span>Календарь</button>
+            <button type="button" data-nav="hall"><span></span>История</button>
+        </nav>
         <div class="topbar-actions">
             <button id="btn-install" class="install-btn" type="button" style="display:none" title="Установить как приложение">📲 <span>Установить</span></button>
             <button id="btn-sound" class="sound-toggle" type="button">🔊</button>
@@ -40,7 +46,7 @@
     <main class="app-container">
         <!-- ЭКРАН 0: ГЛАВНОЕ МЕНЮ -->
         <section id="screen-home" class="screen active">
-            <div class="home-hero">
+            <div id="home-hero" class="home-hero">
                 <div class="home-pitch" aria-hidden="true">
                     <span class="hp-line hp-mid"></span><span class="hp-circle"></span>
                     <span class="hp-box hp-box-l"></span><span class="hp-box hp-box-r"></span>
@@ -48,8 +54,8 @@
                 </div>
                 <div class="home-hero-text">
                     <span class="kicker">Сезон 2026/27</span>
-                    <h1>Football Sim Pro</h1>
-                    <p class="subtitle" id="home-subtitle">Чемпионаты мира и Европы, еврокубки и РПЛ. Смотрите матчи вживую или ведите свою команду.</p>
+                    <h1>Сезонный центр</h1>
+                    <p class="subtitle" id="home-subtitle">Продолжайте сохранённый сезон или выберите турнир. Результаты, календарь и история собраны в одном месте.</p>
                     <div class="home-chips" id="home-chips"></div>
                 </div>
                 <div id="home-resume" class="home-resume" style="display:none;">
@@ -74,13 +80,13 @@
 
             <div id="home-saves"></div>
 
-            <h2 class="home-section-title">Серии — турниры, которые продолжаются</h2>
+            <h2 class="home-section-title">Сезоны с продолжением</h2>
             <div id="home-series" class="home-tiles home-tiles-series"></div>
 
-            <h2 class="home-section-title">Турниры</h2>
+            <h2 class="home-section-title">Выбрать соревнование</h2>
             <div id="home-cups" class="home-tiles home-tiles-cups"></div>
 
-            <h2 class="home-section-title">Режимы</h2>
+            <h2 class="home-section-title">Как играть</h2>
             <div id="home-modes" class="home-tiles home-tiles-modes"></div>
 
 
