@@ -3,7 +3,7 @@
 // Дальше: «сначала свежая версия с сервера, без сети — из кэша» — изменения видны сразу,
 // а без интернета игра всё равно запускается.
 
-const CACHE = 'football-sim-v4';
+const CACHE = 'football-sim-v5';
 const EXTRA = ['./', 'index.html', 'manifest.webmanifest',
     'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 

@@ -496,6 +496,20 @@ class MatchSimulation {
         return total - missing * 4;
     }
 
+    // Качество атаки относительно обороны соперника. Рейтинг влияет на то,
+    // как часто команда доводит владение до опасного эпизода, а не только на выбор бьющего.
+    attackQualityEdge(side) {
+        if (!isRealistic()) return 0;
+        const opp = otherSide(side);
+        const attack = this.lineStrength(side, 'FWD') * 0.55
+            + this.lineStrength(side, 'MID') * 0.30
+            + this.lineStrength(side, 'DEF') * 0.15;
+        const defense = this.lineStrength(opp, 'DEF') * 0.60
+            + this.lineStrength(opp, 'MID') * 0.15
+            + this.lineStrength(opp, 'GK') * 0.25;
+        return attack - defense;
+    }
+
     // Сколько игроков в каждой линии сейчас на поле (схема + удаления)
     shape(side) {
         const count = { DEF: 0, MID: 0, FWD: 0 };
@@ -708,7 +722,8 @@ class MatchSimulation {
         // Разрушители и стопперы соперника (сверх одного «обычного») тоже мешают дойти до удара
         const opp = otherSide(side);
         const breakers = isRealistic() ? (this.countRole(opp, 'destroyer') + this.countRole(opp, 'stopper') * 0.5 - 1) * 0.012 : 0;
-        const roll = clamp(Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers, 0, 0.9999);
+        const quality = clamp(this.attackQualityEdge(side), -20, 20) * 0.004;
+        const roll = clamp(Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers - quality, 0, 0.9999);
         if (roll < 0.42) {
             // Фланговые игроки и атакующий стиль чаще заканчивают эпизод навесом.
             const crossChance = clamp(0.12 + this.countRole(side, 'fb') * 0.025 + (this.sides[side].style === 'attack' ? 0.04 : 0) - (counter ? 0.05 : 0), 0.08, 0.22);

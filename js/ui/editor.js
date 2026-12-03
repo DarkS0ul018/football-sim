@@ -142,9 +142,13 @@ function renderEditorForm() {
             </div>
         </div>
 
-        <label class="editor-rating">Рейтинг команды: <b id="ed-rating-val">${t.rating}</b>
+        <label class="editor-rating">Базовая сила команды: <b id="ed-rating-val">${t.rating}</b>
             <input type="range" id="ed-rating" min="40" max="99" value="${t.rating}">
         </label>
+        <div class="editor-rating-preview">
+            Средний рейтинг 11 лучших игроков: <b id="ed-rating-average">—</b>
+            <small>Базовая сила меняет рейтинги игроков без личной оценки. Рейтинг, заданный игроку отдельно, сохраняется. Даже максимум даёт большое преимущество, но не гарантирует победу в каждом матче. Изменения состава применятся в новом турнире.</small>
+        </div>
 
         ${national ? nationFieldsHtml(t) : `<div class="editor-colors">
             <div>Основной цвет<div class="swatches">${swatches(0)}</div></div>
@@ -217,8 +221,28 @@ function renderEditorForm() {
             crest: { ...crest }
         };
     };
+    const updateRatingPreview = () => {
+        const rating = Number($('ed-rating').value);
+        const base = !editor.isNew && t.name ? buildBaseRoster(t.name, rating) : [];
+        const byName = Object.fromEntries(base.map(p => [p.name, p.rating]));
+        const playerRatings = [];
+        Object.keys(SQUAD_MINIMUM).forEach(line => {
+            $(`ed-${line}`).value.split('\n').map(s => s.trim()).filter(Boolean).forEach(raw => {
+                const player = parsePlayerLine(raw);
+                const was = rosterInfo[player.name];
+                const hasOwnRating = player.rating != null
+                    && (ownRatings[player.name] != null || !was || player.rating !== was.rating)
+                    && player.rating !== STAR_RATINGS[player.name];
+                playerRatings.push(hasOwnRating ? player.rating : (byName[player.name] ?? rating));
+            });
+        });
+        const bestEleven = playerRatings.sort((a, b) => b - a).slice(0, 11);
+        const average = Math.round(bestEleven.reduce((sum, value) => sum + value, 0) / Math.max(1, bestEleven.length));
+        setText('ed-rating-average', `${average} / 99`);
+    };
     const refresh = () => {
         const d = readForm();
+        updateRatingPreview();
         $('editor-crest').innerHTML = crestPreview({ name: isStandard ? t.name : (d.name || 'Новая'), emoji: d.emoji }, d.crest, national ? { code: d.code || '???', flag: d.flag, kit: d.kit } : null);
         const check = validateTeamData(d.name, d.squad, d.rating, d.emoji);
         // Название: не пустое и не занято другой командой (своё прежнее название — можно)

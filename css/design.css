@@ -1,0 +1,289 @@
+/* ===== Общая визуальная система: меню, турнирные экраны и инструменты ===== */
+:root {
+    --bg: #0c121c;
+    --bg-2: #111a26;
+    --surface: #151f2c;
+    --surface-2: #1b2938;
+    --surface-3: #243648;
+    --line: #304357;
+    --line-soft: rgba(215, 230, 245, 0.1);
+    --text: #edf3f8;
+    --text-2: #bdc9d5;
+    --muted: #91a1b1;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+html { scroll-behavior: smooth; }
+body {
+    background-color: var(--bg);
+    background-image: radial-gradient(900px 480px at 85% -12%, rgba(79, 168, 255, 0.09), transparent 66%);
+    background-attachment: scroll;
+}
+body:not(.theme-ucl)::before,
+body:not(.theme-ucl)::after { display: none !important; }
+body.theme-ucl::before { animation: none !important; opacity: 0.55; }
+body.theme-ucl::after { display: none !important; }
+
+.app-container { max-width: 1440px; padding: 26px 28px 72px; }
+.topbar {
+    padding: 10px 28px;
+    background: var(--surface);
+    border-bottom-color: var(--line);
+    backdrop-filter: none;
+}
+.brand { letter-spacing: 0.035em; }
+.brand-mark { border-radius: 9px; }
+.screen-header { margin-bottom: 24px; }
+.screen-header h1 { font-family: var(--font-display); letter-spacing: 0; text-transform: none; }
+.screen-header .kicker,
+.kicker,
+body.theme-ucl .kicker,
+body.theme-uel .kicker,
+body.theme-uecl .kicker {
+    padding: 4px 11px;
+    border-radius: 999px;
+    clip-path: none;
+    background: var(--accent);
+    color: var(--accent-ink);
+    letter-spacing: 0.09em;
+}
+.subtitle { max-width: 72ch; line-height: 1.6; }
+.home-hero { border-radius: var(--radius); }
+.home-resume { border-radius: var(--radius-sm); backdrop-filter: none; }
+.home-section-title {
+    font-family: var(--font-body);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text);
+}
+.home-tile { border-radius: var(--radius); }
+.home-tile::before,
+.hp-sweep { display: none !important; animation: none !important; }
+.hp-ball { animation: none !important; left: 62%; top: 50%; }
+
+.card,
+.table-container,
+.confirm-box,
+.settings-box,
+.match-stats-container,
+.lineups-container,
+.match-events-container,
+body.theme-ucl .card,
+body.theme-ucl .table-container,
+body.theme-uel .card,
+body.theme-uel .table-container,
+body.theme-uecl .card,
+body.theme-uecl .table-container {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+.card { padding: 20px; }
+.card > h3,
+.match-stats-container h3,
+.lineups-container h3,
+.match-events-container h3,
+.top-scorers-section h3 { text-transform: none; letter-spacing: 0; }
+.table-container { overflow: hidden; }
+.table-container th,
+.stats-table th {
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-weight: 700;
+    letter-spacing: 0.035em;
+}
+.table-container td,
+.stats-table td { border-bottom-color: var(--line-soft); }
+.table-container tr:hover td,
+.stats-table tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
+.btn-primary,
+body.theme-ucl .btn-primary,
+body.theme-uel .btn-primary,
+body.theme-uecl .btn-primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    letter-spacing: 0.035em;
+}
+.btn-primary:hover:not(:disabled),
+body.theme-ucl .btn-primary:hover:not(:disabled),
+body.theme-uel .btn-primary:hover:not(:disabled),
+body.theme-uecl .btn-primary:hover:not(:disabled) {
+    background: var(--accent-2);
+    border-color: var(--accent-2);
+    color: var(--accent-ink);
+    box-shadow: none;
+}
+.btn-secondary {
+    background: var(--surface-2);
+    border-color: var(--line);
+    border-radius: var(--radius-sm);
+    letter-spacing: 0.025em;
+}
+.btn-secondary:hover:not(:disabled) { background: var(--surface-3); border-color: var(--accent); color: var(--text); }
+.btn-primary::after { display: none !important; }
+button, select, input, textarea { accent-color: var(--accent); }
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: 2px;
+}
+
+select,
+input[type=text],
+input[type=number],
+input[type=email],
+input[type=search],
+input[type=password],
+textarea {
+    background: var(--bg-2);
+    border-color: var(--line);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+}
+select:hover,
+input[type=text]:hover,
+input[type=number]:hover,
+textarea:hover { border-color: var(--text-2); }
+select:disabled,
+input:disabled,
+textarea:disabled { opacity: 0.62; }
+
+.style-btn,
+.stats-tab,
+.hall-filter,
+.mu-tabs button,
+.set-seg button {
+    border-radius: 999px;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.style-btn.active,
+.stats-tab.active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 12%, transparent); }
+.editor-team,
+.team-select-card,
+.bracket-match,
+.award-card,
+.achievement-card,
+.tr-stat,
+.match-result { border-radius: var(--radius-sm); }
+.editor-team.selected,
+.team-select-card.selected { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.editor-team-list { scrollbar-color: var(--surface-3) transparent; }
+.editor-rating-preview {
+    display: grid;
+    gap: 5px;
+    margin: -4px 0 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 0.88rem;
+}
+.editor-rating-preview b { color: var(--text); }
+.editor-rating-preview small { color: var(--muted); line-height: 1.5; }
+.chron-box {
+    background: linear-gradient(180deg, #f8f3e8, #efe6d2);
+    border-color: #d7cbb2;
+    color: #1d1a14;
+}
+.chron-box .ch-table th { background: #e5dbc6; color: #1d1a14; }
+
+body.theme-light {
+    color-scheme: light;
+    --bg: #f3f6fa;
+    --bg-2: #f7f9fc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-3: #e6edf4;
+    --line: #d3dde7;
+    --line-soft: rgba(24, 42, 60, 0.1);
+    --text: #182433;
+    --text-2: #44566a;
+    --muted: #65788b;
+    --accent-ink: #12200c;
+    --shadow: 0 8px 24px rgba(28, 48, 70, 0.08);
+    background-color: var(--bg);
+    background-image: radial-gradient(950px 480px at 88% -12%, rgba(31, 111, 209, 0.08), transparent 70%);
+    background-attachment: scroll;
+}
+body.theme-light .topbar,
+body.theme-light.theme-ucl .topbar,
+body.theme-light.theme-uel .topbar,
+body.theme-light.theme-uecl .topbar {
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom-color: var(--line);
+}
+body.theme-light .card,
+body.theme-light .table-container,
+body.theme-light .confirm-box,
+body.theme-light .settings-box,
+body.theme-light .match-stats-container,
+body.theme-light .lineups-container,
+body.theme-light .match-events-container,
+body.theme-light.theme-ucl .card,
+body.theme-light.theme-ucl .table-container,
+body.theme-light.theme-uel .card,
+body.theme-light.theme-uel .table-container,
+body.theme-light.theme-uecl .card,
+body.theme-light.theme-uecl .table-container {
+    background: var(--surface);
+    border-color: var(--line);
+    box-shadow: var(--shadow);
+}
+body.theme-light .btn-secondary { background: var(--surface); color: var(--text); }
+body.theme-light .btn-secondary:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+body.theme-light .mobile-nav {
+    background: rgba(255, 255, 255, 0.97);
+    border-top-color: var(--line);
+    box-shadow: 0 -8px 24px rgba(28, 48, 70, 0.08);
+}
+body.theme-light .mobile-nav button.active { background: var(--surface-2); color: var(--text); }
+body.theme-light .editor-rating-preview { background: var(--surface-2); }
+body.theme-light .muted,
+body.theme-light small { color: var(--muted); }
+
+/* Оставляем фирменные оттенки еврокубков, но упрощаем поверхности и движение. */
+body.theme-ucl,
+body.theme-uel,
+body.theme-uecl { background-attachment: scroll; }
+body.theme-ucl h1,
+body.theme-ucl .champion-name { text-shadow: none; }
+body.theme-ucl .champion-box-v2,
+body.theme-uel .champion-box-v2,
+body.theme-uecl .champion-box-v2 { background: var(--surface); border-color: var(--line); }
+#btn-start::after,
+#btn-start-tournament::after,
+#btn-sim-match::after { animation: none !important; }
+.screen.active { animation-duration: 0.18s; }
+.team-select-card:hover,
+.award-card:hover,
+.tr-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+
+@media (max-width: 760px) {
+    .app-container { padding: 18px 14px 20px; }
+    .topbar { padding: 8px 14px; }
+    .screen-header { margin-bottom: 18px; }
+    .screen-header h1 { font-size: clamp(1.7rem, 8vw, 2.2rem); }
+    .card { padding: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
