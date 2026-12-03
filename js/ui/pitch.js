@@ -395,6 +395,26 @@ function flushPendingPath() {
     });
 }
 
+// Время всех сегментов помещается в интервал показа этой игровой минуты.
+// Раньше каждый сегмент получал минимум 60 мс, поэтому на скорости 10x
+// очередь движений почти всегда переживала такт и принудительно обрывалась.
+function pathDurationPlan(wps, ms, span, start = pitch.ball) {
+    const totalBudget = Math.max(1, ms * span * 0.9);
+    const waits = wps.reduce((sum, w) => sum + (w.wait || 0), 0);
+    const waitBudget = Math.min(waits, totalBudget * 0.8);
+    const waitScale = waits ? waitBudget / waits : 1;
+    const moveBudget = Math.max(0, totalBudget - waitBudget);
+    let from = { ...start };
+    const weights = wps.map(w => {
+        if (w.wait) return 0;
+        const d = Math.hypot(w.x - from.x, (w.y - from.y) * 0.66) + 4;
+        from = w;
+        return d;
+    });
+    const total = weights.reduce((sum, n) => sum + n, 0);
+    return wps.map((w, i) => w.wait ? w.wait * waitScale : (total ? moveBudget * weights[i] / total : 0));
+}
+
 // span — сколько игровых минут длится показ (атака с ударом — 2)
 function animateMinute(sim, events, ms, span = 1) {
     flushPendingPath(); // прошлый розыгрыш не успел закончиться — доигрываем его мгновенно (гол не потеряется)
@@ -571,11 +591,7 @@ function animateMinute(sim, events, ms, span = 1) {
 
     // Длительность отрезков пропорциональна длине передачи (в сумме — почти вся минута)
     // Паузы стандартов (расстановка) идут сверх движения мяча
-    const waits = wps.reduce((a, w) => a + (w.wait || 0), 0);
-    const budget = Math.max(ms * span * 0.85 - waits, ms * 0.6); // атака с ударом идёт дольше (span = 2): бьющий успевает в штрафную
-    let from = { ...pitch.ball };
-    const lens = wps.map(w => { if (w.wait) return 0; const d = Math.hypot(w.x - from.x, (w.y - from.y) * 0.66) + 4; from = w; return d; });
-    const total = lens.reduce((a, b) => a + b, 0);
+    const durations = pathDurationPlan(wps, ms, span);
 
     pitch.recording = [];
     recordFrame(pitch.holder);
@@ -583,18 +599,18 @@ function animateMinute(sim, events, ms, span = 1) {
         x: w.x, y: w.y,
         follow: w.player && team.includes(w.player) && !w.corner && !w.penaltySpot ? w.player : null,
         shot: !!(w.shot || w.goal || w.save || w.miss),
-        dur: w.wait ? w.wait : Math.max(60, budget * lens[i] / total),
+        dur: durations[i],
         onStart: () => { if (!fast && i > 0 && !w.wait) playSound('kick'); },
         onArrive: () => {
             if (w.banner) showPitchBanner(w.banner);
-            if (w.out) { pitch.holder = null; highlightPlayer(null); showBallTag('аут'); return; }
+            if (w.out) { pitch.holder = null; highlightPlayer(null); if (!fast) showBallTag('аут'); return; }
             if (w.blocked) {
                 const el = w.blocker ? $(playerElId(w.blocker)) : null;
                 if (el) { el.classList.add('tackling'); setTimeout(() => el.classList.remove('tackling'), 650); }
-                pitch.holder = null; highlightPlayer(null); showBallTag('удар заблокирован');
+                pitch.holder = null; highlightPlayer(null); if (!fast) showBallTag('удар заблокирован');
                 return;
             }
-            if (w.post) { pitch.holder = null; highlightPlayer(null); playSound('post'); showBallTag(w.bar ? 'перекладина!' : 'штанга!', 1200); return; }
+            if (w.post) { pitch.holder = null; highlightPlayer(null); if (!fast) { playSound('post'); showBallTag(w.bar ? 'перекладина!' : 'штанга!', 1200); } return; }
             if (w.rebound) { pitch.holder = null; highlightPlayer(null); return; }
             if (w.tackle) {
                 // Подкат: защитник выбивает мяч, владение переходит к сопернику
@@ -603,8 +619,8 @@ function animateMinute(sim, events, ms, span = 1) {
                 pitch.holder = w.tackle; pitch.possession = opp; highlightPlayer(w.tackle);
                 return;
             }
-            if (w.offside) { pitch.holder = null; highlightPlayer(null); showOffsideFlag(); return; }
-            if (w.wait) { if (w.whistle) playSound('whistle-short'); return; } // пауза закончилась — подача
+            if (w.offside) { pitch.holder = null; highlightPlayer(null); if (!fast) showOffsideFlag(); return; }
+            if (w.wait) { if (w.whistle && !fast) playSound('whistle-short'); return; } // пауза закончилась — подача
             if (w.foul && w.victim && !fast) {
                 // Фол: игрок падает (после жёсткого — катается по газону), соперники идут спорить с судьёй
                 const vEl = $(playerElId(w.victim));
@@ -626,7 +642,7 @@ function animateMinute(sim, events, ms, span = 1) {
                 pitch.holder = w.player || null;               // мяч у вратаря соперника — дальше атакует он
                 pitch.possession = opp;
                 highlightPlayer(null);
-                playSound('save');
+                if (!fast) playSound('save');
             } else if (w.miss) {
                 pitch.holder = null;
                 highlightPlayer(null);
@@ -688,7 +704,7 @@ function onGoalAnimation(sim, ev) {
     if (btn) btn.style.display = '';
     if ($('btn-replay-behind')) $('btn-replay-behind').style.display = '';
     // В живом матче — празднование: автор бежит к угловому флажку, партнёры — к нему
-    const cel = pitch.livePenalty ? Math.max(1400, Math.min(2600, (pitch.msPerMinute || 1000) * 2.2)) : 0;
+    const cel = pitch.livePenalty ? Math.max(350, Math.min(2600, (pitch.msPerMinute || 1000) * 2.2)) : 0;
     // После празднования — розыгрыш с центра: мяч в центр, команды расходятся по своим половинам, свисток
     const kick = cel ? kickoffMs() : 0;
     if (cel) {
@@ -699,14 +715,14 @@ function onGoalAnimation(sim, ev) {
     const token = pitch.pathToken;
     setTimeout(() => {
         if (pitch.pathToken !== token) return;
-        pitchKickoff();
+        pitchKickoff((pitch.msPerMinute || 1000) < 250);
         if (kick) setTimeout(() => { if (pitch.pathToken === token && typeof playSound === 'function') playSound('whistle-short'); }, kick - 150);
     }, cel ? cel - 250 : Math.min(900, pitch.msPerMinute));
 }
 
 // Сколько длится расстановка на розыгрыш с центра (игроки успевают дойти до своих мест)
 function kickoffMs() {
-    return Math.round(Math.max(1100, Math.min(2200, (pitch.msPerMinute || 1000) * 1.6)));
+    return Math.round(Math.max(320, Math.min(2200, (pitch.msPerMinute || 1000) * 1.6)));
 }
 
 // Мяч в центр, игроки — по своим половинам (после гола, в начале тайма)
@@ -875,6 +891,7 @@ function setPieceSetupMs() {
     const mode = (typeof prefs !== 'undefined' && prefs.spMode) || 'normal';
     if (mode === 'fast') return 0;
     const n = typeof normalMatchInterval === 'function' ? normalMatchInterval() : 600;
+    if (n < 250) return Math.round(n * (mode === 'show' ? 3 : 2));
     return mode === 'show' ? Math.round(clampv(n * 3, 1600, 3200)) : Math.round(clampv(n * 2, 700, 2000));
 }
 
@@ -1016,7 +1033,7 @@ function showGoalSplash(sim, ev) {
     el.style.setProperty('--k2', kit.secondary || '#0b1220');
     el.innerHTML = `<div class="gs-word">ГОЛ!</div>
         <div class="gs-card">${crestHtml(ev.team, 'md')}<div><b>${escapeHtml(ev.player.name)}</b>
-        <small>${ev.minute}'${ev.assister ? ` · ${assistLabel(ev.setPiece)}: ${escapeHtml(ev.assister.name)}` : ''}${/пенальти/.test(ev.text) ? ' · пенальти' : ''}</small></div>
+        <small>${ev.minute}'${ev.shotType && ev.shotType !== 'penalty' && SHOT_TYPE_LABELS[ev.shotType] ? ` · ${SHOT_TYPE_LABELS[ev.shotType]}` : ''}${ev.assister ? ` · ${assistLabel(ev.setPiece)}: ${escapeHtml(ev.assister.name)}` : ''}${/пенальти/.test(ev.text) ? ' · пенальти' : ''}</small></div>
         <span class="gs-num">${ev.player.number}</span></div>`;
     field.appendChild(el);
     setTimeout(() => el.remove(), 2400);
@@ -1159,6 +1176,10 @@ function holdLive(ms) {
     if (pitch.livePenalty && typeof holdForCelebration === 'function') holdForCelebration(ms);
 }
 
+function liveEventScale() {
+    return Math.max(0.25, Math.min(1, (pitch.msPerMinute || 600) / 600));
+}
+
 // Табло резервного судьи: «+4»
 function showAddedBoard(n) {
     const host = hudHost();
@@ -1185,7 +1206,7 @@ function showOffsideFlag(text = 'ОФСАЙД') {
 }
 
 // VAR: «проверка…», затем решение. Матч ждёт, пока идёт просмотр
-function showVarCheck(resultText, ms = 2600) {
+function showVarCheck(resultText, ms = Math.round(2600 * liveEventScale())) {
     const host = hudHost();
     if (!host) return;
     host.querySelector('.var-box')?.remove();
@@ -1193,7 +1214,7 @@ function showVarCheck(resultText, ms = 2600) {
     el.className = 'var-box checking';
     el.innerHTML = `<div class="var-logo">VAR</div><div class="var-text">ПРОВЕРКА ЭПИЗОДА</div><div class="var-scan"></div>`;
     host.appendChild(el);
-    holdLive(ms + 400);
+    holdLive(ms + Math.round(400 * liveEventScale()));
     setTimeout(() => {
         el.classList.remove('checking');
         el.querySelector('.var-text').textContent = resultText;
@@ -1201,7 +1222,7 @@ function showVarCheck(resultText, ms = 2600) {
         playSound('whistle-short');
         if (typeof crowdBoo === 'function') crowdBoo(0.8);
     }, ms * 0.6);
-    setTimeout(() => el.remove(), ms + 300);
+    setTimeout(() => el.remove(), ms + Math.round(300 * liveEventScale()));
 }
 
 // Мяч в сетке, но гол отменён: офсайд (флажок) или после VAR
@@ -1211,12 +1232,12 @@ function showCancelledGoal(sim, end, side) {
     goalEl?.classList.add('net-shake');
     setTimeout(() => goalEl?.classList.remove('net-shake'), 700);
     if (end.cancelled === 'offside') {
-        holdLive(1800);
-        setTimeout(() => showOffsideFlag('ОФСАЙД · ГОЛ НЕ ЗАСЧИТАН'), 250);
+        holdLive(1800 * liveEventScale());
+        setTimeout(() => showOffsideFlag('ОФСАЙД · ГОЛ НЕ ЗАСЧИТАН'), 250 * liveEventScale());
     } else {
         playSound('goal'); // трибуны успевают взреветь…
-        setTimeout(() => showVarCheck(`ГОЛ ОТМЕНЁН · ${String(end.reason || '').toUpperCase()}`), 700);
-        holdLive(3400);
+        setTimeout(() => showVarCheck(`ГОЛ ОТМЕНЁН · ${String(end.reason || '').toUpperCase()}`), 700 * liveEventScale());
+        holdLive(3400 * liveEventScale());
     }
     // Игра возобновляется от ворот защищающейся команды
     const opp = otherSide(side);
@@ -1241,11 +1262,11 @@ function showInjuryStop(ev) {
         badge.className = 'injury-pop';
         badge.textContent = '🚑';
         el.appendChild(badge);
-        setTimeout(() => { el.classList.remove('injured-down'); badge.remove(); }, 2400);
+        setTimeout(() => { el.classList.remove('injured-down'); badge.remove(); }, 2400 * liveEventScale());
     }
     showPitchBanner('ТРАВМА · ИГРА ОСТАНОВЛЕНА');
     playSound('whistle-short');
-    holdLive(2200);
+    holdLive(2200 * liveEventScale());
 }
 
 // Погода поменялась по ходу матча — сразу видно на поле

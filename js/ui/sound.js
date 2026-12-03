@@ -318,8 +318,12 @@ function crowdRise(seconds = 1) {
 }
 
 // Трибуны громче у ворот и в напряжённой концовке; домашний сектор громче, когда атакуют хозяева
+let lastCrowdIntensityAt = 0;
 function crowdIntensity(sim) {
     if (!sound.crowd) return;
+    const now = performance.now();
+    if (now - lastCrowdIntensityAt < 400) return;
+    lastCrowdIntensityAt = now;
     const nearGoal = Math.abs(pitch.ball.x - 50) / 50;
     let target = 0.04 + nearGoal * nearGoal * 0.09;
     if (sim) {

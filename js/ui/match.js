@@ -290,8 +290,8 @@ function renderSubstitutions(sim) {
     $('substitution-slots').innerHTML = column(sim.match.team1, s1, 'var(--accent-primary)') + column(sim.match.team2, s2, 'var(--highlight)');
 }
 
-function celebrateGoal(side) {
-    playSound('goal');
+function celebrateGoal(side, withSound = true) {
+    if (withSound) playSound('goal');
     const sb = document.querySelector('.scoreboard-v2');
     if (sb) { const r = sb.getBoundingClientRect(); createConfetti(r.left + r.width / 2, r.top); }
     const el = $(side === 'team1' ? 'score-1' : 'score-2');
@@ -367,12 +367,15 @@ function startSimulation(m) {
     commentKickoff(m, sim);
     if (sim.derby) setTimeout(() => { if (simStep) showPitchBanner(`🔥 ${sim.derby}`); }, 600);
 
-    // Атака с ударом показывается две минуты: следующий шаг движка пропускается
-    let holdTicks = 0;
+    // Удар получает несколько тактов на показ; состояние матча не продвигается раньше анимации.
+    let holdUntil = 0;
+    let shotMapSim = null;
+    let lastRenderedShotCount = 0;
     const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'penalty-goal', 'penalty-miss'];
 
     function step() {
-        if (holdTicks > 0) { holdTicks--; return; }
+        if (Date.now() < holdUntil) return;
+        if (shotMapSim !== sim) { shotMapSim = sim; lastRenderedShotCount = 0; }
         const events = sim.step();
         let lineupChanged = false;
         const ms = getMatchInterval();
@@ -382,13 +385,13 @@ function startSimulation(m) {
         const setPiece = sim.play && ["freekick", "corner"].includes(sim.play.kind);
         // Стандарт: время на расстановку (пауза перед подачей) + сама подача и удар
         if (!sim.isOver && setPiece && prefs.spMode !== "fast") span = Math.max(span, Math.ceil((setPieceSetupMs() / 0.85 + normalMatchInterval() * (isShot ? 2.2 : 1.5)) / ms));
-        if (span > 1) holdTicks = span - 1;
+        holdUntil = Date.now() + ms * span;
 
         events.forEach(ev => {
             if (ev.lineupChanged) lineupChanged = true;
-            if (ev.type === 'card-red' || ev.type === 'card-yellow' || ev.type === 'half') playSound('whistle-short');
+            if (ev.type === 'half' || (ms >= 250 && (ev.type === 'card-red' || ev.type === 'card-yellow'))) playSound('whistle-short');
             if (ev.type === 'card-red' || ev.type === 'card-yellow') later(() => { showCardAnim(ev); crowdBoo(ev.type === 'card-red' ? 1.5 : 0.7); }, ms * 0.7);
-            else if (ev.type === 'foul') later(() => playSound('whistle-short'), ms * 0.6);
+            else if (ev.type === 'foul' && ms >= 250) later(() => playSound('whistle-short'), ms * 0.6);
             if (ev.type === 'stoppage') later(() => showAddedBoard(ev.added), 80);
             if (ev.type === 'var' && ev.outcome === 'no-pen') later(() => showVarCheck('ПЕНАЛЬТИ ОТМЕНЁН'), ms * 0.5);
             if (ev.type === 'injury') later(() => showInjuryStop(ev), ms * 0.4);
@@ -402,8 +405,9 @@ function startSimulation(m) {
         if (lineupChanged) { renderPlayers(sim); renderSubstitutions(sim); }
         if (!sim.isOver && sim.minute % 3 === 0) offerAnalystHint(sim);
         if (!sim.isOver && !sim.plus && [15, 30, 60, 75].includes(sim.minute)) later(() => showStatsPlate(sim), ms * 0.3); // плашка статистики
-        if (!sim.isOver && sim.minute % 5 === 0) renderPassMap(sim); // сеть передач и тепловая карта — по ходу матча
-        if (lineupChanged || sim.minute % 5 === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim); // оценки обновляются раз в 5 минут
+        const detailPeriod = ms < 250 ? 15 : 5;
+        if (!sim.isOver && sim.minute % detailPeriod === 0) renderPassMap(sim); // на высокой скорости не перерисовываем тяжёлую карту каждые полсекунды
+        if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
 
         const plan = animateMinute(sim, events, ms, span) || {};
         // Трибуны поднимаются, пока мяч летит к воротам (кроме пенальти — там свой показ)
@@ -425,7 +429,7 @@ function startSimulation(m) {
                 showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal' }, () => {
                     if (simStep !== step) return;
                     if (!penSim.isOver) releaseMatch(); // сначала продолжаем матч, затем празднование держит его до розыгрыша с центра
-                    if (penEv.type === "goal") { showSimEvent(m, penEv); updateScoreboard(m); celebrateGoal(penEv.side); renderLineups(penSim); onGoalAnimation(penSim, penEv); }
+                    if (penEv.type === "goal") { showSimEvent(m, penEv); updateScoreboard(m); celebrateGoal(penEv.side, false); renderLineups(penSim); onGoalAnimation(penSim, penEv); }
                 });
             }, Math.min(1500, ms * 1.2));
         }
@@ -445,10 +449,14 @@ function startSimulation(m) {
         crowdAtmosphere(sim);
         setText('match-time', (sim.minuteLabel ? sim.minuteLabel() : sim.minute) + "'");
         if (sim.phase === 'extra') setText('match-status', 'ДОП. ВРЕМЯ');
-        updateStatsDisplay(sim);
-        // Точка на карте ударов и xG — когда мяч долетит (не раскрываем исход заранее)
-        const mapSim = sim;
-        setTimeout(() => { if (currentSim === mapSim) renderShotMap(mapSim); }, plan.finishAt != null ? plan.finishAt + 40 : 0);
+        if (ms >= 250 || sim.minute % 3 === 0 || events.some(e => ['goal', 'penalty-miss', 'corner', 'foul', 'freekick', 'card-yellow', 'card-red'].includes(e.type)) || sim.isOver)
+            updateStatsDisplay(sim);
+        // Перерисовываем карту ударов только если движок добавил новый удар.
+        if (sim.shotLog.length !== lastRenderedShotCount) {
+            lastRenderedShotCount = sim.shotLog.length;
+            const mapSim = sim;
+            setTimeout(() => { if (currentSim === mapSim) renderShotMap(mapSim); }, plan.finishAt != null ? plan.finishAt + 40 : 0);
+        }
 
         if (!sim.isOver) return;
         if (m.legs === 2 && sim.leg === 1) {
@@ -486,8 +494,10 @@ function startSimulation(m) {
     }
 
     onSpeedChange = () => {
-        if (isPaused) return;
+        if (isPaused || interludeOn || celebrating) return;
+        const remaining = Math.max(0, holdUntil - Date.now());
         clearInterval(simulationInterval);
+        holdUntil = Date.now() + remaining;
         simulationInterval = setInterval(step, getMatchInterval());
     };
     simStep = step;

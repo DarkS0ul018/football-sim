@@ -245,14 +245,15 @@ function showPenaltyMoment(m, sim, info, onDone) {
     if (info.scored) { while (diveDir === shotDir && Math.random() < 0.85) diveDir = pick(); note = 'гол'; }
     else if (Math.random() < 0.6) { diveDir = shotDir; note = 'вратарь угадал'; }
     else { while (diveDir === shotDir) diveDir = pick(); note = Math.random() < 0.5 ? 'мимо ворот' : 'штанга'; }
+    const pace = Math.max(0.25, Math.min(1, (typeof getMatchInterval === 'function' ? getMatchInterval() : 600) / 600));
     setTimeout(async () => {
-        await soAnimateKick({ side, shotDir, diveDir, scored: info.scored, note });
+        await soAnimateKick({ side, shotDir, diveDir, scored: info.scored, note }, pace);
         setText('so-last', `${info.taker}: ${KICK_DIR_LABELS[shotDir]}, вратарь — ${KICK_DIR_LABELS[diveDir]}`);
         setTimeout(() => {
             overlay.style.display = 'none';
             head.textContent = 'Серия пенальти';
             hidden.forEach((el, i) => { el.style.display = prev[i]; });
             onDone();
-        }, 900);
-    }, 700);
+        }, Math.round(900 * pace));
+    }, Math.round(700 * pace));
 }

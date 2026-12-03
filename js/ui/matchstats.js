@@ -32,7 +32,8 @@ function renderShotMap(sim) {
         const rad = (0.8 + Math.sqrt(s.xg) * 3.4).toFixed(2);
         const res = s.result.endsWith('goal') ? 'goal' : (s.result === 'save' ? 'save' : (s.result === 'blocked' ? 'blocked' : 'off'));
         const fresh = i >= shown ? ' sm-new' : '';
-        const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result}${s.header ? ' (головой)' : ''}`;
+        const method = SHOT_TYPE_LABELS[s.shotType] || (s.header ? 'удар головой' : 'удар с игры');
+        const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result} · ${method}`;
         return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}" class="sm-dot sm-${s.side} sm-${res}${fresh}"><title>${tip}</title></circle>`;
     }).join('');
     svg.innerHTML = SHOTMAP_PITCH + dots;
