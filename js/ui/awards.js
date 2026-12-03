@@ -829,7 +829,7 @@ function chroniclePages(d) {
     if (a && a.ballon) pages.push(`<h3 class="ch-h">⭐ Герои сезона</h3>
         <div class="ch-heroes">
             <div><span>🏅 Золотой мяч</span><b>${escapeHtml(a.ballon.name)}</b><small>ср. ${avgRating(a.ballon).toFixed(2)} · ⚽ ${a.ballon.goals} · 👟 ${a.ballon.assists}</small></div>
-            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет</small></div>` : ''}
+            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · ср. ${avgRating(a.young).toFixed(2)} · ⚽ ${a.young.goals} · 👟 ${a.young.assists} · матчей ${a.young.rated}</small></div>` : ''}
             ${a.gk ? `<div><span>🧤 Лучший вратарь</span><b>${escapeHtml(a.gk.name)}</b><small>ср. ${avgRating(a.gk).toFixed(2)}</small></div>` : ''}
         </div>
         <div class="rc-label">Команда сезона</div>${elevenHtml(a.eleven, x => avgRating(x.p).toFixed(2))}`);
