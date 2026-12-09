@@ -521,8 +521,15 @@ body.theme-light {
 }
 body.theme-light .primary-nav { background: #edf2f7; border-color: #d9e2eb; }
 body.theme-light .primary-nav button.active { background: #fff; box-shadow: 0 2px 7px rgba(25,45,65,.1); }
-body.theme-light .home-tile { color: #f5f8fc; }
-body.theme-light .home-tile .ht-sub { color: rgba(248,250,255,.84); }
+body.theme-light .home-tile:not(.tile-ucl) {
+    color: var(--text);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--t1, var(--accent)) 9%, var(--surface)), var(--surface) 70%);
+}
+body.theme-light .home-tile:not(.tile-ucl) .ht-sub { color: var(--text-2); }
+body.theme-light .home-tile:not(.tile-ucl):not(:hover) .ht-go { background: var(--surface-2); }
+body.theme-light .home-tile.tile-ucl,
+body.theme-light .home-tile.tile-ucl .ht-sub { color: #eef2ff; }
+#home-hall-slot .hall-card { scroll-margin-top: 85px; }
 body.theme-light .table-container tbody tr:nth-child(even) td,
 body.theme-light .stats-table tbody tr:nth-child(even) td { background: #f6f8fb; }
 

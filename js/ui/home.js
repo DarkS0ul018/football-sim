@@ -211,6 +211,15 @@ function goHome() {
     showScreen('home');
 }
 
+function openHomeHistory() {
+    if (!screens.home.classList.contains('active')) goHome();
+    renderHallTab('recent');
+    const hall = $('hall-card');
+    hall.open = true;
+    hall.querySelector('summary').focus({ preventScroll: true });
+    hall.scrollIntoView({ block: 'start' });
+}
+
 function initHome() {
     $('home-cups').addEventListener('click', e => {
         const t = e.target.closest('[data-cup]');
@@ -235,13 +244,7 @@ function initHome() {
         if (target === 'settings') openSettings();
         else if (target === 'tournaments') $('home-cups').scrollIntoView({ behavior: 'smooth', block: 'start' });
         else if (target === 'series') $('home-series').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        else if (target === 'history') {
-            const hall = $('hall-card');
-            if (!readHall().tournaments.length) { notify('История появится после первого завершённого турнира.'); return; }
-            renderHallTab('recent');
-            hall.open = true;
-            hall.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+        else if (target === 'history') openHomeHistory();
     });
     $('btn-home-resume').onclick = () => resumeTournament();
     $('btn-home-next').onclick = () => quickNextMatch();

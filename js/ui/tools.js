@@ -200,11 +200,15 @@ function initTools() {
         const b = e.target.closest('[data-nav]');
         if (!b || b.disabled) return;
         const k = b.dataset.nav;
-        if (typeof simStep !== 'undefined' && simStep) { notify('Сначала доиграйте матч или поставьте паузу'); return; }
-        if (k === 'home') { if (tournamentActive()) goToMenu(); else goHome(); }
+        if (k !== 'settings' && typeof simStep !== 'undefined' && simStep) { notify('Доиграйте матч, чтобы перейти в другой раздел.'); return; }
+        if (k === 'home') {
+            const hall = $('hall-card');
+            if (hall) hall.open = false;
+            if (tournamentActive()) goToMenu(); else goHome();
+        }
         else if (k === 'tournament') openDashboard();
         else if (k === 'calendar') openCalendar();
-        else if (k === 'hall') { goHome(); const h = $('hall-card'); if (h) { h.open = true; h.scrollIntoView({ behavior: 'smooth' }); } }
+        else if (k === 'hall') openHomeHistory();
         else if (k === 'settings') openSettings();
         renderMobileNav();
     }));

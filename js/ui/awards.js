@@ -440,7 +440,7 @@ function renderSeasonAwards() {
     el.className = 'season-awards';
     el.innerHTML = `<div class="sa-cards">
             <div class="sa-card gold" data-player="${a.ballon.teamId}-${a.ballon.number}"><span class="sa-icon">🏅</span><div class="sa-title">Золотой мяч</div><b>${escapeHtml(a.ballon.name)}</b><div class="muted">${team(a.ballon)}</div><small>${line(a.ballon)}</small></div>
-            ${a.young ? `<div class="sa-card" data-player="${a.young.teamId}-${a.young.number}"><span class="sa-icon">🌱</span><div class="sa-title">Лучший молодой</div><b>${escapeHtml(a.young.name)}</b><div class="muted">${team(a.young)} · ${a.ageOf(a.young)} лет</div><small>${line(a.young)}</small></div>` : ''}
+            ${a.young ? `<div class="sa-card" data-player="${a.young.teamId}-${a.young.number}"><span class="sa-icon">🌱</span><div class="sa-title">Лучший молодой</div><b>${escapeHtml(a.young.name)}</b><div class="muted">${team(a.young)} · ${a.ageOf(a.young)} лет</div><small>${line(a.young)} · матчей ${a.young.matches ?? a.young.rated}</small></div>` : ''}
             ${a.gk ? `<div class="sa-card" data-player="${a.gk.teamId}-${a.gk.number}"><span class="sa-icon">🧤</span><div class="sa-title">Лучший вратарь</div><b>${escapeHtml(a.gk.name)}</b><div class="muted">${team(a.gk)}</div><small>ср. оценка ${avgRating(a.gk).toFixed(2)} · матчей ${a.gk.rated}</small></div>` : ''}
         </div>
         <div class="rc-label">Команда сезона · 4-3-3</div>
@@ -829,7 +829,7 @@ function chroniclePages(d) {
     if (a && a.ballon) pages.push(`<h3 class="ch-h">⭐ Герои сезона</h3>
         <div class="ch-heroes">
             <div><span>🏅 Золотой мяч</span><b>${escapeHtml(a.ballon.name)}</b><small>ср. ${avgRating(a.ballon).toFixed(2)} · ⚽ ${a.ballon.goals} · 👟 ${a.ballon.assists}</small></div>
-            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · ср. ${avgRating(a.young).toFixed(2)} · ⚽ ${a.young.goals} · 👟 ${a.young.assists} · матчей ${a.young.rated}</small></div>` : ''}
+            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · ср. ${avgRating(a.young).toFixed(2)} · ⚽ ${a.young.goals} · 👟 ${a.young.assists} · матчей ${a.young.matches ?? a.young.rated}</small></div>` : ''}
             ${a.gk ? `<div><span>🧤 Лучший вратарь</span><b>${escapeHtml(a.gk.name)}</b><small>ср. ${avgRating(a.gk).toFixed(2)}</small></div>` : ''}
         </div>
         <div class="rc-label">Команда сезона</div>${elevenHtml(a.eleven, x => avgRating(x.p).toFixed(2))}`);

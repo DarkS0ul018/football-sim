@@ -182,8 +182,6 @@ function renderTeamsList() {
 function renderHall() {
     const hall = readHall();
     const card = $('hall-card');
-    if (!hall.tournaments.length) { card.style.display = 'none'; return; }
-    card.style.display = 'block';
     setText('hall-count', `· турниров: ${hall.tournaments.length}`);
     const crest = (t) => t ? `${crestHtml(t)} ${t.name}` : '—';
     const titles = Object.entries(hall.titles).sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -206,7 +204,7 @@ function renderHall() {
         if (kind === 'all') return true;
         if (kind === 'ucl') return f.includes('лига чемпионов');
         if (kind === 'euro') return f.includes('чемпионат европы');
-        if (kind === 'worldcup') return f.includes('чемпионат мира');
+        if (kind === 'worldcup') return f.startsWith('чемпионат мира');
         if (kind === 'copa') return f.includes('кубок америки');
         if (kind === 'top5') return ['англии', 'испан', 'итали', 'германии', 'франции'].some(k => f.includes(k));
         return false;
@@ -215,6 +213,7 @@ function renderHall() {
     const tabs = { titles: '🏆 Титулы', scorers: '⚽ Бомбардиры', assists: '👟 Ассистенты', matches: '📈 Рекорды', recent: '📜 История турниров' };
     const body = {
         titles: `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${crest({ name, emoji: (hall.emojis || {})[name] || '' })}`, n)).join('')}
+            ${titles.length ? '' : '<div class="muted">Титулы появятся после первого завершённого турнира.</div>'}
             ${Object.keys(hall.byCompetition || {}).length ? `<h4>По турнирам</h4>${Object.entries(hall.byCompetition).map(([comp, teams]) => {
                 const best = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${escapeHtml(n)} ${c}`).join(', ');
                 return row(escapeHtml(comp), best);
@@ -235,18 +234,18 @@ function renderHall() {
     $('hall-content').innerHTML = `
         <div class="stats-tabs hall-tabs">${Object.entries(tabs).map(([k, l]) => `<button type="button" class="stats-tab ${k === tab ? 'active' : ''}" data-hall="${k}">${l}</button>`).join('')}</div>
         <div class="hall-body">${body[tab]}</div>
-        <button id="btn-clear-hall" class="btn-secondary hall-clear">🗑️ Очистить зал славы</button>`;
+        ${hall.tournaments.length ? '<button id="btn-clear-hall" class="btn-secondary hall-clear">🗑️ Очистить зал славы</button>' : ''}`;
     $('hall-content').querySelectorAll('[data-hall]').forEach(b => b.onclick = () => renderHallTab(b.dataset.hall));
     $('hall-content').querySelectorAll('[data-history-filter]').forEach(b => b.onclick = () => {
         hallHistoryFilter = b.dataset.historyFilter;
         renderHall();
     });
-    $('btn-clear-hall').onclick = async () => {
+    $('btn-clear-hall')?.addEventListener('click', async () => {
         if (!(await askConfirm('Очистить зал славы и историю карьеры?', { ok: 'Очистить', danger: true }))) return;
         clearHall();
         clearCareer();
         renderHall();
-    };
+    });
 }
 
 let hallTab = 'titles';
