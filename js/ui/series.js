@@ -65,8 +65,7 @@ function pickSeriesTeam(type) {
 function beginSeries(type, gameMode, userTeam) {
     const s = createSeries(type, gameMode, userTeam);
     ensureUserInEuro(s);
-    writeSeries(s);
-    openSeries();
+    if (writeSeries(s)) openSeries();
 }
 
 // ----- Экран серии -----
@@ -141,13 +140,19 @@ function renderSeriesResult() {
     const head = document.querySelector('#screen-results .champion-box-v2 h2');
     if (head) head.textContent = state.settings.stageOnly ? 'Этап завершён' : (state.settings.ucl ? (EURO_CUPS[state.settings.euroCup || 'ucl'] || EURO_CUPS.ucl).winner : 'Чемпион турнира');
     document.querySelector('#screen-results .champion-box-v2').style.display = state.settings.stageOnly ? 'none' : '';
-    if (!state.settings.seriesId) { card.style.display = 'none'; return; }
-    let s = readSeries(state.settings.seriesId);
-    if (!s) { card.style.display = 'none'; return; }
-    currentSlotId = s.id;
+    if (!state.settings.seriesId) { card.style.display = 'none'; return true; }
+    const s = readSeries(state.settings.seriesId);
+    if (!s) { card.style.display = 'none'; return false; }
     if (!state.seriesProcessed && s.phase === state.settings.seriesPhase) {
         seriesFinishStage(s);
-        writeSeries(s);
+        if (!writeSeries(s, { stageFinished: true })) {
+            card.innerHTML = '<p>Итоги этапа пока не сохранены. Освободите место в хранилище и повторите попытку.</p><button type="button" class="btn-primary">Повторить сохранение</button>';
+            card.style.display = '';
+            card.querySelector('button').onclick = () => {
+                if (renderSeriesResult() && !state.settings.stageOnly) recordTournamentInHall(state.champion);
+            };
+            return false;
+        }
         state.seriesProcessed = true;
     }
     card.innerHTML = `<div class="hr-label">${SERIES_TYPES[s.type].icon} ${SERIES_TYPES[s.type].title}</div>
@@ -156,6 +161,7 @@ function renderSeriesResult() {
         <button type="button" class="btn-primary" id="btn-series-continue"><span class="btn-text">▶ Дальше: ${escapeHtml(seriesStageLabel(s))}</span></button>`;
     card.style.display = '';
     $('btn-series-continue').onclick = openSeries;
+    return true;
 }
 
 function initSeriesScreen() {

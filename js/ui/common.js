@@ -18,6 +18,7 @@ const screens = {
 };
 
 function showScreen(name) {
+    if (name !== 'match' && screens.match.classList.contains('active')) leaveMatchScreen();
     Object.values(screens).forEach(s => s && s.classList.remove('active'));
     if (screens[name]) screens[name].classList.add('active');
     // Лига чемпионов — своё «звёздное» оформление на экранах турнира

@@ -58,6 +58,7 @@ function renderPlayers(sim) {
 function renderField(sim) {
     const field = $('football-field');
     clearPitchTimers();
+    pitch.pathToken = (pitch.pathToken || 0) + 1;
     field.querySelector('.ball')?.remove();
     hideGoalTicker();
     pitch.lastGoal = null;
@@ -788,6 +789,11 @@ function showSubBoard(ev) {
 // ----- Повтор гола в замедлении -----
 // Проигрывает записанные кадры атаки: и мяч, и движение игроков
 let replayRunning = false;
+let finishFieldReplay = null;
+
+function stopFieldReplay() {
+    finishFieldReplay?.(false);
+}
 
 function replayLastGoal(angle = "top") {
     const g = pitch.lastGoal;
@@ -798,7 +804,7 @@ function replayLastGoal(angle = "top") {
 function replayFrames(frames, label, side, isGoal, opts = {}) {
     const g = { frames, ev: { side } };
 
-    if (!g || !g.frames || replayRunning) return;
+    if (!g.frames?.length || replayRunning || interludeOn) return;
     replayRunning = true;
     const resume = pauseForReplay();               // ставим живой матч на паузу (match.js)
     pitch.frozen = true;
@@ -809,6 +815,9 @@ function replayFrames(frames, label, side, isGoal, opts = {}) {
     badge.innerHTML = `<span>ПОВТОР</span> ${label}`;
     ($('field-hud') || field).appendChild(badge);
     field.classList.add('replaying');
+    const timers = [];
+    const schedule = (fn, delay) => timers.push(setTimeout(fn, delay));
+    let goalEl = null;
 
     const applyFrame = (fr, ms) => {
         fr.players.forEach(p => { const el = $(p.id); if (el) { setTransition(el, ms); el.style.left = `${p.x}%`; el.style.top = `${p.y}%`; } });
@@ -827,20 +836,22 @@ function replayFrames(frames, label, side, isGoal, opts = {}) {
             cx: lastB.x, cy: lastB.y, goalX, followBall: true, rz: side === "team1" ? -90 : 90 };
     }
     g.frames.slice(1).forEach((fr, i) => {
-        setTimeout(() => {
+        schedule(() => {
             applyFrame(fr, seg);
             playSound('kick');
         }, 400 + seg * i);
     });
     const end = 400 + seg * (g.frames.length - 1);
-    setTimeout(() => {
-        const goalEl = field.querySelector(g.ev.side === 'team1' ? '.goal-right' : '.goal-left');
+    schedule(() => {
+        goalEl = field.querySelector(g.ev.side === 'team1' ? '.goal-right' : '.goal-left');
         if (isGoal) goalEl?.classList.add('net-shake');
         if (isGoal) playSound('goal'); else playSound('save');
-        setTimeout(() => goalEl?.classList.remove('net-shake'), 700);
+        schedule(() => goalEl?.classList.remove('net-shake'), 700);
     }, end);
 
-    setTimeout(() => {
+    finishFieldReplay = advance => {
+        timers.forEach(clearTimeout);
+        goalEl?.classList.remove('net-shake');
         badge.remove();
         field.classList.remove('replaying');
         field.querySelectorAll('.player').forEach(el => setTransition(el, 0));
@@ -848,9 +859,11 @@ function replayFrames(frames, label, side, isGoal, opts = {}) {
         highlightPlayer(pitch.holder);
         pitch.frozen = false;
         replayRunning = false;
+        finishFieldReplay = null;
         if (pitch.cam.forced) { pitch.cam.forced = false; pitch.cam.shot = null; }
-        if (resume) resumeAfterReplay();
-    }, end + 1400);
+        if (advance && resume) resumeAfterReplay();
+    };
+    schedule(() => finishFieldReplay?.(true), end + 1400);
 }
 
 // Титр гола под табло (как в трансляции) — поле при этом ничем не закрыто
@@ -1002,7 +1015,7 @@ function addMoment(sim, end, side, frames) {
         <span class="event-text">${kind}${shooter ? ': ' + escapeHtml(shooter.name) : ''}${end.xg ? ` <small class="muted">xG ${end.xg.toFixed(2)}</small>` : ''}
         <button type="button" class="moment-replay">▶ Повтор</button></span>`;
     el.querySelector('.moment-replay').onclick = () => { const mo = pitch.moments[id]; if (mo) replayFrames(mo.frames, mo.label, mo.side, false); };
-    setTimeout(() => list.prepend(el), 400);
+    later(() => { if (pitch.sim === sim) list.prepend(el); }, 400);
 }
 
 // ===== ТВ-табло в углу поля =====
@@ -1311,7 +1324,11 @@ function renderFanBand(sim) {
     }).join('');
     band.classList.remove('flares-team1', 'flares-team2', 'jump-team1', 'jump-team2');
     renderStandFlags(sim);
-    if (sim.derby) setTimeout(() => fanFlares('team1', 6000) || fanFlares('team2', 6000), 400); // дерби — файер-шоу на старте
+    if (sim.derby) later(() => {
+        if (pitch.sim !== sim) return;
+        fanFlares('team1', 6000);
+        fanFlares('team2', 6000);
+    }, 400);
 }
 
 function fanFlares(side, ms = 4000) {

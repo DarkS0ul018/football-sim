@@ -2,10 +2,25 @@
 // Вся логика игры — в MatchSimulation (js/core/engine.js). Здесь только показ.
 
 let simulationInterval = null;
-let pendingTimers = [];
+const pendingTimers = new Set();
 let currentMatchSpeed = 5;
-let onSpeedChange = null;
 let currentSim = null; // симуляция игры, показанной на экране
+let matchInProgress = false;
+let restartSlotId = null;
+let simStep = null;
+let isPaused = false;
+let replayPaused = false;
+let interludeOn = false;
+let celebrating = false;
+let cancelInterlude = null;
+
+function syncMatchClock() {
+    clearInterval(simulationInterval);
+    simulationInterval = null;
+    if (simStep && !isPaused && !replayPaused && !interludeOn && !celebrating && !document.hidden) {
+        simulationInterval = setInterval(simStep, getMatchInterval());
+    }
+}
 
 function getMatchInterval() {
     // 1x = 1 сек на игровую минуту, 10x = 0.1 сек; в режиме «Хайлайты» спокойные минуты — 0.12 сек
@@ -34,30 +49,78 @@ function renderHlToggle() {
 function toggleHlMode() {
     setPref('hlMode', !prefs.hlMode);
     renderHlToggle();
-    if (onSpeedChange) onSpeedChange();
+    syncMatchClock();
     notify(prefs.hlMode ? '⚡ Хайлайты: спокойные минуты пролетают, моменты — в обычном темпе' : 'Обычный темп матча');
 }
 
 function later(fn, ms) {
-    pendingTimers.push(setTimeout(fn, ms));
+    const timer = setTimeout(() => {
+        pendingTimers.delete(timer);
+        fn();
+    }, ms);
+    pendingTimers.add(timer);
+    return timer;
 }
 
 function stopMatchTimers() {
-    clearInterval(simulationInterval);
-    pendingTimers.forEach(clearTimeout);
-    pendingTimers = [];
-    onSpeedChange = null;
     simStep = null;
+    syncMatchClock();
+    pendingTimers.forEach(clearTimeout);
+    pendingTimers.clear();
+    cancelInterlude?.();
+    isPaused = false;
+    replayPaused = false;
+    interludeOn = false;
+    celebrating = false;
     $('btn-manage-match').style.display = 'none';
     if ($('btn-pause-match')) $('btn-pause-match').style.display = 'none';
-    interludeOn = false;
     if ($('interlude')) $('interlude').style.display = 'none';
     pitch.livePenalty = false;
     stopCrowd();
 }
 
-let simStep = null;     // функция шага живого матча (для паузы)
-let isPaused = false;
+function leaveMatchScreen() {
+    stopMatchTimers();
+    stopHighlights();
+    stopFieldReplay();
+    clearPitchTimers();
+    stopPitchLoop();
+    pitch.sim = null;
+    pitch.pathToken = (pitch.pathToken || 0) + 1;
+    resetCommentary();
+    hideMatchPreview();
+    document.querySelectorAll('.match-intro').forEach(el => el.remove());
+    analystCard?.remove();
+    analystCard = null;
+    if (isFieldFullscreen()) exitFieldFullscreen();
+    setMatchInProgress(false);
+    currentSim = null;
+}
+
+let confirmingMatchExit = false;
+async function confirmMatchExit() {
+    if (!matchInProgress) return true;
+    if (!isPaused || replayPaused || interludeOn || $('manage-overlay').style.display === 'flex') {
+        notify('Поставьте матч на паузу, чтобы выйти. Во время заставки дождитесь её окончания.');
+        return false;
+    }
+    if (!restartSlotId) {
+        notify('Не удалось сохранить турнир перед матчем. Доиграйте матч, чтобы не потерять прогресс.');
+        return false;
+    }
+    if (confirmingMatchExit) return false;
+    confirmingMatchExit = true;
+    try {
+        const leave = await askConfirm('Выйти из матча? При продолжении турнира этот матч начнётся заново.', { ok: 'Выйти из матча', cancel: 'Остаться', danger: true });
+        if (!leave) return false;
+        if (!loadGame(restartSlotId)) {
+            notify('Не удалось открыть сохранение перед матчем.');
+            return false;
+        }
+        leaveMatchScreen();
+        return true;
+    } finally { confirmingMatchExit = false; }
+}
 
 // Стороны команд людей в матче: в карьере — одна, в дерби «Вдвоём» — обе
 function humanSides(m) {
@@ -75,25 +138,28 @@ function userSide(m) {
 // ----- Пауза на время повтора гола -----
 // Возвращает true, если матч шёл и мы его остановили (тогда после повтора продолжаем)
 function pauseForReplay() {
-    if (!simStep || isPaused) return false;
-    clearInterval(simulationInterval);
-    isPaused = true;
+    if (!simStep || replayPaused) return false;
+    replayPaused = true;
+    setMatchInProgress(matchInProgress);
+    syncMatchClock();
+    stopCrowd();
     return true;
 }
 
 function resumeAfterReplay() {
-    if (!simStep || $('manage-overlay').style.display === 'flex') return;
-    isPaused = false;
-    simulationInterval = setInterval(simStep, getMatchInterval());
+    replayPaused = false;
+    setMatchInProgress(matchInProgress);
+    syncMatchClock();
+    if (simulationInterval !== null) startCrowd();
 }
 
 // ----- Пауза и управление по ходу матча -----
 let manageOut = null, manageIn = null;
 
 function openManagePanel() {
-    if (!simStep || !currentSim) return;
-    clearInterval(simulationInterval);
+    if (!simStep || !currentSim || interludeOn || replayPaused) return;
     isPaused = true;
+    syncMatchClock();
     setPauseLabel(true);
     stopCrowd();
     manageOut = manageIn = null;
@@ -179,16 +245,15 @@ function resumeMatch() {
     $('manage-overlay').style.display = 'none';
     isPaused = false;
     setPauseLabel(false);
-    startCrowd();
-    if (simStep) simulationInterval = setInterval(simStep, getMatchInterval());
+    syncMatchClock();
+    if (simulationInterval !== null) startCrowd();
 }
 
 // Пока матч идёт, уйти с экрана нельзя (иначе он доигрывался бы в фоне)
 function setMatchInProgress(inProgress) {
+    matchInProgress = inProgress;
     const back = document.querySelector('#screen-match .btn-back');
-    back.disabled = inProgress;
-    back.style.opacity = inProgress ? '0.4' : '1';
-    back.style.pointerEvents = inProgress ? 'none' : '';
+    back.disabled = inProgress && (!isPaused || interludeOn || replayPaused);
 }
 
 // ----- Лента событий -----
@@ -325,7 +390,7 @@ function prepareLeg(m, leg) {
 
 // ----- Открытие матча -----
 function openMatchScreen(match) {
-    stopMatchTimers();
+    leaveMatchScreen();
     state.activeMatch = match;
     $('events-list').innerHTML = '';
     resetCommentary();
@@ -350,6 +415,8 @@ function openMatchScreen(match) {
 }
 
 function beginMatch(runner) {
+    if (matchInProgress) return;
+    restartSlotId = saveGame() ? currentSlotId : null;
     $('btn-press')?.remove(); $('btn-locker')?.remove();
     hideMatchPreview();
     setVisible(['btn-sim-match', 'btn-instant-match'], false);
@@ -362,10 +429,8 @@ function startSimulation(m) {
     let sim = currentSim;
     pitch.livePenalty = true; // пенальти — крупным планом (см. showPenaltyMoment)
     achCount('live');
-    playSound('whistle-long');
-    startCrowd();
     commentKickoff(m, sim);
-    if (sim.derby) setTimeout(() => { if (simStep) showPitchBanner(`🔥 ${sim.derby}`); }, 600);
+    if (sim.derby) later(() => showPitchBanner(`🔥 ${sim.derby}`), 600);
 
     // Удар получает несколько тактов на показ; состояние матча не продвигается раньше анимации.
     let holdUntil = 0;
@@ -413,37 +478,31 @@ function startSimulation(m) {
         // Трибуны поднимаются, пока мяч летит к воротам (кроме пенальти — там свой показ)
         if (isShot && plan.finishAt != null && plan.finishAt > 600 && !events.some(e => /пенальти/.test(e.text || '') || e.type === 'penalty-miss'))
             later(() => crowdRise(Math.min(1.6, plan.finishAt / 1000 * 0.45)), plan.finishAt * 0.5);
-        // Голы показываем, когда мяч влетит в ворота
-        // (обычный setTimeout: таймеры поля сбрасываются каждую минуту, а гол должен показаться обязательно)
+        // Голы ждут завершения анимации. Таймер относится к матчу, а не к кадру поля.
         const goalDelay = plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85; // +60 мс: табло меняется, когда мяч уже в сетке
         // Пенальти: сначала постановка на поле, затем удар крупным планом; гол — после удара
         const penEv = events.find(e => e.type === 'penalty-miss' || (e.type === 'goal' && /пенальти/.test(e.text)));
+        const hasPenalty = !!penEv?.player;
+        const brk = !sim.isOver && events.find(e => e.type === 'half' && (/^Перерыв/.test(e.text) || /дополнительное время/.test(e.text)));
         events.forEach(ev => {
-            if (ev.type === 'goal' && ev !== penEv) setTimeout(() => { showSimEvent(m, ev); updateScoreboard(m); celebrateGoal(ev.side); renderLineups(sim); }, goalDelay);
+            if (ev.type === 'goal' && ev !== penEv) later(() => { showSimEvent(m, ev); updateScoreboard(m); celebrateGoal(ev.side); renderLineups(sim); }, goalDelay);
         });
-        if (penEv && penEv.player) {
+        if (hasPenalty) {
             holdMatch();
             const penSim = sim;
-            setTimeout(() => {
+            later(() => {
                 if (simStep !== step) return;
                 showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal' }, () => {
                     if (simStep !== step) return;
-                    if (!penSim.isOver) releaseMatch(); // сначала продолжаем матч, затем празднование держит его до розыгрыша с центра
+                    if (!penSim.isOver && !brk) releaseMatch();
                     if (penEv.type === "goal") { showSimEvent(m, penEv); updateScoreboard(m); celebrateGoal(penEv.side, false); renderLineups(penSim); onGoalAnimation(penSim, penEv); }
+                    if (penSim.isOver) finishLeg(penSim, 300);
+                    else if (brk) showBreak(brk, penSim);
                 });
             }, Math.min(1500, ms * 1.2));
         }
         // Перерыв и доп. время — заставка со счётом и статистикой
-        const brk = events.find(e => e.type === 'half' && (/^Перерыв/.test(e.text) || /дополнительное время/.test(e.text)));
-        if (brk && !sim.isOver) {
-            const brkSim = sim;
-            setTimeout(() => {
-                if (simStep !== step || interludeOn) return;
-                holdMatch();
-                playSound('whistle-long');
-                showInterlude(/^Перерыв/.test(brk.text) ? halftimeHtml(m, brkSim) : extraTimeHtml(m, brkSim), 6000, () => { pitchKickoff(true); playSound("whistle-long"); releaseMatch(); }); // второй тайм — с центра
-            }, ms * span * 0.9);
-        }
+        if (brk && !hasPenalty) later(() => showBreak(brk, sim), ms * span * 0.9);
         commentMinute(m, sim, events, plan, ms, span); // остальное в ленте — словами комментатора
         crowdIntensity(sim);
         crowdAtmosphere(sim);
@@ -451,62 +510,68 @@ function startSimulation(m) {
         if (sim.phase === 'extra') setText('match-status', 'ДОП. ВРЕМЯ');
         if (ms >= 250 || sim.minute % 3 === 0 || events.some(e => ['goal', 'penalty-miss', 'corner', 'foul', 'freekick', 'card-yellow', 'card-red'].includes(e.type)) || sim.isOver)
             updateStatsDisplay(sim);
-        // Перерисовываем карту ударов только если движок добавил новый удар.
-        if (sim.shotLog.length !== lastRenderedShotCount) {
+        // На высокой скорости обновляем карту периодически, итог появится после свистка.
+        if (sim.shotLog.length !== lastRenderedShotCount && (ms >= 250 || sim.minute % detailPeriod === 0 || sim.isOver)) {
             lastRenderedShotCount = sim.shotLog.length;
             const mapSim = sim;
-            setTimeout(() => { if (currentSim === mapSim) renderShotMap(mapSim); }, plan.finishAt != null ? plan.finishAt + 40 : 0);
+            later(() => { if (currentSim === mapSim) renderShotMap(mapSim); }, plan.finishAt != null ? plan.finishAt + 40 : 0);
         }
 
-        if (!sim.isOver) return;
-        if (m.legs === 2 && sim.leg === 1) {
-            addMatchEvent(m, 90, 'half', `Конец 1-го матча: ${m.leg1.t1}:${m.leg1.t2}`, null);
-            setText('match-status', '2-й матч');
-            // Пауза между матчами пары: итог первой игры, затем — ответный матч с заставкой перед ним
-            holdMatch();
-            const firstSim = sim;
+        if (!sim.isOver || hasPenalty) return;
+        const endDelay = Math.max(events.some(e => e.type === 'goal') ? goalDelay + 300 : 0, plan.finishAt != null ? plan.finishAt + 200 : Math.min(ms * 0.85, 1200));
+        finishLeg(sim, endDelay);
+    }
+
+    function showBreak(event, playedSim) {
+        holdMatch();
+        playSound('whistle-long');
+        showInterlude(/^Перерыв/.test(event.text) ? halftimeHtml(m, playedSim) : extraTimeHtml(m, playedSim), 6000, () => {
+            pitchKickoff(true);
+            playSound('whistle-long');
+            releaseMatch();
+        });
+    }
+
+    function finishLeg(lastSim, delay) {
+        holdMatch();
+        later(() => {
+            updateScoreboard(m);
             playSound('whistle-end');
-            setTimeout(() => {
-                if (simStep !== step) return;
-                showInterlude(legBreakHtml(m, firstSim), 7000, () => {
-                    if (simStep !== step) return;
+            stopCrowd();
+            if (m.legs === 2 && lastSim.leg === 1) {
+                addMatchEvent(m, 90, 'half', `Конец 1-го матча: ${m.leg1.t1}:${m.leg1.t2}`, null);
+                setText('match-status', '2-й матч');
+                showInterlude(legBreakHtml(m, lastSim), 7000, () => {
                     sim = prepareLeg(m, 2);
+                    holdUntil = 0;
                     cm.trailed = { team1: false, team2: false };
                     commentKickoff(m, sim);
                     updateScoreboard(m);
                     renderMatchPreview(m, sim);
-                    setTimeout(() => { if (simStep !== step) return; hideMatchPreview(); playSound('whistle-long'); releaseMatch(); }, Math.max(1200, Math.min(3500, getMatchInterval() * 3)));
+                    later(() => {
+                        hideMatchPreview();
+                        playSound('whistle-long');
+                        releaseMatch();
+                    }, Math.max(1200, Math.min(3500, getMatchInterval() * 3)));
                 });
-            }, 1200);
-            return;
-        }
-        stopMatchTimers();
-        // Финальный свисток — когда мяч последней минуты долетит (и гол, если он был, появится на табло)
-        const endDelay = Math.max(events.some(e => e.type === 'goal') ? goalDelay + 300 : 0, plan.finishAt != null ? plan.finishAt + 200 : Math.min(ms * 0.85, 1200));
-        const lastSim = sim;
-        setTimeout(() => {
-            updateScoreboard(m);
-            playSound('whistle-end');
-            stopCrowd();
+                return;
+            }
             commentFinal(m, lastSim);
             concludeMatch(m, lastSim, true);
-        }, endDelay);
+        }, delay);
     }
 
-    onSpeedChange = () => {
-        if (isPaused || interludeOn || celebrating) return;
-        const remaining = Math.max(0, holdUntil - Date.now());
-        clearInterval(simulationInterval);
-        holdUntil = Date.now() + remaining;
-        simulationInterval = setInterval(step, getMatchInterval());
-    };
     simStep = step;
-    if (m.isFinal && sim.minute === 0 && sim.leg === 1) setTimeout(() => showFinalCeremony(m, sim), 300); // перед финалом — церемония
     isPaused = false;
     if (userSide(m)) $('btn-manage-match').style.display = 'flex';
     $('btn-pause-match').style.display = 'flex';
     setPauseLabel(false);
-    simulationInterval = setInterval(step, getMatchInterval());
+    if (m.isFinal && sim.minute === 0 && sim.leg === 1) showFinalCeremony(m, sim);
+    else {
+        playSound('whistle-long');
+        startCrowd();
+        syncMatchClock();
+    }
 }
 
 // ----- Быстрый результат: тот же движок, но без показа по минутам -----
@@ -555,6 +620,9 @@ let lastFinishedMatch = null;
 
 function finishMatch(m, winner) {
     stopMatchTimers();
+    stopFieldReplay();
+    analystCard?.remove();
+    analystCard = null;
     completeMatch(m, winner);
 
     const agg = m.aggregateScore;
@@ -632,7 +700,9 @@ function initMatchScreen() {
     $('btn-close-match').onclick = openDashboard; // «К сетке»
     $('btn-share-match').onclick = () => shareMatch(lastFinishedMatch);
     $('btn-share-tournament').onclick = shareTournament;
-    document.querySelector('#screen-match .btn-back').onclick = openDashboard;
+    document.querySelector('#screen-match .btn-back').onclick = async () => {
+        if (await confirmMatchExit()) openDashboard();
+    };
     $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;
     document.addEventListener('keydown', e => { if (e.code === 'Space' && simStep && screens.match.classList.contains('active') && !e.target.closest('input, textarea, select, button')) { e.preventDefault(); togglePause(); } });
@@ -641,58 +711,70 @@ function initMatchScreen() {
     $('manage-autosubs').onchange = e => { if (currentSim) currentSim.sides[userSide(currentSim.match)].autoSubs = e.target.checked; };
 
     if ($('btn-hl-mode')) { $('btn-hl-mode').onclick = toggleHlMode; renderHlToggle(); }
-    $('match-speed').addEventListener('input', function () {
+    const speed = $('match-speed');
+    speed.addEventListener('input', function () {
         currentMatchSpeed = parseInt(this.value);
         setText('speed-value', currentMatchSpeed + 'x');
-        if (onSpeedChange) onSpeedChange();
+        syncMatchClock();
+    });
+    speed.dispatchEvent(new Event('input'));
+    document.addEventListener('visibilitychange', () => {
+        if (!simStep) return;
+        syncMatchClock();
+        if (simulationInterval === null) stopCrowd(); else startCrowd();
     });
 }
 
 // ----- Кнопка паузы: остановить и продолжить живой матч одним нажатием -----
 function setPauseLabel(paused) {
-    setTimeout(() => typeof updateFsBar === 'function' && updateFsBar(), 0);
     const b = $('btn-pause-match');
     if (b) b.innerHTML = paused ? '<span class="btn-icon">▶</span><span class="btn-text">Продолжить</span>' : '<span class="btn-icon">⏸</span><span class="btn-text">Пауза</span>';
+    setMatchInProgress(matchInProgress);
+    updateFsBar();
 }
 
 function togglePause() {
     if (!simStep) return;
-    if (interludeOn) { notify('Заставка — нажмите «Продолжить»'); return; }
-    if (!isPaused) {
-        clearInterval(simulationInterval);
-        isPaused = true;
-        stopCrowd();
-    } else {
-        isPaused = false;
-        startCrowd();
-        simulationInterval = setInterval(simStep, getMatchInterval());
-    }
+    if (interludeOn || replayPaused || $('manage-overlay').style.display === 'flex') return;
+    isPaused = !isPaused;
+    syncMatchClock();
+    if (simulationInterval === null) stopCrowd(); else startCrowd();
     setPauseLabel(isPaused);
 }
 
 // ===== Паузы-заставки внутри живого матча: перерыв, доп. время, между матчами пары, пенальти =====
-let interludeOn = false;
-
 function holdMatch() {
-    clearInterval(simulationInterval);
     interludeOn = true;
+    setMatchInProgress(matchInProgress);
+    syncMatchClock();
 }
 
 function releaseMatch() {
     interludeOn = false;
     $('interlude').style.display = 'none';
-    if (simStep && !isPaused) simulationInterval = setInterval(simStep, getMatchInterval());
+    setMatchInProgress(matchInProgress);
+    syncMatchClock();
+    if (simulationInterval !== null) startCrowd();
 }
 
 // Заставка поверх поля; продолжение — кнопкой или само через autoMs (быстрее на высокой скорости)
-function showInterlude(html, autoMs, onDone) {
+function showInterlude(html, autoMs, onDone, onClose) {
+    cancelInterlude?.();
     const el = $('interlude');
     const wait = Math.round(autoMs * Math.max(0.35, Math.min(1, getMatchInterval() / 800)));
     el.innerHTML = `<div class="il-card">${html}<button type="button" class="btn-primary il-go">▶ Продолжить <small class="il-timer"></small></button></div>`;
     el.style.display = 'flex';
     let left = Math.ceil(wait / 1000), done = false;
     const tick = setInterval(() => { left--; const t = el.querySelector('.il-timer'); if (t) t.textContent = left > 0 ? `(${left})` : ''; }, 1000);
-    const finish = () => { if (done) return; done = true; clearInterval(tick); clearTimeout(auto); el.style.display = 'none'; onDone(); };
+    cancelInterlude = () => {
+        done = true;
+        clearInterval(tick);
+        clearTimeout(auto);
+        cancelInterlude = null;
+        el.style.display = 'none';
+        onClose?.();
+    };
+    const finish = () => { if (!done) { cancelInterlude(); onDone(); } };
     const auto = setTimeout(finish, wait);
     el.querySelector('.il-timer').textContent = `(${left})`;
     el.querySelector('.il-go').onclick = finish;
@@ -732,17 +814,14 @@ function legBreakHtml(m, sim) {
 }
 
 // Празднование гола: живой матч ждёт, пока игроки радуются (пауза пользователя и заставки важнее)
-let celebrating = false;
 function holdForCelebration(ms) {
     if (!simStep || interludeOn || celebrating) return;
     celebrating = true;
-    clearInterval(simulationInterval);
-    setTimeout(() => {
+    syncMatchClock();
+    later(() => {
         celebrating = false;
-        if (simStep && !isPaused && !interludeOn) {
-            clearInterval(simulationInterval);
-            simulationInterval = setInterval(simStep, getMatchInterval());
-        }
+        syncMatchClock();
+        if (simulationInterval !== null) startCrowd();
     }, ms);
 }
 
@@ -768,10 +847,11 @@ function offerAnalystHint(sim) {
     host.appendChild(el);
     analystCard = el;
     el._sim = sim;
-    const close = () => { if (analystCard === el) analystCard = null; el.classList.add('out'); setTimeout(() => el.remove(), 300); };
-    const timer = setTimeout(() => { sim.dismissHint(side, hint); close(); }, Math.max(9000, getMatchInterval() * 8));
+    const close = () => { if (analystCard === el) analystCard = null; el.remove(); };
+    const timer = later(() => { sim.dismissHint(side, hint); close(); }, Math.max(9000, getMatchInterval() * 8));
     el.querySelector('.an-apply').onclick = () => {
         clearTimeout(timer);
+        pendingTimers.delete(timer);
         if (currentSim !== sim || sim.isOver) { close(); return; }
         sim.newEvents = [];
         sim.applyAdvice(side, hint);
@@ -782,9 +862,9 @@ function offerAnalystHint(sim) {
         el.querySelector('.an-text').textContent = '✓ Команда перестроилась — 15 минут ждём эффекта.';
         el.querySelector('.an-actions').remove();
         el.classList.add('applied');
-        setTimeout(close, 2600);
+        later(close, 2600);
     };
-    el.querySelector('.an-skip').onclick = () => { clearTimeout(timer); sim.dismissHint(side, hint); close(); };
+    el.querySelector('.an-skip').onclick = () => { clearTimeout(timer); pendingTimers.delete(timer); sim.dismissHint(side, hint); close(); };
 }
 
 // ----- Поле на весь экран: настоящий полноэкранный режим, а где его нет (iPhone) — растягиваем поле поверх страницы -----
@@ -839,7 +919,11 @@ function updateFsBar() {
         const sp = $('match-speed');
         if (b.dataset.fs === 'exit') exitFieldFullscreen();
         else if (b.dataset.fs === 'pause') togglePause();
-        else if (sp) { sp.value = Math.max(1, Math.min(10, Number(sp.value) + (b.dataset.fs === 'faster' ? 1 : -1))); sp.dispatchEvent(new Event('input')); }
+        else if (sp) {
+            sp.value = Math.max(1, Math.min(10, Number(sp.value) + (b.dataset.fs === 'faster' ? 1 : -1)));
+            sp.dispatchEvent(new Event('input'));
+            sp.dispatchEvent(new Event('change'));
+        }
         updateFsBar();
     });
     document.addEventListener('keydown', e => {
@@ -874,6 +958,14 @@ function showFinalCeremony(m, sim) {
     holdMatch();
     stopCrowd();
     playSound('whistle-short');
-    setTimeout(() => { if (typeof playAnthem === 'function') playAnthem(); }, 2600);
-    showInterlude(finalCeremonyHtml(m, sim), 11000, () => { startCrowd(); playSound('whistle-long'); releaseMatch(); });
+    let stopAnthem;
+    const anthem = later(() => { stopAnthem = playAnthem(); }, 2600);
+    showInterlude(finalCeremonyHtml(m, sim), 11000, () => {
+        playSound('whistle-long');
+        releaseMatch();
+    }, () => {
+        clearTimeout(anthem);
+        pendingTimers.delete(anthem);
+        stopAnthem?.();
+    });
 }

@@ -10,7 +10,6 @@ const SAVE_VERSION = 3; // v3: составы (схема, свежесть, д�
 // Слот: { tournament: данные турнира | null, series: состояние серии | null }.
 const SLOTS_KEY = 'footballSimPro.slots';
 const SLOT_PREFIX = 'footballSimPro.slot.';
-const SLOTS_MAX = 12;
 let currentSlotId = null;
 
 function readSlotIndex() {
@@ -18,7 +17,7 @@ function readSlotIndex() {
 }
 
 function writeSlotIndex(list) {
-    try { localStorage.setItem(SLOTS_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    localStorage.setItem(SLOTS_KEY, JSON.stringify(list));
 }
 
 function readSlot(id) {
@@ -42,24 +41,35 @@ function describeSlot(slot) {
 }
 
 function writeSlot(id, slot) {
-    try { localStorage.setItem(SLOT_PREFIX + id, JSON.stringify(slot)); } catch (e) { return false; }
-    const info = describeSlot(slot);
-    let list = readSlotIndex().filter(s => s.id !== id);
-    list.unshift({ id, savedAt: Date.now(), title: info.title, details: info.details, series: !!slot.series });
-    // Слишком много — убираем самые старые одиночные турниры
-    while (list.length > SLOTS_MAX) {
-        const drop = [...list].reverse().find(s => !s.series) || list[list.length - 1];
-        list = list.filter(s => s !== drop);
-        try { localStorage.removeItem(SLOT_PREFIX + drop.id); } catch (e) { /* ignore */ }
-    }
-    writeSlotIndex(list);
-    return true;
+    const key = SLOT_PREFIX + id;
+    try {
+        const info = describeSlot(slot);
+        const list = readSlotIndex().filter(s => s.id !== id);
+        const previous = localStorage.getItem(key);
+        list.unshift({ id, savedAt: Date.now(), title: info.title, details: info.details, series: !!slot.series });
+        localStorage.setItem(key, JSON.stringify(slot));
+        try {
+            writeSlotIndex(list);
+            return true;
+        } catch (error) {
+            if (previous === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, previous);
+        }
+    } catch (error) { /* хранилище недоступно или переполнено */ }
+    if (typeof notify === 'function') notify('Не удалось сохранить турнир. Проверьте свободное место или экспортируйте старые сохранения.');
+    return false;
 }
 
 function deleteSlot(id) {
-    try { localStorage.removeItem(SLOT_PREFIX + id); } catch (e) { /* ignore */ }
-    writeSlotIndex(readSlotIndex().filter(s => s.id !== id));
-    if (currentSlotId === id) currentSlotId = null;
+    try {
+        writeSlotIndex(readSlotIndex().filter(s => s.id !== id));
+        localStorage.removeItem(SLOT_PREFIX + id);
+        if (currentSlotId === id) currentSlotId = null;
+        return true;
+    } catch (e) {
+        if (typeof notify === 'function') notify('Не удалось удалить сохранение.');
+        return false;
+    }
 }
 
 // Новый одиночный турнир — в новый слот (прежние сохранения не трогаем)
@@ -73,8 +83,7 @@ function startNewSlot() {
         const old = localStorage.getItem(SAVE_KEY);
         if (!old) return;
         const data = JSON.parse(old);
-        if (data && data.version === SAVE_VERSION) writeSlot(newSlotId(), { tournament: data, series: null });
-        localStorage.removeItem(SAVE_KEY);
+        if (data && data.version === SAVE_VERSION && writeSlot(newSlotId(), { tournament: data, series: null })) localStorage.removeItem(SAVE_KEY);
     } catch (e) { /* ignore */ }
 })();
 
@@ -96,7 +105,7 @@ function deserializeMatch(d, teamById) {
         isFinished: d.isFinished, isFinal: d.isFinal, isStageOnly: !!d.isStageOnly,
         leg1: d.leg1, leg2: d.leg2, currentLeg: d.currentLeg,
         score1: d.score1, score2: d.score2, penalties: d.penalties,
-        winner: d.winner === null ? null : teamById(d.winner),
+        winner: d.winner == null ? null : teamById(d.winner),
         isAutoSimulated: d.isAutoSimulated, extraTime: !!d.extraTime, matchday: d.matchday || undefined,
         goals: d.goals || [], reds: d.reds || [], motms: d.motms || [], weather: d.weather || null
     });
@@ -104,11 +113,11 @@ function deserializeMatch(d, teamById) {
 }
 
 function saveGame() {
-    if (!state.teams.length || state.champion) return;
+    if (!state.teams.length || state.champion || (typeof matchInProgress !== 'undefined' && matchInProgress)) return false;
     // Матч, не доигранный до конца, не сохраняем — его счёт ещё не окончательный
     const cupMatches = state.cup ? state.cup.rounds.flatMap(r => r.matches) : [];
     const live = [...state.matches, ...cupMatches].find(m => !m.isFinished && (m.score1 || m.score2 || m.leg1.t1 || m.leg1.t2 || m.currentLeg === 2));
-    if (live) return;
+    if (live) return false;
 
     // Плей-офф: текущие матчи лежат и в state.matches, и в истории. Храним каждый один раз.
     const all = [];
@@ -146,7 +155,7 @@ function saveGame() {
     if (!currentSlotId) currentSlotId = newSlotId();
     const slot = readSlot(currentSlotId) || { tournament: null, series: null };
     slot.tournament = data;
-    writeSlot(currentSlotId, slot);
+    return writeSlot(currentSlotId, slot);
 }
 
 // Турнир из слота (по умолчанию — текущего)
@@ -165,46 +174,50 @@ function clearSave(id = currentSlotId) {
 }
 
 function loadGame(id = currentSlotId) {
-    if (id) currentSlotId = id;
-    const data = readSave();
+    const data = readSave(id);
     if (!data) return false;
 
-    state.settings = data.settings;
-    state.teams = data.teams.map(d => Object.assign(new Team(d.id, d.name, d.emoji, d.rating), { stats: d.stats }));
-    state.extraTeams = (data.extraTeams || []).map(d => {
-        const team = new Team(d.id, d.name, d.emoji, d.rating);
-        team.stats = d.stats || team.stats;
-        return team;
-    });
-    const teamById = id => getTeamById(id);
-
-    const matches = data.matches.map(d => deserializeMatch(d, teamById));
-    state.groups = data.groups.map(g => g.map(teamById));
-    state.groupMatches = (data.groupMatches || []).map(i => matches[i]);
-    state.tournamentHistory = data.history.map(r => ({ round: r.round, roundIndex: r.roundIndex, matches: r.matches.map(i => matches[i]) }));
-    // Если текущий этап — раунд плей-офф, state.matches должен быть тем же массивом, что и в истории
-    const last = state.tournamentHistory[state.tournamentHistory.length - 1];
-    const current = data.currentMatches.map(i => matches[i]);
-    state.matches = last && current.length && last.matches[0] === current[0] ? last.matches : current;
-
-    state.currentRound = data.currentRound;
-    state.userTeam = data.userTeam === null ? null : teamById(data.userTeam);
-    state.userTeamEliminated = data.userTeamEliminated;
-    state.userTeams = (data.userTeams || []).map(teamById).filter(Boolean);
-    state.eliminated = data.eliminated || (data.userTeamEliminated && state.userTeam ? [state.userTeam.id] : []);
-    state.champion = null;
-    state.activeMatch = null;
-    playerStats = data.playerStats;
-    state.squads = data.squads;
-    state.rosters = data.rosters || null; // в старых сохранениях составов нет — берутся текущие
-    state.cup = deserializeCup(data.cup, teamById);
-    state.news = data.news || [];
-    state.newsMeta = data.newsMeta || null;
-    state.uclPhase = data.uclPhase || null;
-    state.uclRanking = data.uclRanking || null;
-    state.seriesProcessed = false;
-    state.seasonRecorded = false;
-    return true;
+    try {
+        if (!data.settings || !data.teams?.length || !data.squads || !data.playerStats) return false;
+        const makeTeam = d => {
+            const t = new Team(d.id, d.name, d.emoji, d.rating);
+            t.stats = d.stats || t.stats;
+            return t;
+        };
+        const teams = data.teams.map(makeTeam);
+        const extraTeams = (data.extraTeams || []).map(makeTeam);
+        const index = new Map([...teams, ...extraTeams].map(team => [team.id, team]));
+        const teamById = id => {
+            if (!index.has(id)) throw new Error('В сохранении отсутствует команда');
+            return index.get(id);
+        };
+        const matches = data.matches.map(d => deserializeMatch(d, teamById));
+        const matchByIndex = i => {
+            if (!matches[i]) throw new Error('В сохранении отсутствует матч');
+            return matches[i];
+        };
+        const groups = data.groups.map(g => g.map(teamById));
+        const groupMatches = (data.groupMatches || []).map(matchByIndex);
+        const history = data.history.map(r => ({ round: r.round, roundIndex: r.roundIndex, matches: r.matches.map(matchByIndex) }));
+        const current = data.currentMatches.map(matchByIndex);
+        const last = history[history.length - 1];
+        const userTeam = data.userTeam == null ? null : teamById(data.userTeam);
+        const userTeams = (data.userTeams || []).map(teamById);
+        const cup = deserializeCup(data.cup, teamById);
+        Object.assign(state, {
+            settings: data.settings, teams, extraTeams, groups, groupMatches, tournamentHistory: history,
+            matches: last && current.length && last.matches[0] === current[0] ? last.matches : current,
+            currentRound: data.currentRound, userTeam, userTeams, userTeamEliminated: data.userTeamEliminated,
+            eliminated: data.eliminated || (data.userTeamEliminated && userTeam ? [userTeam.id] : []),
+            champion: null, activeMatch: null, squads: data.squads, rosters: data.rosters || null, cup,
+            news: data.news || [], newsMeta: data.newsMeta || null,
+            uclPhase: data.uclPhase || null, uclRanking: data.uclRanking || null,
+            seriesProcessed: false, seasonRecorded: false, hallRecorded: false, museumRecorded: false
+        });
+        playerStats = data.playerStats;
+        currentSlotId = id;
+        return true;
+    } catch (error) { return false; }
 }
 
 // Краткое описание сохранения для кнопки «Продолжить»

@@ -174,7 +174,7 @@ document.addEventListener('click', e => {
 
 // ----- Нижнее меню на телефоне -----
 function tournamentActive() {
-    return !!(state.teams && state.teams.length && !state.champion);
+    return !!(currentSlotId && state.teams?.length && !state.champion);
 }
 
 function renderMobileNav() {
@@ -196,18 +196,21 @@ function renderMobileNav() {
 function initTools() {
     $('quick-actions').addEventListener('click', e => { const b = e.target.closest('[data-qa]'); if (b) onQuickAction(b.dataset.qa); });
     $('hall-card')?.addEventListener('toggle', renderMobileNav);
-    document.querySelectorAll('#mobile-nav, #desktop-nav').forEach(nav => nav.addEventListener('click', e => {
+    document.querySelectorAll('#mobile-nav, #desktop-nav').forEach(nav => nav.addEventListener('click', async e => {
         const b = e.target.closest('[data-nav]');
         if (!b || b.disabled) return;
         const k = b.dataset.nav;
-        if (k !== 'settings' && typeof simStep !== 'undefined' && simStep) { notify('Доиграйте матч, чтобы перейти в другой раздел.'); return; }
+        if (k !== 'settings' && matchInProgress && !(await confirmMatchExit())) return;
         if (k === 'home') {
             const hall = $('hall-card');
             if (hall) hall.open = false;
             if (tournamentActive()) goToMenu(); else goHome();
         }
         else if (k === 'tournament') openDashboard();
-        else if (k === 'calendar') openCalendar();
+        else if (k === 'calendar') {
+            if (screens.match.classList.contains('active') && !currentSim) openDashboard();
+            openCalendar();
+        }
         else if (k === 'hall') openHomeHistory();
         else if (k === 'settings') openSettings();
         renderMobileNav();

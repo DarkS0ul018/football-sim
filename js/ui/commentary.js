@@ -35,7 +35,7 @@ function cmSay(m, minute, text, { type = 'comment', team = null, delay = 0, cls 
         if (gen !== cm.gen) return;
         addMatchEvent(m, minute, type, text, team, 'comment ' + cls);
     };
-    if (delay > 0) setTimeout(put, delay); else put();
+    if (delay > 0) later(put, delay); else put();
 }
 
 function resetCommentary(sim) {

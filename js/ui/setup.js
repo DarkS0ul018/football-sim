@@ -69,10 +69,8 @@ function resumeTournament(id) {
     if (!slotId) return;
     if (loadGame(slotId)) { openDashboard(); return; }
     const slot = readSlot(slotId);
-    if (slot && slot.series && typeof openSeries === 'function') { currentSlotId = slotId; openSeries(); return; }
-    deleteSlot(slotId);
-    renderResumeCard();
-    if (typeof renderHome === 'function') renderHome();
+    if (slot && !slot.tournament && SERIES_TYPES[slot.series?.type]) { currentSlotId = slotId; openSeries(); return; }
+    notify('Не удалось открыть сохранение. Его можно выгрузить из настроек.');
 }
 
 async function discardSave(id) {
@@ -80,8 +78,9 @@ async function discardSave(id) {
     if (!slotId) return;
     const s = readSlotIndex().find(x => x.id === slotId);
     if (!(await askConfirm(`Удалить «${s ? s.title : 'сохранение'}»? Продолжить будет нельзя.`, { ok: 'Удалить', danger: true }))) return false;
-    deleteSlot(slotId);
+    if (!deleteSlot(slotId)) return false;
     renderResumeCard();
+    renderMobileNav();
     return true;
 }
 

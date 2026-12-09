@@ -115,14 +115,48 @@ function initSettings() {
 }
 
 // ----- Перенос всех данных игры в файл и обратно -----
-const BACKUP_PREFIX = 'footballSimPro.';
+const BACKUP_KEYS = new Set([
+    SAVE_KEY, SLOTS_KEY, PREFS_KEY, SOUND_KEY, CAREER_KEY, NATION_CAREER_KEY, HALL_KEY,
+    ACH_KEY, MUSEUM_KEY, H2H_KEY, CUSTOM_KEY, PUBLISHED_KEY, 'footballSimPro.lastTile'
+]);
 
-function exportAllData() {
+function isBackupKey(key) {
+    return !!key && (BACKUP_KEYS.has(key) || key.startsWith(SLOT_PREFIX));
+}
+
+function collectBackupData() {
     const data = {};
     for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(BACKUP_PREFIX)) data[k] = localStorage.getItem(k);
+        const key = localStorage.key(i);
+        if (isBackupKey(key)) data[key] = localStorage.getItem(key);
     }
+    return data;
+}
+
+function replaceBackupData(incoming) {
+    const previous = collectBackupData();
+    const touched = new Set();
+    try {
+        for (const key of Object.keys(previous)) {
+            if (previous[key] === incoming[key]) continue;
+            localStorage.removeItem(key);
+            touched.add(key);
+        }
+        for (const [key, value] of Object.entries(incoming)) {
+            if (previous[key] === value) continue;
+            localStorage.setItem(key, value);
+            touched.add(key);
+        }
+    } catch (error) {
+        touched.forEach(key => localStorage.removeItem(key));
+        touched.forEach(key => { if (Object.hasOwn(previous, key)) localStorage.setItem(key, previous[key]); });
+        return false;
+    }
+    return true;
+}
+
+function exportAllData() {
+    const data = collectBackupData();
     const payload = { app: 'football-sim-pro', version: 1, date: new Date().toISOString(), data };
     const stamp = new Date().toISOString().slice(0, 10);
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
@@ -136,22 +170,30 @@ function exportAllData() {
 }
 
 async function importAllData(file) {
+    if (matchInProgress) { notify('Завершите матч, прежде чем загружать сохранения.'); return; }
     let payload;
     try { payload = JSON.parse(await file.text()); } catch (e) { notify('⚠️ Это не файл сохранений игры'); return; }
-    if (!payload || payload.app !== 'football-sim-pro' || !payload.data || typeof payload.data !== 'object') { notify('⚠️ Это не файл сохранений игры'); return; }
-    const keys = Object.keys(payload.data).filter(k => k.startsWith(BACKUP_PREFIX) && typeof payload.data[k] === 'string');
-    if (!keys.length) { notify('⚠️ В файле нет сохранений'); return; }
+    if (!payload || payload.app !== 'football-sim-pro' || payload.version !== 1 || !payload.data || typeof payload.data !== 'object') { notify('⚠️ Это не файл сохранений игры'); return; }
+    const incoming = Object.fromEntries(Object.entries(payload.data).filter(([key, value]) => isBackupKey(key) && typeof value === 'string'));
+    const count = Object.keys(incoming).length;
+    if (!count) { notify('⚠️ В файле нет сохранений'); return; }
+    try {
+        if (Object.hasOwn(incoming, SLOTS_KEY)) {
+            const slots = JSON.parse(incoming[SLOTS_KEY]);
+            if (!Array.isArray(slots) || slots.some(slot => typeof slot?.id !== 'string'
+                || !JSON.parse(incoming[SLOT_PREFIX + slot.id]))) throw new Error('Нет данных сохранения');
+        }
+    } catch (error) { notify('⚠️ В файле повреждён список сохранений.'); return; }
     const when = payload.date ? new Date(payload.date).toLocaleString('ru-RU') : 'неизвестно';
     const ok = typeof askConfirm === 'function'
-        ? await askConfirm(`Загрузить сохранения из файла (${keys.length} записей, от ${when})? Текущие сохранения на этом устройстве будут заменены.`, { ok: 'Загрузить', danger: true })
+        ? await askConfirm(`Загрузить сохранения из файла (${count} записей, от ${when})? Текущие сохранения на этом устройстве будут заменены.`, { ok: 'Загрузить', danger: true })
         : confirm('Заменить сохранения на этом устройстве?');
-    if (!ok) return;
+    if (!ok || matchInProgress) return;
     try {
-        const old = [];
-        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(BACKUP_PREFIX)) old.push(k); }
-        old.forEach(k => localStorage.removeItem(k));
-        keys.forEach(k => localStorage.setItem(k, payload.data[k]));
-    } catch (e) { notify('⚠️ Не хватило места в памяти браузера'); return; }
-    notify('✅ Сохранения загружены — перезапускаю игру');
-    setTimeout(() => location.reload(), 700);
+        if (!replaceBackupData(incoming)) {
+            notify('⚠️ Импорт не удался. Прежние сохранения восстановлены.');
+            return;
+        }
+    } catch (e) { notify('⚠️ Хранилище недоступно. Проверьте сохранения перед повторной попыткой.'); return; }
+    location.reload();
 }

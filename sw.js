@@ -1,58 +1,61 @@
-// ===== SERVICE WORKER: игра работает без интернета =====
-// При установке скачивает всё, что подключает index.html (скрипты, стили), иконки и манифест.
-// Дальше: «сначала свежая версия с сервера, без сети — из кэша» — изменения видны сразу,
-// а без интернета игра всё равно запускается.
-
-const CACHE = 'football-sim-v5';
-const EXTRA = ['./', 'index.html', 'manifest.webmanifest',
-    'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
+// Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
+// открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
+const CACHE = 'football-sim-v6';
+const RUNTIME_CACHE = `${CACHE}-runtime`;
+const BASE = new URL(self.registration.scope);
+const ENTRY = new URL('index.html', BASE);
+const ASSETS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+    'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 
 self.addEventListener('install', event => {
     event.waitUntil((async () => {
+        const response = await fetch(ENTRY, { cache: 'reload' });
+        if (!response.ok) throw new Error('Не удалось скачать страницу игры');
+        const html = await response.clone().text();
+        const refs = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map(match => new URL(match[1], ENTRY));
+        const local = refs.filter(url => url.href.startsWith(BASE.href)).map(url => url.href);
+        const urls = [...new Set([...ASSETS.map(asset => new URL(asset, BASE).href), ...local])];
         const cache = await caches.open(CACHE);
-        // Список файлов берём прямо из index.html — не нужно поддерживать его вручную
-        const html = await (await fetch('index.html', { cache: 'no-store' })).text();
-        const refs = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map(m => m[1]).filter(u => !/^https?:/.test(u));
-        await cache.addAll([...new Set([...EXTRA, ...refs])].map(u => new Request(u, { cache: 'reload' })));
-        self.skipWaiting();
+        await cache.addAll(urls.map(url => new Request(url, { cache: 'reload' })));
+        await cache.put(ENTRY, response);
     })());
 });
 
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
-        await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
-        await self.clients.claim();
+        await Promise.all(keys.filter(key => key.startsWith('football-sim-v') && key !== CACHE && key !== RUNTIME_CACHE)
+            .map(key => caches.delete(key)));
     })());
 });
 
 self.addEventListener('fetch', event => {
-    const req = event.request;
-    if (req.method !== 'GET') return;
-    const url = new URL(req.url);
-    const sameOrigin = url.origin === self.location.origin;
-    const fonts = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-    if (!sameOrigin && !fonts) return;
+    const request = event.request;
+    if (request.method !== 'GET') return;
+    const url = new URL(request.url);
+    const insideGame = url.href.startsWith(BASE.href);
+    const font = ['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
+    if (!insideGame && !font) return;
 
     event.respondWith((async () => {
-        const cache = await caches.open(CACHE);
-        // Свои файлы кэшируем без «?t=…» в адресе — иначе кэш разрастался бы копиями
-        const key = sameOrigin && req.mode !== 'navigate' ? url.origin + url.pathname : req;
-        const cached = await cache.match(key, { ignoreSearch: sameOrigin });
-        // Шрифты не меняются — сразу из кэша
-        if (fonts && cached) return cached;
-        // Файлы игры: сначала свежая версия с сервера (мимо HTTP-кэша браузера),
-        // кэш — только если сети нет или она не отвечает 4 секунды
-        const network = fetch(sameOrigin ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : req).then(res => {
-            if (res && (res.ok || res.type === 'opaque')) cache.put(key, res.clone());
-            return res;
-        }).catch(() => null);
-        const timeout = new Promise(r => setTimeout(() => r(null), cached ? 4000 : 60000));
-        const res = await Promise.race([network, timeout]);
-        if (res) return res;
-        if (cached) { event.waitUntil(network); return cached; }
-        // Совсем без сети и без кэша: для страниц — главная из кэша
-        if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
-        return Response.error();
+        const shell = await caches.open(CACHE);
+        if (request.mode === 'navigate' && (url.pathname === BASE.pathname || url.pathname === ENTRY.pathname)) {
+            return (await shell.match(ENTRY)) || fetch(request);
+        }
+        const packaged = insideGame && await shell.match(url.href, { ignoreSearch: true });
+        if (packaged) return packaged;
+
+        const runtime = await caches.open(RUNTIME_CACHE);
+        const key = insideGame ? url.origin + url.pathname : request;
+        const cached = await runtime.match(key);
+        if (font && cached) return cached;
+        try {
+            const response = await fetch(request);
+            if (response.ok || response.type === 'opaque') {
+                try { await runtime.put(key, response.clone()); } catch (error) { /* кэш переполнен */ }
+                return response;
+            }
+            return cached || response;
+        } catch (error) { return cached || Response.error(); }
     })());
 });

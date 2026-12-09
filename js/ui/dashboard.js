@@ -381,14 +381,12 @@ function goToNextStage() {
 // ----- Выход в меню: турнир сохраняется, на стартовом экране — «Продолжить / Удалить / Начать новый» -----
 function goToMenu() {
     stopHighlights();
-    saveGame();
+    if (currentSlotId) saveGame();
     renderResumeCard();
     renderHall();
     goHome();
 }
 $('btn-to-menu').onclick = goToMenu;
-document.querySelector('.topbar .brand')?.addEventListener('click', () => {
-    // Логотип — тоже в меню (кроме живого матча: там сначала нужно доиграть)
-    if (screens.match.classList.contains('active') && simStep) return;
-    goToMenu();
+document.querySelector('.topbar .brand')?.addEventListener('click', async () => {
+    if (await confirmMatchExit()) goToMenu();
 });

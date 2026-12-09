@@ -600,11 +600,13 @@ function readSeries(id = currentSlotId) {
     return slot && slot.series ? slot.series : null;
 }
 
-function writeSeries(s) {
-    currentSlotId = s.id;
+function writeSeries(s, { stageFinished = false } = {}) {
     const slot = readSlot(s.id) || { tournament: null, series: null };
     slot.series = s;
-    writeSlot(s.id, slot);
+    if (stageFinished) slot.tournament = null;
+    if (!writeSlot(s.id, slot)) return false;
+    currentSlotId = s.id;
+    return true;
 }
 
 // Итоговые места в Лиге чемпионов: по стадии вылета, внутри стадии — по месту в общем этапе

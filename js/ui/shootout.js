@@ -14,6 +14,15 @@ let shootoutRun = null; // текущая серия (для кнопки «Пр
 
 function soEl(id) { return document.getElementById(id); }
 
+function mountShootout(overlay) {
+    const parent = overlay.parentElement;
+    if (isFieldFullscreen()) fieldBox().appendChild(overlay);
+    return () => {
+        overlay.style.display = 'none';
+        if (overlay.parentElement !== parent) parent.appendChild(overlay);
+    };
+}
+
 function soSetBall(x, y, ms) {
     const ball = soEl('so-ball');
     ball.style.transition = ms ? `left ${ms}ms cubic-bezier(.25,.6,.3,1), top ${ms}ms cubic-bezier(.25,.6,.3,1)` : 'none';
@@ -81,7 +90,7 @@ function soGeometry() {
     };
 }
 
-function soAnimateKick(kick, speed = 1) {
+function soAnimateKick(kick, speed = 1, cancelled = () => false) {
     const g = soGeometry();
     const t = ms => Math.round(ms * speed);
     return new Promise(resolve => {
@@ -98,6 +107,7 @@ function soAnimateKick(kick, speed = 1) {
         }
         soSetBall(x, y, t(430));
         setTimeout(() => {
+            if (cancelled()) { resolve(); return; }
             if (kick.scored) soEl('so-goal').classList.add('net-hit');
             else soSetBall(x + (x < 50 ? -8 : 8), 150, t(380)); // отскок
             soFlash(...result);
@@ -117,6 +127,7 @@ function playShootout(m, sim, userSide, onDone) {
     const so = new Shootout(m, sim);
     const kits = getMatchKits(m);
     const overlay = soEl('shootout-overlay');
+    const unmount = mountShootout(overlay);
     const zones = [...overlay.querySelectorAll('.so-zone')];
     const contBtn = soEl('btn-so-continue');
     const skipBtn = soEl('btn-so-skip');
@@ -133,8 +144,10 @@ function playShootout(m, sim, userSide, onDone) {
 
     const finish = () => {
         run.cancelled = true;
-        overlay.style.display = 'none';
+        unmount();
         zones.forEach(z => { z.onclick = null; z.classList.remove('pickable'); });
+        contBtn.onclick = null;
+        skipBtn.onclick = null;
         shootoutRun = null;
         onDone(so.result());
     };
@@ -159,7 +172,7 @@ function playShootout(m, sim, userSide, onDone) {
 
     const afterKick = async (kick) => {
         soLogKick(m, kick);
-        await soAnimateKick(kick, userSide ? 1 : 0.9);
+        await soAnimateKick(kick, userSide ? 1 : 0.9, () => run.cancelled);
         if (run.cancelled) return;
         soRenderScore(so, m);
         setText('so-last', `${kick.player}: ${KICK_DIR_LABELS[kick.shotDir]}, вратарь — ${KICK_DIR_LABELS[kick.diveDir]} (${kick.note})`);
@@ -217,6 +230,7 @@ function playShootout(m, sim, userSide, onDone) {
 // Исход уже решён движком; показываем удар: куда бьёт, куда прыгает вратарь.
 function showPenaltyMoment(m, sim, info, onDone) {
     const overlay = soEl('shootout-overlay');
+    const unmount = mountShootout(overlay);
     const kits = getMatchKits(m);
     const side = info.side;
     const team = side === 'team1' ? m.team1 : m.team2;
@@ -250,7 +264,7 @@ function showPenaltyMoment(m, sim, info, onDone) {
         await soAnimateKick({ side, shotDir, diveDir, scored: info.scored, note }, pace);
         setText('so-last', `${info.taker}: ${KICK_DIR_LABELS[shotDir]}, вратарь — ${KICK_DIR_LABELS[diveDir]}`);
         setTimeout(() => {
-            overlay.style.display = 'none';
+            unmount();
             head.textContent = 'Серия пенальти';
             hidden.forEach((el, i) => { el.style.display = prev[i]; });
             onDone();

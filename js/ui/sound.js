@@ -215,7 +215,7 @@ function setSoundMode(mode) {
     sound.enabled = mode !== 'off';
     try { localStorage.setItem(SOUND_KEY, mode); } catch (e) { /* ignore */ }
     if (mode !== 'on') stopCrowd();
-    else if (typeof simStep !== 'undefined' && simStep) startCrowd(); // включили посреди живого матча
+    else if (typeof simulationInterval !== 'undefined' && simulationInterval !== null) startCrowd();
     updateSoundButton();
 }
 
@@ -358,5 +358,9 @@ function playAnthem() {
             o.start(t); o.stop(t + len + 0.2);
         });
     });
-    setTimeout(() => applause(4), (chords.length * len + 0.2) * 1000);
+    const timer = setTimeout(() => applause(4), (chords.length * len + 0.2) * 1000);
+    return () => {
+        clearTimeout(timer);
+        out.disconnect();
+    };
 }

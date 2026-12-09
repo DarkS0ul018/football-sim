@@ -179,8 +179,7 @@ function renderCareerCard() {
 
 function showResults(champion) {
     state.champion = champion;
-    clearSave(); // турнир завершён — продолжать нечего (у серии в слоте остаётся сама серия)
-    if (!state.settings.stageOnly) recordTournamentInHall(champion); // отбор и стыки — не «турнир с чемпионом»
+    if (!state.settings.seriesId) clearSave();
     playSound('whistle-end');
 
     setHtml('champion-name', crestHtml(champion, 'xl') + ' ' + champion.name);
@@ -188,7 +187,8 @@ function showResults(champion) {
     $('tournament-path-card').style.display = isLeague || state.settings.stageOnly ? 'none' : 'block';
     renderTournamentPath();
     renderCareerCard();
-    renderSeriesResult();
+    const seriesSaved = renderSeriesResult();
+    if (seriesSaved && !state.settings.stageOnly) recordTournamentInHall(champion);
     renderPodium(champion);
 
     $('teams-stats').innerHTML = [...state.teams].sort((a, b) => b.stats.points - a.stats.points).map(t => `
@@ -244,8 +244,7 @@ function renderWhatsNext() {
             const after = st.teamType === 'worldcup';
             s.cycle = after ? 'euro' : 'wc';
             s.year = after ? 2028 : 2030;
-            writeSeries(s);
-            openSeries();
+            if (writeSeries(s)) openSeries();
         }
     });
 }
