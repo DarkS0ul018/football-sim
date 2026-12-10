@@ -79,7 +79,7 @@ body.theme-light :is(.primary-nav, .primary-nav button.active) { background: var
     min-width: 0;
     box-shadow: none;
 }
-.screen :is(h3, h4):not(.scoreboard-v2 h3) { letter-spacing: 0; }
+.screen :is(h3, h4) { letter-spacing: 0; }
 .form-group label, .settings-box .set-label, .table-container th, .stats-table th { color: var(--text-2); }
 .table-container th, .stats-table th { font-size: .73rem; }
 body.theme-light :is(.table-container, .stats-table) tbody tr:nth-child(even) td { background: var(--surface-2); }
@@ -167,17 +167,6 @@ body.theme-light .home-tile .ht-icon, body.theme-light .home-tile .ht-icon .ico 
 
 /* Матч: табло и трибуны остаются студийными элементами */
 .match-header { color: var(--text); }
-.scoreboard-v2, body.theme-light .scoreboard-v2 {
-    --text: #f1f8f2; --text-2: #d5e5d9; --muted: #b7ccbe;
-    --accent: #b8e595; --accent-ink: #16271c;
-    --live: #9c2940;
-    color: var(--text);
-    background: linear-gradient(130deg, #152e25, #12241d 60%, #152e25);
-    border: 1px solid #456b55;
-    border-radius: var(--radius);
-    box-shadow: none;
-}
-.scoreboard-v2 .sb-team h3 { color: var(--text); }
 body.theme-light .pv-bar span:last-child { color: #fff; }
 .interlude { --text: #f4faf5; --text-2: #d8e7dc; --muted: #b9d1c2; }
 .interlude .il-go { --accent: #c7efa0; --accent-2: #e0ffc3; --accent-ink: #14251b; }

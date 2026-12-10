@@ -1,8 +1,6 @@
 // ===== ДАШБОРД: группы, сетка плей-офф, список матчей =====
 
 function openDashboard() {
-    stopHighlights(); // ушли с экрана матча посреди обзора голов
-    if (typeof isFieldFullscreen === 'function' && isFieldFullscreen()) exitFieldFullscreen();
     showScreen('dashboard');
     renderDashboard();
 }
@@ -392,7 +390,6 @@ function goToNextStage() {
 
 // ----- Выход в меню: турнир сохраняется, на стартовом экране — «Продолжить / Удалить / Начать новый» -----
 function goToMenu() {
-    stopHighlights();
     if (currentSlotId) saveGame();
     renderResumeCard();
     renderHall();

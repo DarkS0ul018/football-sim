@@ -99,19 +99,13 @@ function openSettings() {
     sp.oninput = () => {
         setPref('speed', Number(sp.value));
         setText('set-speed-val', sp.value);
-        const ms = $('match-speed');
-        if (ms && !simStep) { ms.value = sp.value; ms.dispatchEvent(new Event('input')); }
+        if (!simStep) setMatchSpeed(sp.value);
     };
 }
 
 function initSettings() {
     applyPrefs();
     $('btn-settings').onclick = openSettings;
-    const ms = $('match-speed');
-    if (ms) {
-        ms.value = prefs.speed;
-        ms.addEventListener('change', () => setPref('speed', Number(ms.value)));
-    }
 }
 
 // ----- Перенос всех данных игры в файл и обратно -----

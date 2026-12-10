@@ -204,7 +204,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
             if (ev.shotType === 'penalty') return;
             const flavor = goalFlavor(sim, ev);
             const delay = (plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85) + 5; // сразу за строкой гола
-            if (flavor) cmSay(m, minute, flavor, { type: 'goal', team: ev.team, delay, cls: 'c-goal' });
+            if (flavor) cmSay(m, minute, flavor, { team: ev.team, delay, cls: 'c-goal' });
             said = true;
         } else if (['corner', 'throw-in', 'goal-kick'].includes(ev.type)) {
             cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.outAt ?? plan.total ?? 0 });

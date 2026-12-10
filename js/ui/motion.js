@@ -8,7 +8,7 @@ const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-mo
 const RISE_SELECTOR = [
     '.card', '.team-select-card', '.table-container', '.bracket-round', '.match-result', '#matches-list > .btn-secondary',
     '.award-card', '.achievement-card', '.team-list-item', '.tr-row', '.tr-stat', '.tactics-player', '.editor-team',
-    '.scoreboard-v2', '.field-container', '.match-stats-container', '.lineups-container', '.match-events-container',
+    '.match-stats-container', '.lineups-container', '.match-events-container',
     '.top-scorers-section', '.champion-box-v2', '.hall-card', '.resume-card'
 ].join(',');
 
@@ -31,35 +31,6 @@ const _showScreen = showScreen;
 showScreen = function (name) {
     _showScreen(name);
     requestAnimationFrame(() => animateScreenIn(screens[name]));
-};
-
-// ----- Табло: цифры перелистываются при изменении счёта -----
-function watchScore(id) {
-    const el = $(id);
-    if (!el) return;
-    let last = el.textContent;
-    new MutationObserver(() => {
-        if (el.textContent === last) return;
-        last = el.textContent;
-        if (reduceMotion) return;
-        el.classList.remove('flip');
-        void el.offsetWidth;
-        el.classList.add('flip');
-    }).observe(el, { childList: true, characterData: true, subtree: true });
-}
-watchScore('score-1');
-watchScore('score-2');
-
-// Гол: табло вспыхивает
-const _celebrateGoal = celebrateGoal;
-celebrateGoal = function (side) {
-    _celebrateGoal(side);
-    if (reduceMotion) return;
-    const sb = document.querySelector('.scoreboard-v2');
-    if (!sb) return;
-    sb.classList.remove('goal-flash');
-    void sb.offsetWidth;
-    sb.classList.add('goal-flash');
 };
 
 // ----- Интро перед матчем: команды «въезжают» с двух сторон -----

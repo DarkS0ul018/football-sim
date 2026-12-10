@@ -62,6 +62,7 @@ function whistle(ctx, start, duration) {
 }
 
 function playSound(name) {
+    if (typeof matchReplay !== 'undefined' && matchReplay) return;
     const ctx = audio();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -215,7 +216,7 @@ function setSoundMode(mode) {
     sound.enabled = mode !== 'off';
     try { localStorage.setItem(SOUND_KEY, mode); } catch (e) { /* ignore */ }
     if (mode !== 'on') stopCrowd();
-    else if (typeof simulationInterval !== 'undefined' && simulationInterval !== null) startCrowd();
+    else if (typeof simulationTimer !== 'undefined' && simulationTimer !== null) startCrowd();
     updateSoundButton();
 }
 

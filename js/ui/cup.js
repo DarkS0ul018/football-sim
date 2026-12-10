@@ -81,7 +81,7 @@ function cupMatchOutcome(m, winner) {
     if (winner && winner.id === user.id) {
         if (m.isFinal) {
             addMatchEvent(m, '', 'finish', `🏆 ${user.name} — обладатель кубка!`, null);
-            const sb = document.querySelector('.scoreboard-v2');
+            const sb = document.querySelector('.broadcast-scoreboard');
             if (sb) { const r = sb.getBoundingClientRect(); [0, 400, 800].forEach(d => setTimeout(() => createConfetti(r.left + r.width * (0.3 + Math.random() * 0.4), r.top), d)); }
         } else {
             const next = currentCupRound();

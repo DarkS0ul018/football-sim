@@ -104,41 +104,6 @@ body::after {
 .brand-mark span { display: inline-block; animation: ballSpin 6s linear infinite; }
 @keyframes ballSpin { to { transform: skewX(8deg) rotate(360deg); } }
 
-/* ----- Табло ----- */
-.status { position: relative; padding-left: 16px; }
-.status::before {
-    content: '';
-    position: absolute; left: 5px; top: 50%;
-    width: 6px; height: 6px; margin-top: -3px;
-    border-radius: 50%;
-    background: #fff;
-    animation: livePulse 1.2s ease-in-out infinite;
-}
-@keyframes livePulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(0.6); } }
-.sb-score { perspective: 300px; }
-.score.flip { animation: scoreFlip 0.6s cubic-bezier(.2, .8, .2, 1); }
-@keyframes scoreFlip {
-    0%   { transform: rotateX(0); }
-    45%  { transform: rotateX(90deg); opacity: 0.2; }
-    55%  { transform: rotateX(-90deg); opacity: 0.2; }
-    100% { transform: rotateX(0); opacity: 1; }
-}
-.scoreboard-v2.goal-flash { animation: boardFlash 1.2s ease-out; }
-.scoreboard-v2.goal-flash .sb-score { animation: scoreBoxPulse 1.2s ease-out; }
-@keyframes boardFlash {
-    0%   { box-shadow: 0 0 0 0 rgba(184, 242, 74, 0.9); }
-    30%  { box-shadow: 0 0 0 6px rgba(184, 242, 74, 0.35), 0 0 60px rgba(184, 242, 74, 0.5); transform: scale(1.01); }
-    100% { box-shadow: var(--shadow); transform: none; }
-}
-@keyframes scoreBoxPulse { 0%, 100% { filter: none; } 25% { filter: brightness(1.35); } }
-.team-logo .crest { transition: transform 0.3s; }
-.scoreboard-v2 .team-logo .crest { animation: crestBreath 4s ease-in-out infinite; }
-@keyframes crestBreath { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-/* Лента событий: гол вспыхивает */
-.event-item.goal { animation: eventIn 0.3s ease-out, goalRow 1.4s ease-out; }
-@keyframes goalRow { 0% { background: rgba(184, 242, 74, 0.45); } 100% { background: rgba(184, 242, 74, 0.12); } }
-
 /* ----- Интро перед матчем (как в трансляции) ----- */
 .match-intro {
     position: fixed; inset: 0; z-index: 6000;

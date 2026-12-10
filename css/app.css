@@ -373,31 +373,7 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 
 /* ----- Экран матча ----- */
 .match-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-.match-stage { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); }
-.match-controls-top { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
-.match-controls-top input { width: 130px !important; }
-#speed-value { font-family: var(--font-display); color: var(--accent); min-width: 30px; }
-
-/* Табло в стиле ТВ */
-.scoreboard-v2 {
-    display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch;
-    background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius);
-    overflow: hidden; margin-bottom: 14px; box-shadow: var(--shadow);
-}
-.sb-team { display: flex; align-items: center; gap: 14px; padding: 14px 18px; min-width: 0; }
-.sb-team.home { justify-content: flex-end; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--kit1, #4fa8ff) 22%, transparent)); }
-.sb-team.away { justify-content: flex-start; background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--kit2, #ff3b55) 22%, transparent)); }
-.sb-team h3 { margin: 0; font-size: clamp(1rem, 2.4vw, 1.6rem); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-logo { display: flex; }
-.sb-center { display: flex; flex-direction: column; align-items: stretch; background: var(--bg-2); min-width: 150px; }
-.sb-score { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 8px 14px; background: var(--accent); color: var(--accent-ink); }
-.score { font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 5vw, 3rem); line-height: 1; min-width: 1ch; text-align: center; }
-.sb-sep { font-family: var(--font-display); font-size: 2rem; opacity: 0.6; padding: 0 6px; }
-.sb-clock { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 10px; }
-.timer { font-family: var(--font-display); font-size: 1.15rem; letter-spacing: 0.04em; }
-.status { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--live); padding: 2px 6px; border-radius: 3px; }
-.score.goal-animation { animation: scorePop 0.6s ease-out; }
-@keyframes scorePop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
 .match-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; }
 .match-layout > * { min-width: 0; }
@@ -455,23 +431,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .player.has-ball { box-shadow: 0 0 0 3px var(--accent), 0 2px 8px rgba(0,0,0,0.5); z-index: 50 !important; }
 .player.has-ball .player-name, .player:hover .player-name { opacity: 1; }
 .ball { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; z-index: 60; font-size: 0; background: radial-gradient(circle at 35% 35%, #fff 0 40%, #ddd 41% 60%, #999 100%); box-shadow: 0 0 0 1px #111, 2px 3px 4px rgba(0,0,0,0.5); }
-
-/* Титр гола под табло */
-.goal-ticker {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    max-height: 0; overflow: hidden; opacity: 0;
-    margin: -14px 0 14px; padding: 0 14px;
-    background: var(--surface-2); border: 1px solid var(--line-soft); border-top: none;
-    border-radius: 0 0 var(--radius) var(--radius);
-    transition: max-height 0.3s ease, opacity 0.3s ease, padding 0.3s ease;
-    font-size: 14px;
-}
-.goal-ticker.show { max-height: 80px; opacity: 1; padding: 8px 14px; }
-.gt-label { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.1em; padding: 2px 10px; background: var(--accent); color: var(--accent-ink); transform: skewX(-8deg); }
-.gt-minute { font-family: var(--font-display); color: var(--text-2); }
-.gt-scorer { font-weight: 700; }
-.gt-assist { color: var(--text-2); }
-.gt-team { margin-left: auto; color: var(--muted); font-size: 13px; }
 
 .goal-banner { position: absolute; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(180deg, transparent 20%, rgba(7,13,26,0.75) 50%, transparent 80%); pointer-events: none; animation: bannerIn 1.8s ease-out forwards; }
 .goal-banner-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.6rem, 9vw, 5rem); letter-spacing: 0.12em; color: var(--accent-ink); background: var(--accent); padding: 0 24px; transform: skewX(-8deg); }
@@ -712,14 +671,7 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
     .form-row, .tactics-grid, .manage-subs, .lineups-grid, .substitution-slots, .match-sidebar { grid-template-columns: 1fr; }
     #content-area, #matches-list { grid-template-columns: 1fr; }
 
-    .scoreboard-v2 { grid-template-columns: 1fr auto 1fr; }
-    .sb-team { flex-direction: column; gap: 6px; padding: 10px 6px; text-align: center; }
-    .sb-team.home, .sb-team.away { justify-content: center; }
-    .sb-team.away h3 { order: 2; }
-    .sb-team h3 { font-size: 0.9rem; max-width: 100%; }
     .crest-lg { --size: 40px; }
-    .sb-center { min-width: 108px; }
-    .sb-sep { font-size: 1.4rem; padding: 0 2px; }
 
     .player { width: 18px; height: 18px; margin: -9px 0 0 -9px; font-size: 9px; border-width: 1.5px; }
     .player.goalkeeper { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
@@ -727,7 +679,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
     .ball { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
 
     .match-header { gap: 8px; }
-    .match-controls-top input { width: 100px !important; }
     .match-controls-bottom > * { flex: 1 1 100%; }
     .tactics-summary .btn-secondary { margin-left: 0; width: 100%; }
     .tactics-actions { flex-direction: column-reverse; }
@@ -774,23 +725,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
     .tr-price { min-width: 60px; }
     .tr-row .crest { display: none; }
 }
-
-/* ----- Повтор гола ----- */
-.football-field.replaying { box-shadow: inset 0 0 0 4px var(--accent); }
-.football-field.replaying .player, .football-field.replaying .ball { transition-duration: 0.8s !important; }
-.replay-badge {
-    position: absolute; top: 10px; left: 10px; z-index: 300; pointer-events: none;
-    display: flex; align-items: center; gap: 8px;
-    padding: 4px 10px 4px 4px; border-radius: 4px; background: rgba(7, 13, 26, 0.85);
-    font-size: 13px; font-weight: 600;
-}
-.replay-badge span { font-family: var(--font-display); letter-spacing: 0.12em; padding: 1px 8px; background: var(--live); color: #fff; border-radius: 3px; animation: statusBlink 1s infinite; }
-@keyframes statusBlink { 50% { opacity: 0.5; } }
-.gt-replay {
-    padding: 3px 10px; border-radius: 4px; border: 1px solid var(--accent); background: transparent; color: var(--accent);
-    font-weight: 600; font-size: 12px; cursor: pointer;
-}
-.gt-replay:hover { background: var(--accent); color: var(--accent-ink); }
 
 .lineup-tactic { font-size: 11px; color: var(--accent); margin: -2px 0 6px; font-weight: 600; }
 #manage-formation { max-width: 220px; }
@@ -928,30 +862,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .career-double { font-family: var(--font-display); font-size: 1.2rem; color: var(--gold); letter-spacing: 0.04em; margin: 6px 0; text-shadow: 0 0 14px rgba(245, 197, 66, 0.45); }
 .career-cup { font-size: 1rem; }
 
-/* ----- Обзор голов ----- */
-.btn-highlights { border-color: rgba(245, 197, 66, 0.5); }
-.football-field.reeling { box-shadow: inset 0 0 0 4px var(--gold); }
-.football-field .player.reel-hidden { opacity: 0; }
-.reel-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 210; display: flex; align-items: center; gap: 8px;
-    padding: 4px 6px 4px 10px; border-radius: 999px; background: rgba(6, 12, 24, 0.82); backdrop-filter: blur(4px); font-size: 12px; color: var(--text); white-space: nowrap; }
-.reel-live { font-family: var(--font-display); letter-spacing: 0.12em; padding: 1px 8px; border-radius: 3px; background: var(--gold); color: #1a1300; }
-.reel-count { font-family: var(--font-display); min-width: 36px; text-align: center; }
-.reel-btn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 12px; line-height: 1; }
-.reel-btn:hover { background: var(--surface-3); }
-.reel-card { position: absolute; left: 50%; top: 50%; z-index: 200; transform: translate(-50%, -50%) scale(0.9); opacity: 0; pointer-events: none;
-    min-width: 230px; max-width: 88%; padding: 14px 22px; border-radius: 12px; text-align: center; background: rgba(6, 12, 24, 0.86); backdrop-filter: blur(6px);
-    border: 1px solid rgba(245, 197, 66, 0.45); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); transition: opacity 0.35s ease, transform 0.35s ease; }
-.reel-card.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.rc-min { font-family: var(--font-display); color: var(--gold); font-size: 1rem; }
-.rc-goal { font-family: var(--font-display); font-size: 1.9rem; letter-spacing: 0.1em; color: var(--accent); line-height: 1.1; }
-.rc-scorer { font-weight: 700; font-size: 1.05rem; margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.rc-assist { font-size: 12px; color: var(--text-2); }
-.rc-score { margin-top: 8px; font-size: 13px; color: var(--text-2); display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
-.rc-score b { font-family: var(--font-display); font-size: 1.3rem; color: var(--text); }
-.rc-score.big b { font-size: 1.8rem; }
-.reel-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
-@media (max-width: 520px) { .rc-goal { font-size: 1.4rem; } .reel-card { padding: 10px 14px; min-width: 0; } }
-
 /* ----- Лента новостей ----- */
 .news-section { margin-top: 20px; }
 .news-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -1074,10 +984,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .rp-empty { text-align: center; padding: 8px 0; }
 .rp-motm { margin-top: 14px; text-align: center; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .rp-rate { font-family: var(--font-display); padding: 1px 6px; border-radius: 4px; color: #08101e; }
-.sb-legs { display: flex; gap: 10px; justify-content: center; margin-top: 4px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
-.sb-legs b { color: var(--text); font-family: var(--font-display); }
-.sb-agg { color: var(--gold); }
-.sb-agg b { color: var(--gold); }
 .field-hint { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
 
 /* Редактор: цвета формы сборной */

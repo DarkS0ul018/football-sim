@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="css/tools.css">
     <link rel="stylesheet" href="css/design.css">
     <link rel="stylesheet" href="css/season-center.css">
+    <link rel="stylesheet" href="css/broadcast.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -474,96 +475,96 @@
         <!-- ЭКРАН: МАТЧ -->
         <section id="screen-match" class="screen">
             <div class="match-header">
-                <button class="btn-back">← Назад</button>
-                <span class="match-stage" id="match-stage-info">Групповой этап</span>
-                <div class="match-controls-top">
-                    <label for="match-speed">Скорость</label>
-                    <input type="range" id="match-speed" min="1" max="10" value="5">
-                    <span id="speed-value">5x</span>
-                    <button type="button" id="btn-hl-mode" class="hl-toggle" title="Спокойные минуты пролетают быстро, опасные моменты — в обычном темпе">⚡ Хайлайты</button>
-                </div>
+                <button class="btn-back" type="button">← К турниру</button>
+                <h1>Трансляция</h1>
             </div>
-
-            <div class="scoreboard-v2">
-                <div class="sb-team home">
-                    <h3 id="match-team-1">Хозяева</h3>
-                    <div class="team-logo" id="team-1-logo"></div>
-                </div>
-                <div class="sb-center">
-                    <div class="sb-score">
-                        <span class="score" id="score-1">0</span>
-                        <span class="sb-sep">:</span>
-                        <span class="score" id="score-2">0</span>
-                    </div>
-                    <div class="sb-clock">
-                        <span class="timer" id="match-time">00'</span>
-                        <span class="status" id="match-status">LIVE</span>
-                    </div>
-                    <div class="sb-legs" id="sb-legs" style="display:none"></div>
-                </div>
-                <div class="sb-team away">
-                    <div class="team-logo" id="team-2-logo"></div>
-                    <h3 id="match-team-2">Гости</h3>
-                </div>
-            </div>
-
-            <div id="goal-ticker" class="goal-ticker" aria-live="polite"></div>
-
             <div class="match-layout">
                 <div class="match-main">
-                    <div id="match-preview" class="card match-preview" style="display:none"></div>
-                    <div class="field-container">
-                        <div id="interlude" class="interlude" style="display:none"></div>
-                        <div id="fan-band" class="fan-band" aria-hidden="true"></div>
-                        <div class="field-viewport" id="field-viewport">
-                        <div id="field-hud" class="field-hud"></div>
-            <button type="button" id="btn-camera" class="cam-toggle" title="Переключить камеру (клавиша C)"></button>
-            <button type="button" id="btn-fullscreen" class="fs-toggle" title="Поле на весь экран (клавиша F)">⛶</button>
-            <div class="fs-bar" id="fs-bar"><button type="button" data-fs="pause" title="Пауза">⏸</button><button type="button" data-fs="slower" title="Медленнее">−</button><span id="fs-speed"></span><button type="button" data-fs="faster" title="Быстрее">+</button><button type="button" data-fs="exit" title="Выйти из полноэкранного режима">✕</button></div>
-                        <div class="stadium" id="stadium">
-                        <div class="football-field" id="football-field">
-                            <div class="field-markings"></div>
-                            <div class="pitch-line pa pa-left"></div>
-                            <div class="pitch-line pa pa-right"></div>
-                            <div class="pitch-line ga ga-left"></div>
-                            <div class="pitch-line ga ga-right"></div>
-                            <div class="pitch-spot spot-center"></div>
-                            <div class="pitch-spot spot-left"></div>
-                            <div class="pitch-spot spot-right"></div>
-                            <div class="goal goal-left"></div>
-                            <div class="goal goal-right"></div>
-                        </div>
-                        </div>
-                        </div>
-                        <div class="rotate-tip">↻ Поверните телефон или нажмите ⛶ — поле на весь экран</div>
-                        <div class="field-legend">
-                            <div class="legend-item"><span class="dot team1"></span> <span id="team1-name"></span></div>
-                            <div class="legend-item"><span class="dot team2"></span> <span id="team2-name"></span></div>
-                            <div class="legend-item"><span class="dot ball"></span> <span>Мяч</span></div>
-                            <div class="legend-item venue" id="field-venue"></div>
+                    <div class="field-container broadcast" id="match-broadcast">
+                        <div class="broadcast-frame" id="broadcast-frame">
+                            <div class="broadcast-scoreboard" aria-label="Табло матча">
+                                <div class="broadcast-meta">
+                                    <span id="match-stage-info"></span>
+                                    <span class="broadcast-status" id="match-status" data-phase="preview">До матча</span>
+                                </div>
+                                <div class="broadcast-scoreline">
+                                    <div class="broadcast-team home">
+                                        <div class="team-logo" id="team-1-logo"></div>
+                                        <h2 id="match-team-1">Хозяева</h2>
+                                    </div>
+                                    <div class="broadcast-score">
+                                        <div class="broadcast-digits" aria-label="Счёт">
+                                            <span id="score-1">0</span><span class="score-divider">:</span><span id="score-2">0</span>
+                                        </div>
+                                        <span class="broadcast-clock" id="match-time">00′</span>
+                                    </div>
+                                    <div class="broadcast-team away">
+                                        <div class="team-logo" id="team-2-logo"></div>
+                                        <h2 id="match-team-2">Гости</h2>
+                                    </div>
+                                </div>
+                                <div class="broadcast-aggregate" id="sb-legs" hidden></div>
+                            </div>
+                            <div class="broadcast-toolbar" aria-label="Управление трансляцией">
+                                <button id="btn-sim-match" type="button" class="broadcast-start"><span aria-hidden="true">▶</span> Начать матч</button>
+                                <button id="btn-instant-match" type="button">Быстрый результат</button>
+                                <button id="btn-pause-match" type="button" style="display:none;"><span aria-hidden="true">⏸</span><span class="btn-text">Пауза</span></button>
+                                <div class="broadcast-speed">
+                                    <button type="button" data-speed-step="-1" aria-label="Уменьшить скорость">−</button>
+                                    <label for="match-speed" class="sr-only">Скорость матча</label>
+                                    <input type="range" id="match-speed" min="1" max="10" value="5">
+                                    <output id="speed-value" for="match-speed">×5</output>
+                                    <button type="button" data-speed-step="1" aria-label="Увеличить скорость">+</button>
+                                </div>
+                                <button type="button" id="btn-hl-mode" title="Ускорить спокойные минуты">Хайлайты</button>
+                                <button type="button" id="btn-camera" title="Переключить камеру (C)"></button>
+                                <button type="button" id="btn-fullscreen" aria-pressed="false" aria-label="На весь экран" title="На весь экран (F)">⛶</button>
+                                <button id="btn-highlights" class="broadcast-review" type="button" style="display:none;"><span class="btn-text">Обзор голов</span></button>
+                            </div>
+                            <div id="fan-band" class="fan-band" aria-hidden="true"></div>
+                            <div class="field-viewport" id="field-viewport">
+                                <div id="interlude" class="interlude" style="display:none"></div>
+                                <div id="field-hud" class="field-hud"></div>
+                                <div class="broadcast-goal" id="goal-ticker" aria-live="polite" hidden></div>
+                                <div class="stadium" id="stadium">
+                                    <div class="football-field" id="football-field">
+                                        <div class="field-markings"></div>
+                                        <div class="pitch-line pa pa-left"></div>
+                                        <div class="pitch-line pa pa-right"></div>
+                                        <div class="pitch-line ga ga-left"></div>
+                                        <div class="pitch-line ga ga-right"></div>
+                                        <div class="pitch-spot spot-center"></div>
+                                        <div class="pitch-spot spot-left"></div>
+                                        <div class="pitch-spot spot-right"></div>
+                                        <div class="goal goal-left"></div>
+                                        <div class="goal goal-right"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="broadcast-venue" id="field-venue"></div>
                         </div>
                     </div>
 
-                    <div class="match-controls-bottom">
-                        <button id="btn-sim-match" class="btn-primary"><span class="btn-text">▶ Начать матч</span></button>
-                        <button id="btn-instant-match" class="btn-secondary"><span class="btn-text">Быстрый результат</span></button>
-                        <button id="btn-replay-goal" class="btn-secondary" style="display:none;" onclick="replayLastGoal()"><span class="btn-text">↺ Повтор гола</span></button>
-                        <button id="btn-replay-behind" class="btn-secondary" style="display:none;" onclick="replayLastGoal('behind')"><span class="btn-text">🎥 Из-за ворот</span></button>
-                        <button id="btn-highlights" class="btn-secondary btn-highlights" style="display:none;" onclick="playHighlights()"><span class="btn-text">🎬 Обзор голов</span></button>
-                        <button id="btn-pause-match" class="btn-secondary btn-pause" style="display:none;"><span class="btn-icon">⏸</span><span class="btn-text">Пауза</span></button>
+                    <div class="match-controls-bottom" id="match-actions" hidden>
                         <button id="btn-manage-match" class="btn-secondary" style="display:none;"><span class="btn-text">🔄 Замены и тактика</span></button>
                         <button id="btn-next-match" class="btn-primary" style="display:none;"><span class="btn-text">Следующий матч →</span></button>
                         <button id="btn-close-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📊</span><span class="btn-text">К сетке</span></button>
                         <button id="btn-share-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📤</span><span class="btn-text">Поделиться</span></button>
                     </div>
-
-                    <div class="match-events-container">
-                        <h3>События</h3>
-                        <div class="events-list" id="events-list"></div>
-                    </div>
+                    <div id="match-preview" class="card match-preview" style="display:none"></div>
                 </div>
 
                 <div class="match-sidebar">
+                    <section class="match-events-container broadcast-feed" aria-labelledby="broadcast-feed-title">
+                        <h3 id="broadcast-feed-title">Лента матча</h3>
+                        <div class="broadcast-filters" id="broadcast-filters" role="group" aria-label="Фильтр ленты">
+                            <button type="button" data-feed="key" aria-pressed="true">Главное</button>
+                            <button type="button" data-feed="all" aria-pressed="false">Все события</button>
+                            <button type="button" data-feed="clips" aria-pressed="false">Повторы</button>
+                        </div>
+                        <div class="events-list" id="events-list" data-filter="key" role="list"></div>
+                        <p class="broadcast-feed-empty" id="broadcast-feed-empty">События появятся после начала матча.</p>
+                    </section>
                     <div class="match-stats-container">
                         <h3 id="stats-title">Статистика</h3>
                         <div class="stats-grid">
