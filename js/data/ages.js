@@ -247,8 +247,16 @@ const BIRTH_YEARS = {
     "Евгений Фролов": 1988, "Иван Сергеев": 1995, "Олег Иванов": 1986
 };
 
-// Возраст из данных или null, если год рождения неизвестен
+function ageOnDate(birthDate, date = new Date()) {
+    const [year, month, day] = birthDate.split('-').map(Number);
+    const hadBirthday = date.getMonth() + 1 > month || (date.getMonth() + 1 === month && date.getDate() >= day);
+    return date.getFullYear() - year - Number(!hadBirthday);
+}
+
+// Точный возраст при известной дате, иначе возраст по году рождения.
 function knownAge(teamName, playerName) {
+    const player = top5Player(teamName, playerName);
+    if (player) return ageOnDate(player.birthDate);
     const team = (typeof TEAM_ALIAS !== 'undefined' && TEAM_ALIAS[teamName]) || teamName; // переименованный клуб
     const year = BIRTH_YEARS[`${team}|${playerName}`] ?? BIRTH_YEARS[playerName];
     return year ? SEASON_YEAR - year : null;

@@ -348,7 +348,8 @@ function captureUclSeasonStats(s) {
         const team = getTeamById(p.teamId);
         if (!team || !(p.matches || p.goals || p.assists)) return;
         const key = `${team.name}|${p.number}|${p.name}`;
-        snapshot[key] = { teamName: team.name, emoji: team.emoji, rating: team.rating, number: p.number, name: p.name, position: p.position,
+        snapshot[key] = { teamName: team.name, emoji: team.emoji, rating: team.rating, playerRating: p.rating, number: p.number, name: p.name, position: p.position,
+            playerId: p.playerId, positionDetail: p.positionDetail, age: p.age,
             goals: p.goals || 0, assists: p.assists || 0, matches: p.matches || 0, yellowCards: p.yellowCards || 0, redCards: p.redCards || 0,
             motm: p.motm || 0, rated: p.rated || 0, ratingSum: p.ratingSum || 0 };
     });
@@ -370,12 +371,20 @@ function applyUclSeasonStats(s) {
         if (!extras.has(key)) extras.set(key, new Team(extraId--, name, emoji || '⚽', rating || 70));
         return extras.get(key);
     };
+    const playerByTeam = new Map();
+    Object.values(playerStats).forEach(p => {
+        playerByTeam.set(`${p.teamId}|name:${p.name}`, p);
+        if (p.playerId) playerByTeam.set(`${p.teamId}|id:${p.playerId}`, p);
+    });
     Object.values(s.seasonStats).forEach(row => {
         const team = resolve({ ...row, name: row.teamName });
-        let player = Object.values(playerStats).find(p => p.teamId === team.id && p.name === row.name);
+        const byName = playerByTeam.get(`${team.id}|name:${row.name}`);
+        let player = row.playerId ? playerByTeam.get(`${team.id}|id:${row.playerId}`) : byName;
+        if (!player && byName && !byName.playerId) player = byName;
         if (!player) {
             const id = `ucl:${team.id}:${row.number}:${row.name}`;
-            player = playerStats[id] = { id, number: row.number, name: row.name, position: row.position, rating: row.rating,
+            player = playerStats[id] = { id, number: row.number, name: row.name, position: row.position, rating: row.playerRating ?? row.rating,
+                playerId: row.playerId, positionDetail: row.positionDetail, age: row.age,
                 teamId: team.id, goals: 0, assists: 0, matches: 0, yellowCards: 0, redCards: 0, ratingSum: 0, rated: 0, motm: 0, log: [] };
         }
         ['goals', 'assists', 'matches', 'yellowCards', 'redCards', 'ratingSum', 'rated', 'motm'].forEach(k => { player[k] = row[k] || 0; });

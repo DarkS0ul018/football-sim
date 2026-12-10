@@ -153,6 +153,16 @@ function Get-OldIndex($oldLine, $name) {
 }
 
 $result = [ordered]@{ russia = [ordered]@{}; world = [ordered]@{} }
+# Заявки пяти высших лиг обновляются отдельно в top5-rosters.js.
+$top5Source = [IO.File]::ReadAllText((Join-Path $root 'js\data\top5-rosters.js'), [Text.Encoding]::UTF8)
+$top5 = @([regex]::Matches($top5Source, '^    "([^"]+)": \[\d+, \[', 'Multiline') | ForEach-Object { $_.Groups[1].Value })
+foreach ($type in 'russia', 'world') {
+    foreach ($property in $old.$type.PSObject.Properties) {
+        if ($type -ne 'world' -or $top5 -notcontains $property.Name) {
+            $result[$type][$property.Name] = $property.Value
+        }
+    }
+}
 $births = [ordered]@{}
 # Годы рождения из прошлых запусков сохраняются (обновляются только для заново загруженных клубов)
 $bprev = Join-Path $root 'js\data\birthyears.js'
@@ -170,6 +180,7 @@ $report = @()
 $stars = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'js\data\stars.js'), [Text.Encoding]::UTF8), "^\s*'([^']+)':\s*\d+", 'Multiline') | ForEach-Object { $_.Groups[1].Value })
 foreach ($team in $clubs.Keys) {
     $type = $clubs[$team][0]; $title = $clubs[$team][1]
+    if ($type -eq 'world' -and $top5 -contains $team) { continue }
     $prev = $old.$type.$team
     if ($Only.Count -and $Only -notcontains $team) { if ($prev) { $result[$type][$team] = $prev }; continue }
     try {
@@ -200,7 +211,7 @@ foreach ($team in $clubs.Keys) {
 
 # squads.js
 $header = @"
-// Составы команд, сезон 2026/27 (по разделу «Текущий состав» русской Википедии, осень 2026).
+// Составы команд, сезон 2026/27. Заявки пяти высших лиг хранятся отдельно в top5-rosters.js.
 // Хранятся в .js (а не .json), чтобы игра открывалась двойным кликом без сервера.
 // Формат: SQUADS[тип][команда] = { goalkeepers, defenders, midfielders, forwards }
 // Внутри каждой линии — от сильнейшего к слабейшему: первые выходят в старт (1 вратарь, 4 защитника, 4 полузащитника, 2 нападающих).

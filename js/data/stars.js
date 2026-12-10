@@ -50,7 +50,6 @@ const STAR_RATINGS = {
     'Неймар': 85,
     'Лука Модрич': 84,
     'Роберт Левандовский': 85,
-    'Роберт Левандовски': 85,
     'Фил Фоден': 86,
     'Брадли Баркола': 86,
     'Орельен Чуамени': 86,
@@ -66,9 +65,11 @@ let PLAYER_NUMBER_OVERRIDES = {}; // свои номера игроков из �
 function playerRatingOverride(teamName, playerName, teamRating = null) {
     const own = PLAYER_RATING_OVERRIDES[teamName];
     if (own && own[playerName] != null) return own[playerName];
-    const star = STAR_RATINGS[playerName];
-    if (star == null) return null;
-    return star;
+    const player = top5Player(teamName, playerName);
+    if (!player) return STAR_RATINGS[playerName] ?? null;
+    if (STAR_RATINGS[playerName] === player.rating) return player.rating;
+    const [base] = TOP5_ROSTERS[top5ClubKey(teamName)];
+    return Math.max(40, Math.min(99, player.rating + (teamRating ?? base) - base));
 }
 
 // «10. Ламин Ямаль (94)» → { number: 10, name: 'Ламин Ямаль', rating: 94 }; номер и рейтинг — по желанию

@@ -33,6 +33,7 @@
     <script src="../js/data/teams.js"></script>
     <script src="../js/data/squads.js"></script>
     <script src="../js/data/clubs-extra.js"></script>
+    <script src="../js/data/top5-rosters.js"></script>
     <script src="../js/data/legends.js"></script>
     <script src="../js/data/ages.js"></script>
     <script src="../js/data/birthyears.js"></script>
@@ -51,7 +52,7 @@
         document.getElementById('cross').innerHTML = report.crossTeam.length
             ? `<h3 class="warn">Между командами</h3><ul>${report.crossTeam.map(x => `<li class="warn">${x}</li>`).join('')}</ul>` : '';
         document.getElementById('top5').innerHTML = `<h2>Проверка состава чемпионатов 2026/27</h2>${report.top5.map(l => `
-            <div class="team ${l.errors.length ? '' : 'ok'}"><h3>${l.title} <span class="muted">${l.count}/${l.expected} клубов</span>${!l.errors.length ? '<span class="okc">✓</span>' : ''}</h3>
+            <div class="team ${l.errors.length ? '' : 'ok'}"><h3>${l.title} <span class="muted">${l.count}/${l.expected} клубов · ${l.players} игроков</span>${!l.errors.length ? '<span class="okc">✓</span>' : ''}</h3>
                 ${l.errors.length ? `<ul>${l.errors.map(e => `<li class="err">${e}</li>`).join('')}</ul>` : ''}</div>`).join('')}`;
         function render() {
             const only = document.getElementById('only-problems').checked;

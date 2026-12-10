@@ -29,20 +29,39 @@ function playerKey(origTeam, name) {
     return `${origTeam}|${name}`;
 }
 
+function careerPlayerEntry(player, team, origTeam, rating = player.rating, age = player.age) {
+    const { name, position, positionDetail, playerId, birthDate } = player;
+    return { team, origTeam, name, position, positionDetail, playerId, birthDate, rating, age };
+}
+
 // Применяет реестр к стандартному составу команды
 function applyCareerRoster(teamName, base) {
     const reg = careerPlayers;
+    const entries = Object.values(reg).map(e => {
+        if (e.playerId) return e;
+        const data = findLegacyTop5Player(e.origTeam, e.name);
+        if (!data) return e;
+        const detail = TOP5_POSITIONS[data.position][0] === LINE_KEYS[e.position] ? data.position : null;
+        return { ...e, playerId: data.id, birthDate: data.birthDate, positionDetail: detail };
+    });
+    const byId = new Map(entries.filter(e => e.playerId).map(e => [e.playerId, e]));
+    const baseIds = new Set(base.map(p => p.playerId).filter(Boolean));
     const list = [];
     base.forEach(p => {
-        const e = reg[playerKey(p.origTeam || teamName, p.name)];
+        const e = byId.get(p.playerId) || reg[playerKey(p.origTeam || teamName, p.name)];
         if (e && e.team !== teamName) return;         // продан в другой клуб
-        list.push(e ? { ...p, rating: e.rating, age: e.age } : p);
+        list.push(e ? { ...p, rating: e.rating, age: e.age, origTeam: e.origTeam } : { ...p });
     });
-    Object.values(reg).forEach(e => {               // пришедшие из других клубов
-        if (e.team === teamName && e.origTeam !== teamName) {
-            list.push({ name: e.name, position: e.position, rating: e.rating, age: e.age, origTeam: e.origTeam, starter: false });
+    entries.forEach(e => {                          // пришедшие из других клубов
+        if (e.team === teamName && e.origTeam !== teamName && !baseIds.has(e.playerId)) {
+            const { name, position, positionDetail, playerId, birthDate, rating, age, origTeam } = e;
+            list.push({ name, position, positionDetail, playerId, birthDate, rating, age, origTeam, starter: false });
         }
     });
+    if (top5PlayerIndex.has(top5ClubKey(teamName))) {
+        applyNumberOverrides(teamName, list, true);
+        return list;
+    }
     return list.map((p, i) => ({ ...p, number: i + 1 }));
 }
 
@@ -82,7 +101,7 @@ function developPlayers(career) {
             if (age <= 29 && st.matches && (st.goals + st.assists) / st.matches >= 0.5) delta += 1; // результативность
             const rating = Math.max(45, Math.min(97, p.rating + delta));
             const origTeam = p.origTeam || team.name;
-            career.players[playerKey(origTeam, p.name)] = { team: team.name, origTeam, name: p.name, position: p.position, rating, age: age + 1 };
+            career.players[playerKey(origTeam, p.name)] = careerPlayerEntry(p, team.name, origTeam, rating, age + 1);
             if (state.userTeam && team.id === state.userTeam.id) {
                 changes.push({ name: p.name, position: p.position, age: age + 1, before: p.rating, after: rating });
             }
@@ -135,9 +154,11 @@ function canSell(teamName, player) {
 function buyPlayer(career, userTeam, player, fromTeam) {
     const price = playerValue(player.rating, player.age);
     if (career.budget < price) return 'не хватает денег';
-    if (careerSquad(userTeam).length >= SQUAD_MAX) return `в составе уже ${SQUAD_MAX} игроков`;
+    const base = TOP5_ROSTERS[top5ClubKey(userTeam)]?.[1].length ?? 0;
+    const limit = Math.max(SQUAD_MAX, base + 6);
+    if (careerSquad(userTeam).length >= limit) return `в составе уже ${limit} игроков`;
     const origTeam = player.origTeam || fromTeam;
-    career.players[playerKey(origTeam, player.name)] = { team: userTeam, origTeam, name: player.name, position: player.position, rating: player.rating, age: player.age };
+    career.players[playerKey(origTeam, player.name)] = careerPlayerEntry(player, userTeam, origTeam);
     career.budget = Math.round((career.budget - price) * 10) / 10;
     career.transfers = (career.transfers || []).concat({ season: career.seasons.length + 1, type: 'in', name: player.name, team: fromTeam, price });
     return null;
@@ -150,7 +171,7 @@ function sellPlayer(career, userTeam, player, pool) {
     const buyer = buyers[Math.floor(Math.random() * buyers.length)];
     const price = Math.round(playerValue(player.rating, player.age) * 0.8 * 10) / 10;
     const origTeam = player.origTeam || userTeam;
-    career.players[playerKey(origTeam, player.name)] = { team: buyer, origTeam, name: player.name, position: player.position, rating: player.rating, age: player.age };
+    career.players[playerKey(origTeam, player.name)] = careerPlayerEntry(player, buyer, origTeam);
     career.budget = Math.round((career.budget + price) * 10) / 10;
     career.transfers = (career.transfers || []).concat({ season: career.seasons.length + 1, type: 'out', name: player.name, team: buyer, price });
     return null;

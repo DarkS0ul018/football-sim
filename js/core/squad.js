@@ -56,12 +56,32 @@ function effectiveRating(player, slot = player.natPos || player.position) {
         + formBonus(player) + moraleBonus(player);
 }
 
+function lineupPositionBonus(player, [line, x, y]) {
+    const detail = player.positionDetail;
+    if (!detail) return 0;
+    const flank = y <= 32 ? 'L' : y >= 68 ? 'R' : '';
+    const opposite = flank === 'L' ? 'R' : 'L';
+    const matchFlank = suffix => detail === flank + suffix ? 5 : detail === opposite + suffix ? -5 : 0;
+    if (line === 'DEF') return flank && x >= 20 ? matchFlank('B') : detail === 'CB' ? 4 : 0;
+    if (line === 'FWD') {
+        const central = detail === 'CF' || detail === 'SS';
+        if (flank) return central ? -2 : matchFlank('W');
+        return central ? 5 : detail === 'LW' || detail === 'RW' ? -3 : 0;
+    }
+    if (line !== 'MID') return 0;
+    if (flank && x >= 40) return matchFlank('M') || matchFlank('W');
+    const preferred = x <= 33 ? 'DM' : x >= 45 ? 'AM' : 'CM';
+    return detail === preferred ? 4 : 0;
+}
+
 function compareLineupCandidates(a, b, slot) {
+    const [line] = slot;
     const position = p => p.natPos || p.position;
-    const goalkeeperFit = p => Number((position(p) === 'GK') === (slot === 'GK'));
+    const goalkeeperFit = p => Number((position(p) === 'GK') === (line === 'GK'));
+    const fit = p => effectiveRating(p, line) + lineupPositionBonus(p, slot);
     return goalkeeperFit(b) - goalkeeperFit(a)
-        || effectiveRating(b, slot) - effectiveRating(a, slot)
-        || Number(position(b) === slot) - Number(position(a) === slot)
+        || fit(b) - fit(a)
+        || Number(position(b) === line) - Number(position(a) === line)
         || b.rating - a.rating;
 }
 
@@ -260,7 +280,7 @@ function autoLineup(team, formation = getSquad(team).formation) {
     const lineup = new Array(slots.length).fill(null);
     const order = slots.map((s, i) => i).sort((a, b) => ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[a][0]) - ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[b][0]));
     order.forEach(i => {
-        const slot = slots[i][0];
+        const slot = slots[i];
         pool.sort((a, b) => compareLineupCandidates(a, b, slot));
         const pick = pool.shift();
         lineup[i] = pick ? pick.number : null;
@@ -279,7 +299,7 @@ function validateLineup(team) {
     const used = new Set(squad.lineup.filter(n => n !== null && byNum[n] && isAvailable(byNum[n])));
     squad.lineup = squad.lineup.map((num, i) => {
         if (num !== null && byNum[num] && isAvailable(byNum[num])) return num;
-        const slot = slots[i][0];
+        const slot = slots[i];
         const pick = players.filter(p => isAvailable(p) && !used.has(p.number))
             .sort((a, b) => compareLineupCandidates(a, b, slot))[0];
         if (!pick) return null;

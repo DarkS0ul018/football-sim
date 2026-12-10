@@ -3,7 +3,7 @@
 // прогоняют одну и ту же MatchSimulation — разница только в том, показываем ли мы минуты.
 // Здесь нет работы с DOM.
 
-// ----- Ростер команды (20 игроков: 11 в старте + 9 на скамейке) -----
+// ----- Ростер команды -----
 const FORMATION = { GK: 1, DEF: 4, MID: 4, FWD: 2 };
 const LINE_KEYS = { GK: 'goalkeepers', DEF: 'defenders', MID: 'midfielders', FWD: 'forwards' };
 const BASE_POSITIONS = {
@@ -51,6 +51,21 @@ function buildBaseRoster(teamName, teamRating) {
     const unique = list => (list || []).filter(n => !used.has(n) && used.add(n));
     const lines = {};
     Object.keys(LINE_KEYS).forEach(pos => { lines[pos] = unique(data[LINE_KEYS[pos]]); });
+    if (origin === 'world' && top5PlayerIndex.has(top5ClubKey(teamName))) {
+        const [base] = TOP5_ROSTERS[top5ClubKey(teamName)];
+        const roster = Object.entries(lines).flatMap(([position, names]) => names.map((name, i) => {
+            const player = top5Player(teamName, name);
+            const positionDetail = player && TOP5_POSITIONS[player.position][0] === LINE_KEYS[position] ? player.position : null;
+            const rating = playerRatingOverride(teamName, name, teamRating)
+                ?? Math.round(clamp((teamRating ?? base) - 7 + (hashString(teamName + name) - 0.5) * 6, 40, 99));
+            return { name, position, positionDetail, rating, age: baseAge(teamName, name), origTeam: teamName,
+                birthDate: player?.birthDate ?? null, playerId: player?.id ?? null,
+                number: player?.number ?? null, starter: i < FORMATION[position] };
+        }));
+        applyNumberOverrides(teamName, roster, true);
+        rosterCache[key] = roster;
+        return roster;
+    }
 
     // Если в линии не хватает игроков (в данных бывают повторы) — добираем из других линий
     const starters = [];
@@ -94,15 +109,21 @@ function buildBaseRoster(teamName, teamRating) {
     return roster;
 }
 
-// Свои номера из редактора: заданные — как указано, остальные получают свободные номера по порядку
-function applyNumberOverrides(teamName, roster) {
-    const nums = typeof PLAYER_NUMBER_OVERRIDES !== 'undefined' ? PLAYER_NUMBER_OVERRIDES[teamName] : null;
-    if (!nums || !Object.keys(nums).length) return;
+// Сначала номера редактора, затем заявочные и свободные номера.
+function applyNumberOverrides(teamName, roster, keepRegistered = false) {
+    const nums = PLAYER_NUMBER_OVERRIDES[teamName] || {};
+    if (!keepRegistered && !Object.keys(nums).length) return;
     const taken = new Set(), fixed = new Set();
-    roster.forEach(p => {
-        const n = Number(nums[p.name]);
-        if (n >= 1 && n <= 99 && !taken.has(n)) { p.number = n; taken.add(n); fixed.add(p); }
-    });
+    const keep = (p, n) => {
+        if (!fixed.has(p) && Number.isInteger(n) && n >= 1 && n <= 99 && !taken.has(n)) {
+            p.number = n;
+            taken.add(n);
+            fixed.add(p);
+        }
+    };
+    const registered = keepRegistered ? roster.map(p => p.number) : [];
+    roster.forEach(p => keep(p, Number(nums[p.name])));
+    if (keepRegistered) roster.forEach((p, i) => keep(p, registered[i]));
     let next = 1;
     roster.forEach(p => {
         if (fixed.has(p)) return;
@@ -368,7 +389,7 @@ class MatchSimulation {
         const mirror = side === 'team2';
         const free = [...players];
         const take = (slot) => {
-            free.sort((a, b) => compareLineupCandidates(a, b, slot.pos));
+            free.sort((a, b) => compareLineupCandidates(a, b, [slot.pos, slot.x, slot.y]));
             return free.shift();
         };
         // Вратарь — в ворота, затем защита, полузащита, атака
@@ -378,6 +399,7 @@ class MatchSimulation {
                 if (!p) return;
                 if (free.includes(p)) free.splice(free.indexOf(p), 1);
                 p.position = sl.pos;
+                p._rolePos = null;
                 p.baseX = mirror ? 100 - sl.x : sl.x;
                 p.baseY = sl.y;
             });

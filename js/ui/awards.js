@@ -420,7 +420,7 @@ function seasonAwards() {
     const pool = players.filter(p => p.rated >= min);
     const score = p => avgRating(p) * 10 + p.goals * 1.2 + p.assists * 0.8 + (p.motm || 0) * 1.5;
     const best = (list, f) => [...list].sort((a, b) => f(b) - f(a))[0] || null;
-    const ageOf = p => { const t = getTeamById(p.teamId); return t ? knownAge(t.name, p.name) : null; };
+    const ageOf = p => { const t = getTeamById(p.teamId); return p.age ?? (t ? knownAge(t.name, p.name) : null); };
     const young = pool.filter(p => { const a = ageOf(p); return a && a <= 21; });
     const gks = pool.filter(p => p.position === 'GK');
     const eleven = bestEleven(pool.map(p => ({ p, team: getTeamById(p.teamId) })), x => avgRating(x.p) + x.p.goals * 0.05);

@@ -41,17 +41,21 @@ function rolesFor(pos) { return ROLES[pos] || ROLES.MID; }
 function autoRole(p, slotY = 50) {
     const pos = ROLES[p.position] ? p.position : 'MID';
     const sk = playerSkills({ ...p, natPos: p.natPos || p.position });
+    const detail = (p.natPos || p.position) === pos ? p.positionDetail : null;
     if (pos === 'GK') return sk.dis >= sk.ref ? 'sweeper' : 'keeper';
     if (pos === 'DEF') {
         if (slotY < 27 || slotY > 73) return 'fb';
         return sk.edge && sk.edge.tck >= 4 ? 'stopper' : 'cb';
     }
     if (pos === 'MID') {
+        if (detail === 'DM') return 'destroyer';
+        if (detail === 'AM') return 'playmaker';
         const e = sk.edge || {};
         if ((e.pas || 0) >= Math.max(e.tck || 0, e.sho || 0) && (e.pas || 0) > 0) return 'playmaker';
         if ((e.tck || 0) > (e.sho || 0) && (e.tck || 0) > 0) return 'destroyer';
         return 'box';
     }
+    if (detail === 'LW' || detail === 'RW') return 'inverted';
     const e = sk.edge || {};
     const best = ['hea', 'sho', 'pac', 'pas'].sort((a, b) => (e[b] || 0) - (e[a] || 0))[0];
     return { hea: 'target', sho: 'poacher', pac: 'inverted', pas: 'false9' }[best] || 'poacher';

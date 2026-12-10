@@ -194,6 +194,7 @@ function initPlayerStats() {
             const id = `${team.id}-${player.number}`;
             playerStats[id] = {
                 id, number: player.number, name: player.name, position: player.position, rating: player.rating,
+                playerId: player.playerId, positionDetail: player.positionDetail, age: player.birthDate ? player.age : undefined,
                 teamId: team.id, goals: 0, assists: 0, matches: 0, yellowCards: 0, redCards: 0,
                 ratingSum: 0, rated: 0, motm: 0, log: []
             };

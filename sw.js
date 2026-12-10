@@ -1,6 +1,6 @@
 // Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
 // открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
-const CACHE = 'football-sim-v9';
+const CACHE = 'football-sim-v10';
 const RUNTIME_CACHE = `${CACHE}-runtime`;
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
