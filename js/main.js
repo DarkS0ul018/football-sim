@@ -24,6 +24,7 @@ initMatchScreen();
 initTacticsScreen();
 initSound();
 initTransfersScreen();
+initEntryScreen();
 
 // Следующий сезон начинается с трансферного окна
 $('btn-next-season').onclick = openTransferWindow; // для сборной результаты ставят «Следующий турнир»

@@ -26,7 +26,7 @@ function showScreen(name) {
     const cupTheme = tournamentScreen && typeof state !== 'undefined' && state.settings && state.settings.ucl
         ? (EURO_CUPS[state.settings.euroCup || 'ucl'] || EURO_CUPS.ucl).theme : null;
     ['theme-ucl', 'theme-uel', 'theme-uecl'].forEach(c => document.body.classList.toggle(c, c === cupTheme));
-    if (typeof applyPrefs === 'function') applyPrefs(); // светлая тема — вне еврокубков
+    if (typeof applyPrefs === 'function') applyPrefs();
     if (typeof renderMobileNav === 'function') renderMobileNav();
     window.scrollTo(0, 0);
 }

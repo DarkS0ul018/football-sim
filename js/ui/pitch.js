@@ -284,14 +284,131 @@ function stopPitchLoop() {
 function pitchFrame(ts) {
     const dt = pitch.lastTs ? Math.min(0.05, (ts - pitch.lastTs) / 1000) : 0;
     pitch.lastTs = ts;
-    if (!pitch.frozen && pitch.sim && document.getElementById('football-field')?.offsetParent !== null) {
-        stepBall(dt * 1000);
-        computeTargets();
-        stepPlayers(dt);
-        stepReferee(dt);
+    if (!pitch.frozen && pitch.sim && $('football-field')?.offsetParent !== null) {
+        if (pitch.walkout) stepPitchWalkout(ts);
+        else {
+            stepBall(dt * 1000);
+            computeTargets();
+            stepPlayers(dt);
+            stepReferee(dt);
+        }
     }
     if (document.getElementById('football-field')?.offsetParent !== null) stepCamera(dt);
     pitch.raf = requestAnimationFrame(pitchFrame);
+}
+
+// Стартовые составы выходят из одного тоннеля, приветствуют трибуны и расходятся по позициям.
+function playPitchWalkout(sim, onDone) {
+    cancelPitchWalkout();
+    const field = $('football-field'), hud = $('field-hud');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tunnel = document.createElement('span');
+    tunnel.className = 'walkout-tunnel';
+    tunnel.textContent = 'Тоннель';
+    tunnel.setAttribute('aria-hidden', 'true');
+    field.append(tunnel);
+    field.classList.add('walkout');
+
+    const controls = document.createElement('div');
+    controls.className = 'walkout-controls';
+    controls.innerHTML = '<b role="status">Команды выходят на поле</b><button type="button">Пропустить выход</button>';
+    hud.append(controls);
+    const skip = controls.querySelector('button');
+    const players = ['team1', 'team2'].flatMap((side, column) => {
+        const team = sim.sides[side];
+        const ordered = [...team.onPitch].sort((a, b) => Number(b.number === team.captain) - Number(a.number === team.captain));
+        return ordered.map((p, index) => {
+            const dir = column ? 1 : -1;
+            const line = { x: 50 + dir * (6 + index * 3.65), y: 33 };
+            const greeting = index === 0 ? { x: 50 + dir * 4, y: 49 } : line;
+            return { player: p, el: p.el, delay: 500 + index * 135, entryX: 50 + dir * 2.45, line, greeting,
+                formation: { x: p.baseX, y: p.baseY } };
+        });
+    });
+    const referee = ensureReferee();
+    const assistants = [1, 2].map(n => {
+        const el = document.createElement('div');
+        el.className = 'player referee walkout-official';
+        el.innerHTML = playerInnerHtml('', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.dataset.official = String(n);
+        field.append(el);
+        return el;
+    });
+    const officials = [referee, ...assistants].map((el, index) => {
+        const lane = [0, -1, 1][index];
+        return { el, delay: index * 120, entryX: 50 + lane * 2.45,
+            line: { x: 50 + lane * 3.8, y: 25 }, greeting: { x: 50 + lane * 3.8, y: index ? 25 : 45 },
+            formation: index ? { x: 50 + lane * 25, y: index === 1 ? 1 : 99 } : { x: 50, y: 41 } };
+    });
+    const finish = () => {
+        const wasFocused = document.activeElement === skip;
+        cancelPitchWalkout();
+        onDone();
+        if (wasFocused) {
+            const next = $('interlude').querySelector('.il-go') || $('btn-pause-match');
+            next?.focus({ preventScroll: true });
+        }
+    };
+    skip.onclick = finish;
+    pitch.walkout = { sim, players, officials, controls, tunnel, reduce, finish, start: performance.now() };
+    stepPitchWalkout(pitch.walkout.start);
+    skip.focus({ preventScroll: true });
+}
+
+function stepPitchWalkout(now) {
+    const scene = pitch.walkout;
+    const t = now - scene.start;
+    const stage = scene.reduce ? 'Стартовые составы на поле'
+        : t < 4350 ? 'Команды выходят на поле' : t < 6100 ? 'Приветствие и жребий' : 'Расстановка перед свистком';
+    const label = scene.controls.querySelector('b');
+    if (label.textContent !== stage) label.textContent = stage;
+    const move = (from, to, elapsed) => {
+        const v = clampv(elapsed, 0, 1);
+        const k = v * v * (3 - 2 * v);
+        return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+    };
+    for (const actor of [...scene.officials, ...scene.players]) {
+        const walk = t - actor.delay;
+        let point = actor.line, moving = false;
+        if (!scene.reduce) {
+            if (t >= 6100) point = move(actor.greeting, actor.formation, (t - 6100) / 1600);
+            else if (t >= 4350) point = move(actor.line, actor.greeting, (t - 4350) / 850);
+            else if (walk < 780) point = move({ x: actor.entryX, y: -7 }, { x: actor.entryX, y: 16 }, walk / 780);
+            else point = move({ x: actor.entryX, y: 16 }, actor.line, (walk - 780) / 1810);
+            moving = t >= 6100 || (t < 4350 && walk > 0 && walk < 2590)
+                || (t >= 4350 && t < 5200 && actor.line.y !== actor.greeting.y);
+        }
+        actor.el.style.visibility = !scene.reduce && walk < 0 ? 'hidden' : '';
+        actor.el.style.left = `${point.x}%`;
+        actor.el.style.top = `${point.y}%`;
+        actor.el.classList.toggle('running', moving);
+    }
+    if (t >= (scene.reduce ? 1400 : 7850)) scene.finish();
+}
+
+function cancelPitchWalkout() {
+    const scene = pitch.walkout;
+    if (!scene) return;
+    pitch.walkout = null;
+    scene.controls.remove();
+    scene.tunnel.remove();
+    $('football-field').classList.remove('walkout');
+    scene.officials.slice(1).forEach(({ el }) => el.remove());
+    const main = scene.officials[0];
+    pitch.ref = { ...main.formation, vx: 0, vy: 0 };
+    main.el.style.visibility = '';
+    main.el.classList.remove('running');
+    main.el.style.left = `${pitch.ref.x}%`;
+    main.el.style.top = `${pitch.ref.y}%`;
+    scene.players.forEach(({ player, el, formation }) => {
+        Object.assign(player, { ...formation, vx: 0, vy: 0, _lx: undefined, _ly: undefined, _run: false });
+        el.style.visibility = '';
+        el.style.left = `${player.x}%`;
+        el.style.top = `${player.y}%`;
+        el.classList.remove('running');
+    });
+    pitchKickoff(false);
 }
 
 // Скорость: чем быстрее идёт матч, тем быстрее бегут игроки
@@ -1088,7 +1205,7 @@ function stepCamera(dt) {
     const field = $('football-field');
     const rig = $('stadium') || field; // камера двигает стадион целиком: поле вместе с трибунами
     if (!field) return;
-    if ((!cameraOn() && !pitch.cam.forced) || !pitch.sim) {
+    if (pitch.walkout || (!cameraOn() && !pitch.cam.forced) || !pitch.sim) {
         if (rig.style.transform) { rig.style.transform = ''; rig.style.removeProperty('--cam-rz'); }
         pitch.cam.rz = 0; pitch.cam._rzStr = undefined;
         return;
@@ -1303,24 +1420,32 @@ function showBallTag(text, ms = 900) {
     setTimeout(() => el.remove(), ms);
 }
 
-// ===== Фан-сектор над полем: шарфы в цветах клубов, баннеры, файеры в дерби и после голов =====
+// ===== Фан-секторы: клубные знамёна и национальные флаги =====
+function fanFlag(team, index, stand = false) {
+    const national = NATIONS[team.name]?.flag;
+    const variant = ['striped', 'diagonal', 'trim'][(Math.floor(hashString(team.name) * 7) + index) % 3];
+    const image = national
+        ? `<svg viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">${nationFlagSvg(national)}${national.star ? crestStar(50, 60, 10, national.star) : ''}</svg>`
+        : crestHtml(team, 'xs');
+    return `<span class="fan-flag ${variant}${stand ? ' stand-flag' : ''}" data-fan-type="${national ? 'nation' : 'club'}"
+        title="${escapeHtml(team.name)}">${image}</span>`;
+}
+
 function renderFanBand(sim) {
     const band = $('fan-band');
-    if (!band || !sim) return;
-    // Ключ — по командам и матчу: номера матчей в каждом турнире начинаются заново
-    const key = `${sim.match.team1.name}|${sim.match.team2.name}|${sim.match.roundName || ""}|${sim.match.id}|${sim.leg}`;
-    if (band.dataset.key === key) return;
-    band.dataset.key = key;
+    if (!band || !sim || pitch.fanMatch === sim) return;
+    pitch.fanMatch = sim;
     const home = sim.homeSide;
-    const share = side => !home ? 1 : (side === home ? 2.6 : 1);
-    const chant = t => {
-        const n = t.name;
-        return [`ВПЕРЁД, ${n.toUpperCase()}!`, `${n.toUpperCase()} — НАВСЕГДА`, `МЫ С ТОБОЙ, ${n.toUpperCase()}`][Math.floor(hashString(n + key) * 3)];
-    };
+    const share = side => !home ? 1 : (side === home ? 1.65 : 1);
     band.innerHTML = ['team1', 'team2'].map(side => {
         const t = sim.sides[side].team;
-        return `<div class="fan-sec ${side}" style="flex:${share(side)}">
-            <span class="fan-banner">${escapeHtml(chant(t))}</span>
+        const { primary, secondary } = getTeamColors(t);
+        const sector = home === side ? 'Хозяева' : home ? 'Гости' : 'Нейтральное поле';
+        const message = NATIONS[t.name] ? t.name : `Вперёд, ${t.name}!`;
+        return `<div class="fan-sec ${side}" style="flex:${share(side)};--fan-primary:${primary};--fan-secondary:${secondary}">
+            ${fanFlag(t, 0)}
+            <span class="fan-banner" title="${escapeHtml(message)}">${crestHtml(t, 'xs')}<b>${escapeHtml(message)}</b><small>${sector}</small></span>
+            ${fanFlag(t, 1)}
             <i class="flare f1"></i><i class="flare f2"></i><i class="flare f3"></i>
         </div>`;
     }).join('');
@@ -1416,23 +1541,22 @@ function renderStandFlags(sim) {
     st.querySelectorAll('.stand-flag').forEach(f => f.remove());
     st.classList.remove('crowd-wave', 'phone-lights', 'pulse');
     pitch.lastWave = 0;
-    // Флаги по периметру: у хозяев больше; team1 — слева, team2 — справа
-    const spots = [[6, 'top'], [18, 'top'], [31, 'top'], [69, 'top'], [82, 'top'], [94, 'top'], [10, 'bottom'], [27, 'bottom'], [73, 'bottom'], [90, 'bottom'], [30, 'left'], [70, 'left'], [30, 'right'], [70, 'right']];
-    spots.forEach(([p, edge], i) => {
-        const team1 = edge === 'left' || ((edge === 'top' || edge === 'bottom') && p < 50);
-        const side = team1 ? 'team1' : 'team2';
+    const top = [7, 17, 29, 39, 61, 71, 83, 93].map(p => [p, 'top']);
+    const bottom = [10, 23, 36, 64, 77, 90].map(p => [p, 'bottom']);
+    const divide = sim.homeSide === 'team1' ? 66 : sim.homeSide === 'team2' ? 34 : 50;
+    [...top, ...bottom].forEach(([p, edge], i) => {
+        const side = p < divide ? 'team1' : 'team2';
         const team = sim.sides[side].team;
-        const f = document.createElement('span');
-        f.className = 'stand-flag';
-        f.style.setProperty('--c1', team1 ? 'var(--kit1, #2d6fe8)' : 'var(--kit2, #e5323b)');
-        f.style.setProperty('--c2', team1 ? 'var(--kit1b, #fff)' : 'var(--kit2b, #fff)');
-        f.style.animationDelay = `${(i % 5) * -0.11}s`;
-        f.innerHTML = crestHtml(team, 'xs');
-        f.title = team.name;
-        if (edge === 'top') { f.style.left = `${p}%`; f.style.top = '2px'; }
-        else if (edge === 'bottom') { f.style.left = `${p}%`; f.style.bottom = '2px'; }
-        else { f.style.top = `${p}%`; f.style[edge] = '0px'; f.style.width = '12px'; }
-        st.appendChild(f);
+        const { primary, secondary } = getTeamColors(team);
+        st.insertAdjacentHTML('beforeend', fanFlag(team, i, true));
+        const f = st.lastElementChild;
+        f.setAttribute('aria-hidden', 'true');
+        f.dataset.side = side;
+        f.style.setProperty('--fan-primary', primary);
+        f.style.setProperty('--fan-secondary', secondary);
+        f.style.animationDelay = `${(i % 5) * -0.27}s`;
+        f.style.left = `${p}%`;
+        f.style[edge] = '1px';
     });
 }
 

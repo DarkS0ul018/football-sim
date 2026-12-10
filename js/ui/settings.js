@@ -2,10 +2,10 @@
 // Тема (тёмная/светлая), цвет акцента, скорость матча, звук и правила игры. Всё — в prefs (js/core/prefs.js).
 
 const ACCENTS = {
-    lime:   { name: 'Лайм',    dark: ['#b8f24a', '#8fd22a', '#0a1405'], light: ['#5f9e12', '#4c8509', '#ffffff'] },
+    lime:   { name: 'Лайм',    dark: ['#b8f24a', '#8fd22a', '#0a1405'], light: ['#43710d', '#365e0c', '#ffffff'] },
     blue:   { name: 'Синий',   dark: ['#4fa8ff', '#2f86e0', '#04121f'], light: ['#1f6fd1', '#1759ad', '#ffffff'] },
     red:    { name: 'Красный', dark: ['#ff5468', '#e0303f', '#1f0306'], light: ['#d42a3c', '#b01e2e', '#ffffff'] },
-    gold:   { name: 'Золото',  dark: ['#f5c84b', '#d9a92a', '#1f1603'], light: ['#b8860b', '#996f05', '#ffffff'] },
+    gold:   { name: 'Золото',  dark: ['#f5c84b', '#d9a92a', '#1f1603'], light: ['#7e5500', '#6a4600', '#ffffff'] },
     purple: { name: 'Фиолет',  dark: ['#b98aff', '#9356f0', '#12061f'], light: ['#7a3fd6', '#632fb5', '#ffffff'] }
 };
 
@@ -21,7 +21,7 @@ function applyPrefs() {
     root.setProperty('--accent-ink', a[2]);
     root.setProperty('--accent-glow', a[0] + '59');
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', light ? '#f3f6fb' : '#070d1a');
+    if (meta) meta.setAttribute('content', light ? '#fcfdf9' : '#0e1714');
 }
 
 function openSettings() {

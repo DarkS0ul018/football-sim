@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#070d1a">
+    <meta name="theme-color" content="#0e1714">
     <meta name="description" content="Футбольные турниры, карьера и кубок: живые матчи, тактика, статистика.">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -20,9 +20,18 @@
     <link rel="stylesheet" href="css/motion.css">
     <link rel="stylesheet" href="css/tools.css">
     <link rel="stylesheet" href="css/design.css">
+    <link rel="stylesheet" href="css/season-center.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
+
+    <dialog id="entry-screen" class="entry-screen" aria-labelledby="entry-title">
+        <div class="entry-copy">
+            <p class="entry-label">Симулятор футбольных турниров</p>
+            <h1 id="entry-title">Football Sim <span>Pro</span></h1>
+            <button type="button" class="entry-start" id="btn-enter-game" autofocus>Войти в игру <span aria-hidden="true">→</span></button>
+        </div>
+    </dialog>
 
     <header class="topbar">
         <div class="brand">
@@ -54,8 +63,8 @@
                 </div>
                 <div class="home-hero-text">
                     <span class="kicker">Сезон 2026/27</span>
-                    <h1>Сезонный центр</h1>
-                    <p class="subtitle" id="home-subtitle">Продолжайте сохранённый сезон или выберите турнир. Результаты, календарь и история собраны в одном месте.</p>
+                    <h1 id="home-title" tabindex="-1">Сезонный центр</h1>
+                    <p class="subtitle" id="home-subtitle">Выберите режим, продолжите сезон или откройте историю своих турниров.</p>
                     <div class="home-chips" id="home-chips"></div>
                 </div>
                 <div id="home-resume" class="home-resume" style="display:none;">
@@ -80,15 +89,23 @@
 
             <div id="home-saves"></div>
 
+            <h2 class="home-section-title">Режимы игры</h2>
+            <div id="home-modes" class="home-tiles home-tiles-modes"></div>
+
             <h2 class="home-section-title">Сезоны с продолжением</h2>
             <div id="home-series" class="home-tiles home-tiles-series"></div>
 
-            <h2 class="home-section-title">Выбрать соревнование</h2>
-            <div id="home-cups" class="home-tiles home-tiles-cups"></div>
-
-            <h2 class="home-section-title">Как играть</h2>
-            <div id="home-modes" class="home-tiles home-tiles-modes"></div>
-
+            <section id="home-catalog" aria-labelledby="home-catalog-title">
+                <h2 id="home-catalog-title" tabindex="-1" class="home-section-title">Соревнования</h2>
+                <div id="home-cup-filters" class="cup-filters" role="group" aria-label="Виды соревнований">
+                    <button type="button" data-category="all" aria-pressed="true">Все</button>
+                    <button type="button" data-category="europe" aria-pressed="false">Еврокубки</button>
+                    <button type="button" data-category="russia" aria-pressed="false">Россия</button>
+                    <button type="button" data-category="nations" aria-pressed="false">Сборные</button>
+                    <button type="button" data-category="other" aria-pressed="false">Другие</button>
+                </div>
+                <div id="home-cups" class="home-tiles home-tiles-cups"></div>
+            </section>
 
             <div id="home-ach" class="home-ach"></div>
             <div id="home-hall-slot"></div>

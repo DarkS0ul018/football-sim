@@ -193,25 +193,6 @@ textarea:disabled { opacity: 0.62; }
 }
 .editor-rating-preview b { color: var(--text); }
 .editor-rating-preview small { color: var(--muted); line-height: 1.5; }
-.chron-box {
-    background: linear-gradient(180deg, #f8f3e8, #efe6d2);
-    border-color: #d7cbb2;
-    color: #1d1a14;
-}
-.chron-box .ch-table th { background: #e5dbc6; color: #1d1a14; }
-.chron-box .ch-h { color: #1d1a14; }
-.chron-box .muted,
-.chron-box small { color: #5d5142 !important; }
-.chron-box .rc-xg { color: #6b4c00; font-weight: 700; }
-.chron-box .btn-more {
-    background: rgba(255, 255, 255, 0.55);
-    border-color: #8993a0;
-    color: #173e70;
-}
-.chron-box .btn-more:hover { background: #173e70; border-color: #173e70; color: #fff; }
-.chron-box .ch-table td,
-.chron-box .ch-table th { color: #1d1a14; }
-
 body.theme-light {
     color-scheme: light;
     --bg: #f3f6fa;

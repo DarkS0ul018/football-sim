@@ -68,6 +68,7 @@ function stopMatchTimers() {
     pendingTimers.forEach(clearTimeout);
     pendingTimers.clear();
     cancelInterlude?.();
+    cancelPitchWalkout();
     isPaused = false;
     replayPaused = false;
     interludeOn = false;
@@ -86,6 +87,7 @@ function leaveMatchScreen() {
     clearPitchTimers();
     stopPitchLoop();
     pitch.sim = null;
+    pitch.fanMatch = null;
     pitch.pathToken = (pitch.pathToken || 0) + 1;
     resetCommentary();
     hideMatchPreview();
@@ -403,7 +405,7 @@ function openMatchScreen(match) {
     setHtml('match-team-2', match.team2.name + tagOf(match.team2));
     updateScoreboard(match);
     setText('match-time', "00'");
-    setText('match-status', 'LIVE');
+    setText('match-status', 'ПРЕДМАТЧ');
 
     prepareLeg(match, match.legs === 2 ? match.currentLeg : 1);
     setMatchInProgress(false);
@@ -430,8 +432,13 @@ function startSimulation(m) {
     let sim = currentSim;
     pitch.livePenalty = true; // пенальти — крупным планом (см. showPenaltyMoment)
     achCount('live');
-    commentKickoff(m, sim);
-    if (sim.derby) later(() => showPitchBanner(`🔥 ${sim.derby}`), 600);
+    function kickOff() {
+        setText('match-status', 'LIVE');
+        commentKickoff(m, sim);
+        if (sim.derby) later(() => showPitchBanner(`🔥 ${sim.derby}`), 600);
+        playSound('whistle-long');
+        releaseMatch();
+    }
 
     // Удар получает несколько тактов на показ; состояние матча не продвигается раньше анимации.
     let holdUntil = 0;
@@ -548,14 +555,9 @@ function startSimulation(m) {
                     sim = prepareLeg(m, 2);
                     holdUntil = 0;
                     cm.trailed = { team1: false, team2: false };
-                    commentKickoff(m, sim);
                     updateScoreboard(m);
-                    renderMatchPreview(m, sim);
-                    later(() => {
-                        hideMatchPreview();
-                        playSound('whistle-long');
-                        releaseMatch();
-                    }, Math.max(1200, Math.min(3500, getMatchInterval() * 3)));
+                    setText('match-time', "00'");
+                    playPitchWalkout(sim, kickOff);
                 });
                 return;
             }
@@ -569,12 +571,13 @@ function startSimulation(m) {
     if (userSide(m)) $('btn-manage-match').style.display = 'flex';
     $('btn-pause-match').style.display = 'flex';
     setPauseLabel(false);
-    if (m.isFinal && sim.minute === 0 && sim.leg === 1) showFinalCeremony(m, sim);
-    else {
-        playSound('whistle-long');
-        startCrowd();
-        syncMatchClock();
-    }
+    holdMatch();
+    setText('match-status', 'ВЫХОД');
+    startCrowd();
+    playPitchWalkout(sim, () => {
+        if (m.isFinal) showFinalCeremony(m, sim, kickOff);
+        else kickOff();
+    });
 }
 
 // ----- Быстрый результат: тот же движок, но без показа по минутам -----
@@ -937,7 +940,7 @@ function updateFsBar() {
     });
 })();
 
-// ----- Церемония перед финалом: выход команд, гимн, рукопожатие, капитаны с кубком -----
+// ----- Церемония финала после выхода команд -----
 function finalCeremonyHtml(m, sim) {
     const side = sd => {
         const s = sim.sides[sd];
@@ -953,23 +956,12 @@ function finalCeremonyHtml(m, sim) {
     return `<div class="il-kicker">Финал · церемония</div>
         <div class="fc-trophy">🏆</div>
         <div class="fc-title">${escapeHtml(String(cupTitle).replace(/^[^А-Яа-яA-Za-z]+/, ''))}</div>
-        <div class="fc-steps"><span style="--d:0s">🚶 Выход команд</span><span style="--d:2.6s">🎵 Гимн турнира</span><span style="--d:5.6s">🤝 Рукопожатие</span><span style="--d:7s">📸 Капитаны у кубка</span></div>
         <div class="fc-teams">${side('team1')}<div class="fc-vs">VS</div>${side('team2')}</div>`;
 }
 
-function showFinalCeremony(m, sim) {
-    if (!simStep || interludeOn) return;
-    holdMatch();
+function showFinalCeremony(m, sim, onDone) {
+    if (!simStep) return;
     stopCrowd();
-    playSound('whistle-short');
-    let stopAnthem;
-    const anthem = later(() => { stopAnthem = playAnthem(); }, 2600);
-    showInterlude(finalCeremonyHtml(m, sim), 11000, () => {
-        playSound('whistle-long');
-        releaseMatch();
-    }, () => {
-        clearTimeout(anthem);
-        pendingTimers.delete(anthem);
-        stopAnthem?.();
-    });
+    const stopAnthem = playAnthem();
+    showInterlude(finalCeremonyHtml(m, sim), 6500, onDone, () => stopAnthem?.());
 }

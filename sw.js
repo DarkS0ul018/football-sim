@@ -1,11 +1,11 @@
 // Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
 // открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
-const CACHE = 'football-sim-v8';
+const CACHE = 'football-sim-v9';
 const RUNTIME_CACHE = `${CACHE}-runtime`;
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
 const ASSETS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-    'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
+    'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'assets/stadium-tunnel.jpg'];
 
 self.addEventListener('install', event => {
     event.waitUntil((async () => {

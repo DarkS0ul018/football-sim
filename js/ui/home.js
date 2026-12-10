@@ -59,6 +59,55 @@ function homeCupInfo(c) {
     return { sub: c.sub, teams: [...data.names].sort((a, b) => (teamRatings[b] ?? 0) - (teamRatings[a] ?? 0)) };
 }
 
+function cupCategory(c) {
+    if (c.nations) return 'nations';
+    if (c.euroCup || ['clubs', 'superuefa'].includes(c.id)) return 'europe';
+    if (c.type === 'russia' || c.rusCup) return 'russia';
+    return 'other';
+}
+
+function filterHomeCups() {
+    const category = $('home-cup-filters').querySelector('[aria-pressed="true"]').dataset.category;
+    $('home-cups').querySelectorAll('[data-cup]').forEach(tile => {
+        tile.hidden = category !== 'all' && tile.dataset.category !== category;
+    });
+}
+
+function openHomeCatalog() {
+    const title = $('home-catalog-title');
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: 'start' });
+}
+
+function initEntryScreen() {
+    const key = 'footballSimPro.entered';
+    try { if (sessionStorage.getItem(key)) return; } catch { /* заставка доступна и без хранилища */ }
+    const screen = $('entry-screen');
+    if (!screen.showModal) return;
+    const button = $('btn-enter-game');
+    function enter() {
+        if (screen.classList.contains('entering')) return;
+        screen.classList.add('entering');
+        button.disabled = true;
+        try { sessionStorage.setItem(key, '1'); } catch { /* продолжение не зависит от хранилища */ }
+        const finish = () => {
+            if (!screen.open) return;
+            screen.close();
+            document.body.classList.remove('entry-open');
+            $('home-title').focus({ preventScroll: true });
+        };
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+        else {
+            screen.addEventListener('animationend', finish, { once: true });
+            setTimeout(finish, 760);
+        }
+    }
+    button.onclick = enter;
+    screen.addEventListener('cancel', event => { event.preventDefault(); enter(); });
+    screen.showModal();
+    document.body.classList.add('entry-open');
+}
+
 function homeCrestRow(names) {
     return names.slice(0, 5).map(name => {
         const emoji = (worldTeams.names.includes(name) ? worldTeams.emojis[worldTeams.names.indexOf(name)]
@@ -97,18 +146,18 @@ function renderHome() {
         </div>`).join('')}</div>` : '';
 
     // Турниры
-    $('home-cups').innerHTML = HOME_CUPS.map((c, n) => {
+    $('home-cups').innerHTML = HOME_CUPS.map(c => {
         const info = homeCupInfo(c);
         const recent = (() => { try { return localStorage.getItem('footballSimPro.lastTile'); } catch (e) { return null; } })() === c.id;
-        return `<button type="button" class="home-tile ${c.cls}${recent ? ' recent' : ''}" data-cup="${c.id}" style="--n:${n}">${recent ? '<span class="ht-recent">Недавно</span>' : ''}
+        return `<button type="button" class="home-tile ${c.cls}${recent ? ' recent' : ''}" data-cup="${c.id}" data-category="${cupCategory(c)}">
             <span class="ht-icon">${c.icon}</span>
             <span class="ht-title">${c.title}</span>
             <span class="ht-sub">${info.sub}</span>
             <span class="ht-crests">${homeCrestRow(info.teams)}</span>
-            ${c.ucl ? '<span class="ucl-stars">✦★✦</span>' : ''}
             <span class="ht-go">→</span>
         </button>`;
     }).join('');
+    filterHomeCups();
 
     // Серии
     $('home-series').innerHTML = Object.entries(SERIES_TYPES).map(([id, t]) => `<button type="button" class="home-tile tile-series-${id}" data-series="${id}">
@@ -120,6 +169,7 @@ function renderHome() {
 
     // Режимы
     const modes = [
+        { id: 'simulator', icon: icon('play', 30), title: 'Симулятор', sub: 'Выберите соревнование и смотрите матчи' },
         { id: 'career', icon: icon('briefcase', 30), title: 'Карьера', sub: 'Клуб сезон за сезоном или сборная на ЧМ и ЧЕ' },
         { id: 'duo', icon: icon('users', 30), title: 'Вдвоём', sub: 'Каждый за свою команду на одном устройстве' },
         { id: 'custom', icon: icon('sliders', 30), title: 'Свой турнир', sub: 'Любой формат, число команд, свои участники' },
@@ -221,6 +271,12 @@ function openHomeHistory() {
 }
 
 function initHome() {
+    $('home-cup-filters').addEventListener('click', e => {
+        const tab = e.target.closest('button');
+        if (!tab) return;
+        $('home-cup-filters').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === tab)));
+        filterHomeCups();
+    });
     $('home-cups').addEventListener('click', e => {
         const t = e.target.closest('[data-cup]');
         if (t) openCupSheet(HOME_CUPS.find(c => c.id === t.dataset.cup));
@@ -233,7 +289,8 @@ function initHome() {
         const t = e.target.closest('[data-mode]');
         if (!t) return;
         const m = t.dataset.mode;
-        if (m === 'career' || m === 'duo') openModeSheet(m);
+        if (m === 'simulator') openHomeCatalog();
+        else if (m === 'career' || m === 'duo') openModeSheet(m);
         else if (m === 'custom') showScreen('setup');
         else if (m === 'editor') { editor.returnTo = 'home'; openEditor(); }
     });
@@ -242,7 +299,7 @@ function initHome() {
         if (!b) return;
         const target = b.dataset.homeQuick;
         if (target === 'settings') openSettings();
-        else if (target === 'tournaments') $('home-cups').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        else if (target === 'tournaments') openHomeCatalog();
         else if (target === 'series') $('home-series').scrollIntoView({ behavior: 'smooth', block: 'start' });
         else if (target === 'history') openHomeHistory();
     });

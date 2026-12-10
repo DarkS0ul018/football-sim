@@ -689,9 +689,7 @@ body.fs-lock { overflow: hidden; }
 
 /* ===== Хроника сезона ===== */
 .btn-chronicle { display: block; margin: 12px auto 4px; }
-.chron-box { max-width: 640px; width: 96vw; max-height: 90vh; overflow: auto; text-align: left; background: linear-gradient(180deg, #f8f3e8, #efe6d2); color: #1d1a14; }
-.chron-box .muted, .chron-box small { color: #6d6252 !important; }
-.chron-box .pc-close { color: #1d1a14; }
+.chron-box { max-height: 90vh; overflow: auto; text-align: left; }
 @keyframes chPage { from { opacity: 0; transform: translateX(16px); } }
 .ch-cover { text-align: center; }
 .ch-mast { font: 900 2rem/1 'Oswald', sans-serif; letter-spacing: 0.08em; border-bottom: 3px double #1d1a14; padding-bottom: 6px; }
@@ -746,7 +744,6 @@ body.theme-light.theme-uecl .champion-box-v2 { background: var(--surface-2); col
 .confirm-overlay { overflow-y: auto; place-items: safe center; }
 .confirm-box { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 .confirm-box > .pc-close { position: sticky; top: 0; float: right; z-index: 6; margin: -6px -6px 4px 8px; background: var(--surface); }
-.chron-box > .pc-close { background: #f3ecdd; }
 @media (max-width: 760px) {
     .confirm-box { max-height: calc(100dvh - 112px - env(safe-area-inset-bottom)); }
     .confirm-box > .pc-close { width: 40px; height: 40px; font-size: 17px; }

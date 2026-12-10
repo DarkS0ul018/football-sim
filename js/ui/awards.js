@@ -823,13 +823,13 @@ function chroniclePages(d) {
     if (d.goals.length) pages.push(`<h3 class="ch-h">⚽ Голы сезона</h3>${d.goals.map((x, i) => `<div class="ch-goal">
         <span class="ch-rank">${i + 1}</span>
         <div><b>${escapeHtml(x.g.p)}</b> <span class="muted">${x.g.min}' · ${escapeHtml(x.team.name)} — ${escapeHtml(x.opp.name)}</span>
-        <div class="rc-xg">шанс был ${Math.max(1, Math.round(x.g.xg * 100))}%${x.g.sp ? ` · после ${x.g.sp === 'угловой' ? 'углового' : 'штрафного'}` : ''}</div></div>
+        <div class="rc-xg">Шанс гола ${Math.max(1, Math.round(x.g.xg * 100))}%${SHOT_TYPE_LABELS[x.g.type] ? ` · ${SHOT_TYPE_LABELS[x.g.type]}` : ''}</div></div>
         <button type="button" class="btn-more" data-goal="${i}">▶ Смотреть</button></div>`).join('')}`);
     const a = d.awards;
     if (a && a.ballon) pages.push(`<h3 class="ch-h">⭐ Герои сезона</h3>
         <div class="ch-heroes">
             <div><span>🏅 Золотой мяч</span><b>${escapeHtml(a.ballon.name)}</b><small>ср. ${avgRating(a.ballon).toFixed(2)} · ⚽ ${a.ballon.goals} · 👟 ${a.ballon.assists}</small></div>
-            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · ср. ${avgRating(a.young).toFixed(2)} · ⚽ ${a.young.goals} · 👟 ${a.young.assists} · матчей ${a.young.matches ?? a.young.rated}</small></div>` : ''}
+            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · оценка ${avgRating(a.young).toFixed(2)}</small><small>Матчи ${a.young.matches ?? a.young.rated} · голы ${a.young.goals} · передачи ${a.young.assists}</small></div>` : ''}
             ${a.gk ? `<div><span>🧤 Лучший вратарь</span><b>${escapeHtml(a.gk.name)}</b><small>ср. ${avgRating(a.gk).toFixed(2)}</small></div>` : ''}
         </div>
         <div class="rc-label">Команда сезона</div>${elevenHtml(a.eleven, x => avgRating(x.p).toFixed(2))}`);
