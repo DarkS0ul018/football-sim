@@ -48,8 +48,87 @@ function getStageTitle() {
 }
 
 // settings: { count, mode, teamType, gameMode, simMode, groupLegs, playoffLegs }
+class TournamentFormatError extends Error {}
+
+function competitionTeamKey(name) {
+    const text = String(name || '').normalize('NFC').trim().replace(/\s+/gu, ' ');
+    return originalTeamName(text).toLocaleLowerCase('ru-RU');
+}
+
+function tournamentEntries(settings, pool) {
+    const wanted = Number(settings.count);
+    const unique = [], seen = new Set();
+    const addUnique = d => {
+        const key = competitionTeamKey(d?.name);
+        if (!key || seen.has(key) || unique.length >= wanted) return;
+        seen.add(key);
+        unique.push({ ...d, name: String(d.name).trim() });
+    };
+    (pool || []).forEach(addUnique);
+    if (unique.length < wanted && !settings.presetGroups && !settings.presetPairs && !settings.seriesId) {
+        const data = getTeamsData(settings.teamType);
+        data.names.forEach((name, i) => addUnique({ name, emoji: data.emojis[i] || '⚽', rating: teamRatings[name] || 70 }));
+    }
+    if (!Number.isInteger(wanted) || wanted < (settings.stageOnly && settings.presetGroups ? 1 : 2) || unique.length !== wanted
+        || (settings.mode === 'ucl' && wanted !== UCL_TEAMS)
+        || (settings.mode === 'groups' && !settings.presetGroups && !getGroupFormat(wanted))
+        || (settings.mode === 'knockout' && !settings.presetPairs && (wanted & (wanted - 1)))) {
+        throw new TournamentFormatError('Для этого формата не хватает разных команд.');
+    }
+    return unique;
+}
+
+function resolveTournamentLayout(rows, teams, isPair = false) {
+    const byKey = new Map(teams.map(t => [competitionTeamKey(t.name), t]));
+    const placed = new Set();
+    const layout = rows.map(row => {
+        if (!Array.isArray(row) || !row.length || (isPair && row.length !== 2)) {
+            throw new TournamentFormatError('В сетке есть неполная пара или пустая группа.');
+        }
+        return row.map(name => {
+            const key = competitionTeamKey(name);
+            if (!byKey.has(key) || placed.has(key)) {
+                throw new TournamentFormatError(`Команда «${name || '—'}» отсутствует или указана дважды.`);
+            }
+            placed.add(key);
+            return byKey.get(key);
+        });
+    });
+    if (placed.size !== teams.length) throw new TournamentFormatError('В расписание попали не все участники.');
+    return layout;
+}
+
+function qualificationOutcome(match, winner) {
+    if (!winner) return '';
+    const config = state.settings;
+    if (config.ucl && match.roundName === 'Стыковой раунд') return 'выходит в 1/8 финала';
+    if (!config.stageOnly && !match.isStageOnly) return '';
+    if (config.seriesType === 'rpl' && config.seriesPhase === 'playoffs') {
+        const fromFnl = config.promotionClubs ? config.promotionClubs.includes(winner.name) : winner === match.team1;
+        return fromFnl ? 'выходит в РПЛ' : 'сохраняет место в РПЛ';
+    }
+    if (config.seriesType === 'rpl' && config.seriesPhase === 'cupQual') return 'выходит в Кубок России';
+    if (config.seriesType === 'euro') return 'выходит в основной этап Лиги чемпионов';
+    if (config.seriesType === 'nations') return config.teamType === 'euro' ? 'выходит на чемпионат Европы' : 'выходит на чемпионат мира';
+    return 'проходит отбор';
+}
+
+function hasThirdPlaceMatch(config = state.settings) {
+    return !config.stageOnly && (config.originalMode || config.mode) === 'groups'
+        && ['worldcup', 'copa'].includes(config.teamType);
+}
+
+function isTournamentDecider() {
+    return state.settings.stageOnly || state.matches.some(match => match.isFinal)
+        || (state.settings.mode === 'league' && !isLeagueWithPlayoff());
+}
+
 // teamsPool: [{ name, emoji, rating }]
 function createTournament(settings, teamsPool, userTeamName = null) {
+    const unique = tournamentEntries(settings, teamsPool);
+    const teams = unique.map((d, i) => new Team(i, d.name, d.emoji, d.rating));
+    const groups = settings.presetGroups ? resolveTournamentLayout(settings.presetGroups, teams) : null;
+    const pairs = settings.presetPairs ? resolveTournamentLayout(settings.presetPairs, teams, true) : null;
     state.settings = { ...settings, originalMode: settings.originalMode || settings.mode };
     state.seasonRecorded = false;
     state.hallRecorded = false;
@@ -58,26 +137,12 @@ function createTournament(settings, teamsPool, userTeamName = null) {
     state.stageDone = false;
     state.uclPhase = null;
     state.uclRanking = null;
-    // Участник может попасть в пул одновременно из нескольких источников (например, из квоты
-    // лиги и общего рейтинга). Оставляем первую запись, чтобы один клуб не занял два места.
-    const wanted = Math.max(0, Number(settings.count) || 0);
-    const unique = [], seen = new Set();
-    const addUnique = d => {
-        const key = String(d && d.name || '').trim().toLocaleLowerCase('ru-RU');
-        if (!key || seen.has(key) || unique.length >= wanted) return;
-        seen.add(key); unique.push(d);
-    };
-    (teamsPool || []).forEach(addUnique);
-    if (unique.length < wanted && typeof getTeamsData === 'function') {
-        const data = getTeamsData(settings.teamType);
-        data.names.forEach((name, i) => addUnique({ name, emoji: data.emojis[i] || '⚽', rating: teamRatings[name] || 70 }));
-    }
-    state.settings.count = unique.length;
-    state.teams = unique.map((d, i) => new Team(i, d.name, d.emoji, d.rating));
+    state.teams = teams;
     state.extraTeams = [];
     state.matches = [];
     state.groups = [];
     state.groupMatches = [];
+    state.qualifyingMatches = [];
     state.tournamentHistory = [];
     state.currentRound = 0;
     state.userTeamEliminated = false;
@@ -86,7 +151,7 @@ function createTournament(settings, teamsPool, userTeamName = null) {
     // userTeamName: имя команды игрока (карьера) или массив из двух имён («Вдвоём»)
     const names = Array.isArray(userTeamName) ? userTeamName : (userTeamName ? [userTeamName] : []);
     const humans = settings.gameMode === 'career' || settings.gameMode === 'duo'
-        ? names.map(n => state.teams.find(t => t.name === n)).filter(Boolean) : [];
+        ? [...new Set(names.map(n => state.teams.find(t => competitionTeamKey(t.name) === competitionTeamKey(n))).filter(Boolean))] : [];
     state.userTeams = settings.gameMode === 'duo' ? humans : [];
     state.userTeam = humans[0] || null;
     state.eliminated = [];
@@ -117,13 +182,9 @@ function createTournament(settings, teamsPool, userTeamName = null) {
         state.settings.seeded = true;
         createLeague();
     }
-    else if (settings.mode === 'groups') createGroups();
+    else if (settings.mode === 'groups') createGroups(groups);
     else if (settings.mode === 'league') createLeague();
-    else if (settings.presetPairs) {
-        // Серия: стыковые пары заданы заранее (первая команда принимает во втором матче)
-        const byName = n => state.teams.find(t => t.name === n);
-        createKnockoutRound(null, settings.presetPairs.map(([a, b]) => [byName(a), byName(b)]));
-    }
+    else if (pairs) createKnockoutRound(null, pairs);
     else createKnockoutRound(state.teams);
 
     // Карьера в лиге: параллельно с чемпионатом разыгрывается кубок
@@ -151,16 +212,10 @@ function roundRobinRounds(teams, legs = 1) {
     return rounds;
 }
 
-function createGroups() {
+function createGroups(presetGroups = null) {
     // Серия: группы заданы заранее (посев по корзинам, группы могут быть по 3–5 команд)
-    if (state.settings.presetGroups) {
-        const byName = n => state.teams.find(t => t.name === n);
-        const placed = new Set();
-        state.groups = state.settings.presetGroups.map(g => g.map(byName).filter(t => {
-            if (!t || placed.has(t.id)) return false;
-            placed.add(t.id); return true;
-        }));
-    } else {
+    if (presetGroups) state.groups = presetGroups;
+    else {
         const groupCount = state.settings.count / 4;
         state.groups = Array.from({ length: groupCount }, () => []);
         const shuffled = [...state.teams].sort(() => 0.5 - Math.random());
@@ -208,6 +263,10 @@ function createKnockoutRound(teams, pairs = null, title = null) {
         pairs = [];
         for (let i = 0; i < shuffled.length; i += 2) pairs.push([shuffled[i], shuffled[i + 1]]);
     }
+    const keys = pairs.flat().map(team => competitionTeamKey(team?.name));
+    if (!keys.length || keys.includes('') || new Set(keys).size !== keys.length) {
+        throw new TournamentFormatError('В раунде есть пустые места или повтор команды.');
+    }
     // Кубок: клуб из лиги ниже принимает у себя
     if (state.settings.lowerHosts) {
         const lower = new Set(state.settings.lowerHostNames || FNL_CLUBS);
@@ -216,12 +275,12 @@ function createKnockoutRound(teams, pairs = null, title = null) {
     const count = pairs.length * 2;
     const stageLabel = state.settings.stageOnly ? (state.settings.pairsTitle || 'Стыковые матчи') : null;
     const roundName = title || stageLabel || (state.settings.pairsTitle && state.settings.presetPairs && !state.tournamentHistory.length ? state.settings.pairsTitle : getRoundName(count));
-    const roundIndex = getRoundIndex(count);
+    const roundIndex = stageLabel ? -1 : getRoundIndex(count);
     const isFinal = count === 2 && !state.settings.stageOnly;
     const legs = isFinal ? 1 : state.settings.playoffLegs;
 
     // Как на ЧМ и ЧЕ: перед полуфиналами накопленные жёлтые сгорают (дисквалификации остаются)
-    if (count === 4 && state.squads) {
+    if (roundIndex === 2 && state.squads) {
         Object.values(state.squads).forEach(sq => Object.values(sq.players || {}).forEach(p => { p.yellowAcc = 0; }));
     }
 
@@ -255,21 +314,124 @@ function getQualification() {
     const thirds = [];
     state.groups.forEach(group => {
         const sorted = sortGroup([...group]);
-        result[sorted[0].id] = 'winner';
-        result[sorted[1].id] = 'runner';
+        if (sorted[0]) result[sorted[0].id] = 'winner';
+        if (sorted[1]) result[sorted[1].id] = 'runner';
         if (sorted[2]) thirds.push(sorted[2]);
     });
     thirds.sort(compareAcrossGroups).slice(0, format.thirds).forEach(t => { result[t.id] = 'third'; });
     return result;
 }
 
+// Статья 21 регламента ЧЕ. Значения — группы третьих мест для B, C, E, F.
+const EURO_THIRD_GROUPS = {
+    ABCD: 'ADBC', ABCE: 'AEBC', ABCF: 'AFBC', ABDE: 'DEAB', ABDF: 'DFAB',
+    ABEF: 'EFBA', ACDE: 'EDCA', ACDF: 'FDCA', ACEF: 'EFCA', ADEF: 'EFDA',
+    BCDE: 'EDBC', BCDF: 'FDCB', BCEF: 'FECB', BDEF: 'FEDB', CDEF: 'FEDC'
+};
+
+// Статья 12 регламента ЧМ. Порядок пар задаёт путь до финала:
+// соседние пары сходятся в 1/8, затем — в 1/4 и полуфинале. Третьи места подставляются из приложения C.
+const WORLD_KNOCKOUT = [
+    ['E1'], ['I1'], ['A2', 'B2'], ['F1', 'C2'],
+    ['K2', 'L2'], ['H1', 'J2'], ['D1'], ['G1'],
+    ['C1', 'F2'], ['E2', 'I2'], ['A1'], ['L1'],
+    ['J1', 'H2'], ['D2', 'G2'], ['B1'], ['K1']
+];
+
+// Приложение C регламента ЧМ-2026. Каждый вариант перечисляет соперников 1A, 1B, 1D, 1E, 1G, 1I, 1K, 1L.
+// https://www.worldcup2026football.co.uk/wc-2026-regulations.pdf#page=41
+const WORLD_THIRD_WINNERS = ['A1', 'B1', 'D1', 'E1', 'G1', 'I1', 'K1', 'L1'];
+const WORLD_THIRD_GROUPS = new Map(`
+EJIFHGLK HGIDJFLK EJIDHGLK EJIDHFLK EGIDJFLK EGJDHFLK EGIDHFLK EGJDHFLI EGJDHFIK
+HGICJFLK EJICHGLK EJICHFLK EGICJFLK EGJCHFLK EGICHFLK EGJCHFLI EGJCHFIK HGICJDLK
+CJIDHFLK CGIDJFLK CGJDHFLK CGIDHFLK CGJDHFLI CGJDHFIK EJICHDLK EGICJDLK EGJCHDLK
+EGICHDLK EGJCHDLI EGJCHDIK CJEDIFLK CJEDHFLK CEIDHFLK CJEDHFLI CJEDHFIK CGEDJFLK
+CGEDIFLK CGEDJFLI CGEDJFIK CGEDHFLK CGJDHFLE CGJDHFEK CGEDHFLI CGEDHFIK CGJDHFEI
+HJBFIGLK EJIBHGLK EJBFIHLK EJBFIGLK EJBFHGLK EGBFIHLK EJBFHGLI EJBFHGIK HJBDIGLK
+HJBDIFLK IGBDJFLK HGBDJFLK HGBDIFLK HGBDJFLI HGBDJFIK EJBDIHLK EJBDIGLK EJBDHGLK
+EGBDIHLK EJBDHGLI EJBDHGIK EJBDIFLK EJBDHFLK EIBDHFLK EJBDHFLI EJBDHFIK EGBDJFLK
+EGBDIFLK EGBDJFLI EGBDJFIK EGBDHFLK HGBDJFLE HGBDJFEK EGBDHFLI EGBDHFIK HGBDJFEI
+HJBCIGLK HJBCIFLK IGBCJFLK HGBCJFLK HGBCIFLK HGBCJFLI HGBCJFIK EJBCIHLK EJBCIGLK
+EJBCHGLK EGBCIHLK EJBCHGLI EJBCHGIK EJBCIFLK EJBCHFLK EIBCHFLK EJBCHFLI EJBCHFIK
+EGBCJFLK EGBCIFLK EGBCJFLI EGBCJFIK EGBCHFLK HGBCJFLE HGBCJFEK EGBCHFLI EGBCHFIK
+HGBCJFEI HJBCIDLK IGBCJDLK HGBCJDLK HGBCIDLK HGBCJDLI HGBCJDIK CJBDIFLK CJBDHFLK
+CIBDHFLK CJBDHFLI CJBDHFIK CGBDJFLK CGBDIFLK CGBDJFLI CGBDJFIK CGBDHFLK CGBDHFLJ
+HGBCJFDK CGBDHFLI CGBDHFIK HGBCJFDI EJBCIDLK EJBCHDLK EIBCHDLK EJBCHDLI EJBCHDIK
+EGBCJDLK EGBCIDLK EGBCJDLI EGBCJDIK EGBCHDLK HGBCJDLE HGBCJDEK EGBCHDLI EGBCHDIK
+HGBCJDEI CJBDEFLK CEBDIFLK CJBDEFLI CJBDEFIK CEBDHFLK CJBDHFLE CJBDHFEK CEBDHFLI
+CEBDHFIK CJBDHFEI CGBDEFLK CGBDJFLE CGBDJFEK CGBDEFLI CGBDEFIK CGBDJFEI CGBDHFLE
+CGBDHFEK HGBCJFDE CGBDHFEI HJIFAGLK EJIAHGLK EJIFAHLK EJIFAGLK EGJFAHLK EGIFAHLK
+EGJFAHLI EGJFAHIK HJIDAGLK HJIDAFLK IGJDAFLK HGJDAFLK HGIDAFLK HGJDAFLI HGJDAFIK
+EJIDAHLK EJIDAGLK EGJDAHLK EGIDAHLK EGJDAHLI EGJDAHIK EJIDAFLK HJEDAFLK HEIDAFLK
+HJEDAFLI HJEDAFIK EGJDAFLK EGIDAFLK EGJDAFLI EGJDAFIK HGEDAFLK HGJDAFLE HGJDAFEK
+HGEDAFLI HGEDAFIK HGJDAFEI HJICAGLK HJICAFLK IGJCAFLK HGJCAFLK HGICAFLK HGJCAFLI
+HGJCAFIK EJICAHLK EJICAGLK EGJCAHLK EGICAHLK EGJCAHLI EGJCAHIK EJICAFLK HJECAFLK
+HEICAFLK HJECAFLI HJECAFIK EGJCAFLK EGICAFLK EGJCAFLI EGJCAFIK HGECAFLK HGJCAFLE
+HGJCAFEK HGECAFLI HGECAFIK HGJCAFEI HJICADLK IGJCADLK HGJCADLK HGICADLK HGJCADLI
+HGJCADIK CJIDAFLK HJFCADLK HFICADLK HJFCADLI HJFCADIK CGJDAFLK CGIDAFLK CGJDAFLI
+CGJDAFIK HGFCADLK CGJDAFLH HGJCAFDK HGFCADLI HGFCADIK HGJCAFDI EJICADLK HJECADLK
+HEICADLK HJECADLI HJECADIK EGJCADLK EGICADLK EGJCADLI EGJCADIK HGECADLK HGJCADLE
+HGJCADEK HGECADLI HGECADIK HGJCADEI CJEDAFLK CEIDAFLK CJEDAFLI CJEDAFIK HEFCADLK
+HJFCADLE HJECAFDK HEFCADLI HEFCADIK HJECAFDI CGEDAFLK CGJDAFLE CGJDAFEK CGEDAFLI
+CGEDAFIK CGJDAFEI HGFCADLE HGECAFDK HGJCAFDE HGECAFDI HJBAIGLK HJBAIFLK IJBFAGLK
+HJBFAGLK HGBAIFLK HJBFAGLI HJBFAGIK EJBAIHLK EJBAIGLK EJBAHGLK EGBAIHLK EJBAHGLI
+EJBAHGIK EJBAIFLK EJBFAHLK EIBFAHLK EJBFAHLI EJBFAHIK EJBFAGLK EGBAIFLK EJBFAGLI
+EJBFAGIK EGBFAHLK HJBFAGLE HJBFAGEK EGBFAHLI EGBFAHIK HJBFAGEI IJBDAHLK IJBDAGLK
+HJBDAGLK IGBDAHLK HJBDAGLI HJBDAGIK IJBDAFLK HJBDAFLK HIBDAFLK HJBDAFLI HJBDAFIK
+FJBDAGLK IGBDAFLK FJBDAGLI FJBDAGIK HGBDAFLK HGBDAFLJ HGBDAFJK HGBDAFLI HGBDAFIK
+HGBDAFIJ EJBAIDLK EJBDAHLK EIBDAHLK EJBDAHLI EJBDAHIK EJBDAGLK EGBAIDLK EJBDAGLI
+EJBDAGIK EGBDAHLK HJBDAGLE HJBDAGEK EGBDAHLI EGBDAHIK HJBDAGEI EJBDAFLK EIBDAFLK
+EJBDAFLI EJBDAFIK HEBDAFLK HJBDAFLE HJBDAFEK HEBDAFLI HEBDAFIK HJBDAFEI EGBDAFLK
+EGBDAFLJ EGBDAFJK EGBDAFLI EGBDAFIK EGBDAFIJ HGBDAFLE HGBDAFEK HGBDAFEJ HGBDAFEI
+IJBCAHLK IJBCAGLK HJBCAGLK IGBCAHLK HJBCAGLI HJBCAGIK IJBCAFLK HJBCAFLK HIBCAFLK
+HJBCAFLI HJBCAFIK CJBFAGLK IGBCAFLK CJBFAGLI CJBFAGIK HGBCAFLK HGBCAFLJ HGBCAFJK
+HGBCAFLI HGBCAFIK HGBCAFIJ EJBAICLK EJBCAHLK EIBCAHLK EJBCAHLI EJBCAHIK EJBCAGLK
+EGBAICLK EJBCAGLI EJBCAGIK EGBCAHLK HJBCAGLE HJBCAGEK EGBCAHLI EGBCAHIK HJBCAGEI
+EJBCAFLK EIBCAFLK EJBCAFLI EJBCAFIK HEBCAFLK HJBCAFLE HJBCAFEK HEBCAFLI HEBCAFIK
+HJBCAFEI EGBCAFLK EGBCAFLJ EGBCAFJK EGBCAFLI EGBCAFIK EGBCAFIJ HGBCAFLE HGBCAFEK
+HGBCAFEJ HGBCAFEI IJBCADLK HJBCADLK HIBCADLK HJBCADLI HJBCADIK CJBDAGLK IGBCADLK
+CJBDAGLI CJBDAGIK HGBCADLK HGBCADLJ HGBCADJK HGBCADLI HGBCADIK HGBCADIJ CJBDAFLK
+CIBDAFLK CJBDAFLI CJBDAFIK HFBCADLK CJBDAFLH HJBCAFDK HFBCADLI HFBCADIK HJBCAFDI
+CGBDAFLK CGBDAFLJ CGBDAFJK CGBDAFLI CGBDAFIK CGBDAFIJ CGBDAFLH HGBCAFDK HGBCAFDJ
+HGBCAFDI EJBCADLK EIBCADLK EJBCADLI EJBCADIK HEBCADLK HJBCADLE HJBCADEK HEBCADLI
+HEBCADIK HJBCADEI EGBCADLK EGBCADLJ EGBCADJK EGBCADLI EGBCADIK EGBCADIJ HGBCADLE
+HGBCADEK HGBCADEJ HGBCADEI CEBDAFLK CJBDAFLE CJBDAFEK CEBDAFLI CEBDAFIK CJBDAFEI
+HFBCADLE HEBCAFDK HJBCAFDE HEBCAFDI CGBDAFLE CGBDAFEK CGBDAFEJ CGBDAFEI HGBCAFDE
+`.trim().split(/\s+/).map(row => [[...row].sort().join(''), row]));
+
+function worldThirdGroups(qualified) {
+    const row = WORLD_THIRD_GROUPS.get([...qualified].sort().join(''));
+    if (!row) throw new TournamentFormatError('Не удалось распределить третьи места в сетке ЧМ.');
+    return Object.fromEntries(WORLD_THIRD_WINNERS.map((winner, i) => [winner, row[i] + '3']));
+}
+
+function nationPlayoffPairs(groups, qualification, type) {
+    const group = letter => groups[letter.charCodeAt(0) - 65];
+    const place = slot => group(slot[0])[Number(slot[1]) - 1];
+    const thirds = groups.map((row, i) => qualification[row[2]?.id] === 'third' ? String.fromCharCode(65 + i) : '').join('');
+    let pairs;
+    if (type === 'euro' && groups.length === 6) {
+        const [b, c, e, f] = EURO_THIRD_GROUPS[thirds];
+        pairs = [['B1', b + '3'], ['A1', 'C2'], ['F1', f + '3'], ['D2', 'E2'],
+            ['E1', e + '3'], ['D1', 'F2'], ['C1', c + '3'], ['A2', 'B2']];
+    } else if (type === 'worldcup' && groups.length === 12) {
+        const byWinner = worldThirdGroups([...thirds]);
+        pairs = WORLD_KNOCKOUT.map(([a, b]) => [a, byWinner[a] || b]);
+    } else if (type === 'copa' && groups.length === 4) {
+        pairs = [['A1', 'B2'], ['B1', 'A2'], ['C1', 'D2'], ['D1', 'C2']];
+    }
+    return pairs?.map(([a, b]) => [place(a), place(b)]) || null;
+}
+
 // Посев: победители групп играют с вторыми/третьими местами, команды из одной группы по возможности не встречаются
 function createPlayoffPairsFromGroups() {
-    state.groups.forEach(g => sortGroup(g));
+    const groups = state.groups.map(g => sortGroup([...g]));
     const groupOf = new Map();
     state.groups.forEach((g, i) => g.forEach(t => groupOf.set(t.id, i)));
 
     const q = getQualification();
+    const nationPairs = nationPlayoffPairs(groups, q, state.settings.teamType);
+    if (nationPairs) return nationPairs;
     const byPlace = place => state.teams.filter(t => q[t.id] === place).sort(compareAcrossGroups);
     const seeds = [...byPlace('winner'), ...byPlace('runner'), ...byPlace('third')];
 
@@ -318,6 +480,7 @@ function createPlayoffPairsFromLeague() {
 
 // Переходит к следующему этапу. Возвращает чемпиона, если турнир завершён.
 function advanceStage() {
+    if (!isStageComplete()) return null;
     // Этап серии (отбор, стыки): после него турнир заканчивается — дальше решает серия
     if (state.settings.stageOnly) {
         state.stageDone = true;
@@ -347,7 +510,8 @@ function advanceStage() {
         state.settings.mode = 'knockout';
         createKnockoutRound(null, pairs);
     } else {
-        const winners = state.matches.map(m => m.winner).filter(Boolean);
+        const knockout = state.matches.filter(m => !m.isThirdPlace);
+        const winners = knockout.map(m => m.winner).filter(Boolean);
         if (winners.length === 1) {
             finishCupAuto();
             state.champion = winners[0];
@@ -356,7 +520,15 @@ function advanceStage() {
         // Сетка без новой жеребьёвки: победители соседних пар встречаются друг с другом
         const next = [];
         for (let i = 0; i + 1 < winners.length; i += 2) next.push([winners[i], winners[i + 1]]);
-        createKnockoutRound(null, next);
+        const bronze = hasThirdPlaceMatch() && state.currentRound === 2
+            ? knockout.map(m => m.winner === m.team1 ? m.team2 : m.team1) : null;
+        createKnockoutRound(null, isUcl() ? euroKnockoutHomeOrder(next) : next);
+        if (bronze) {
+            const match = new Match(1, bronze[0], bronze[1], 1, 'playoff', 'Матч за третье место', 3);
+            match.isThirdPlace = true;
+            state.matches.push(match);
+            state.tournamentHistory.at(-1).round = 'Финал и матч за третье место';
+        }
     }
     // Если команда игрока не попала в новый этап — она выбыла
     humanTeams().forEach(t => { if (!state.matches.some(m => m.involves(t))) markEliminated(t); });

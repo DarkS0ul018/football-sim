@@ -836,7 +836,8 @@ function chroniclePages(d) {
     // Таблица (лига) или путь чемпиона (плей-офф)
     const league = (state.settings.originalMode || state.settings.mode) === 'league' || state.settings.ucl;
     if (league) {
-        const rows = sortGroup([...state.teams]).slice(0, 8);
+        const rows = state.settings.ucl ? euroLeagueStandings().slice(0, 8).map(row => ({ ...row.team, stats: row }))
+            : sortGroup([...state.teams]).slice(0, 8);
         pages.push(`<h3 class="ch-h">📊 Итоговая таблица</h3><table class="stats-table ch-table"><thead><tr><th>#</th><th>Команда</th><th>И</th><th>О</th><th>Мячи</th></tr></thead><tbody>
             ${rows.map((t, i) => `<tr><td>${i + 1}</td><td>${teamLabel(t)}</td><td>${t.stats.played}</td><td><b>${t.stats.points}</b></td><td>${t.stats.gf}-${t.stats.ga}</td></tr>`).join('')}</tbody></table>`);
     } else if (c) {

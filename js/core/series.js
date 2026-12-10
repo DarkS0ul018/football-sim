@@ -33,11 +33,41 @@ const CONFEDS = {
 const CONFED_NAMES = { UEFA: 'Европа', CONMEBOL: 'Южная Америка', CONCACAF: 'Северная и Центральная Америка', AFC: 'Азия', CAF: 'Африка', OFC: 'Океания' };
 
 function confedMembers(c) {
-    return CONFEDS[c].filter(n => typeof NATIONS !== 'undefined' && NATIONS[n]);
+    return CONFEDS[c].map(shownNameOf).filter(n => NATIONS[n]);
 }
 
 function confedOf(name) {
-    return Object.keys(CONFEDS).find(c => CONFEDS[c].includes(name)) || null;
+    return Object.keys(CONFEDS).find(c => CONFEDS[c].includes(originalTeamName(name))) || null;
+}
+
+// Квоты ЧМ, применённые к доступным сборным игровой базы.
+const WORLD_CONFED_SPOTS = { UEFA: 16, AFC: 8, CAF: 9, CONCACAF: 6, CONMEBOL: 6, OFC: 1 };
+
+function uniqueSeriesNames(names) {
+    const seen = new Set();
+    return names.filter(name => {
+        const key = competitionTeamKey(name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+function fillNationField(cycle, qualified) {
+    const type = cycle === 'euro' ? 'euro' : 'worldcup';
+    const target = NATION_CUPS[type].count;
+    let names = uniqueSeriesNames(qualified.map(shownNameOf).filter(n => NATIONS[n]));
+    const confeds = cycle === 'euro' ? { UEFA: 24 } : WORLD_CONFED_SPOTS;
+    for (const [confed, quota] of Object.entries(confeds)) {
+        const deficit = quota - names.filter(name => confedOf(name) === confed).length;
+        const pool = byRating(confedMembers(confed).filter(name => !names.includes(name)));
+        names.push(...pool.slice(0, Math.max(0, Math.min(deficit, target - names.length))));
+    }
+    if (names.length < target) {
+        const reserve = byRating(Object.keys(confeds).flatMap(confedMembers).filter(name => !names.includes(name)));
+        names = names.concat(reserve.slice(0, target - names.length));
+    }
+    return names.slice(0, target);
 }
 
 const ratingOf = n => teamRatings[n] ?? (typeof NATIONS !== 'undefined' && NATIONS[n] ? NATIONS[n].rating : 70);
@@ -198,7 +228,8 @@ function describeSeries(s) {
 // ===== Этап: какой турнир сейчас играется =====
 // Возвращает { settings, names, user, title }
 function seriesStage(s) {
-    const base = { simMode: 'realistic', teamPick: 'random', seriesId: s.id, seriesType: s.type, seriesPhase: s.phase };
+    const base = { simMode: 'realistic', teamPick: 'random', seriesId: s.id, seriesType: s.type, seriesPhase: s.phase,
+        seasonNumber: s.season, editionYear: s.year || null };
     const make = (names, settings, title) => {
         const user = s.gameMode === 'career' && s.userTeam && names.includes(s.userTeam) ? s.userTeam : null;
         return { names, title, user, settings: { ...base, ...settings, count: names.length, gameMode: user ? s.gameMode : 'simulator', seriesTitle: title } };
@@ -207,7 +238,7 @@ function seriesStage(s) {
     if (TOP5_LEAGUES[s.type]) {
         const league = TOP5_LEAGUES[s.type];
         const available = new Set(getTeamsData('world').names);
-        const names = league.teams.filter(n => available.has(n));
+        const names = league.teams.map(shownNameOf).filter(n => available.has(n));
         return make(names, { mode: 'league', teamType: 'world', groupLegs: 2, playoffLegs: 1,
             leagueCode: s.type, title: league.title }, `${league.title} · сезон ${s.season}`);
     }
@@ -245,7 +276,8 @@ function seriesStage(s) {
                 `${fnl ? 'Первая лига' : 'РПЛ'} · сезон ${s.season}`);
         }
         const pairs = s.pending.pairs;
-        return make(pairs.flat(), { mode: 'knockout', teamType: 'russia', presetPairs: pairs, pairsTitle: 'Стыковые матчи',
+        return make(pairs.flat(), { mode: 'knockout', teamType: 'russia', presetPairs: pairs, pairsTitle: 'Стыки за место в РПЛ',
+            promotionClubs: s.pending.fnlTable,
             stageOnly: true, playoffLegs: 2, groupLegs: 1 }, `Стыковые матчи за место в РПЛ · сезон ${s.season}`);
     }
 
@@ -278,7 +310,7 @@ function seriesStage(s) {
         return make(pairs.flat(), { mode: 'knockout', teamType: s.cycle === 'euro' ? 'euro' : 'worldcup', presetPairs: pairs, pairsTitle: 'Стыковые матчи',
             stageOnly: true, playoffLegs: 2, groupLegs: 1 }, `${cycleTitle(s)} · стыковые матчи`);
     }
-    const names = s.pending.qualified;
+    const names = fillNationField(s.cycle, s.pending.qualified);
     return make(names, { mode: 'groups', teamType: s.cycle === 'euro' ? 'euro' : 'worldcup', presetGroups: seedGroups(names, names.length / 4),
         groupLegs: 1, playoffLegs: 1 }, cycleTitle(s));
 }
@@ -321,21 +353,25 @@ function captureUclSeasonStats(s) {
             motm: p.motm || 0, rated: p.rated || 0, ratingSum: p.ratingSum || 0 };
     });
     s.seasonStats = snapshot;
+    s.qualifyingMatches = state.matches.filter(m => m.isFinished).map(match => ({
+        ...serializeMatch(match),
+        teams: [match.team1, match.team2].map(({ id, name, emoji, rating }) => ({ id, name, emoji, rating }))
+    }));
 }
 
 function applyUclSeasonStats(s) {
     if (!s || s.type !== 'euro' || !s.seasonStats) return;
     let extraId = -1;
     const extras = new Map();
+    const participants = new Map(state.teams.map(team => [competitionTeamKey(team.name), team]));
+    const resolve = ({ name, emoji, rating }) => {
+        const key = competitionTeamKey(name);
+        if (participants.has(key)) return participants.get(key);
+        if (!extras.has(key)) extras.set(key, new Team(extraId--, name, emoji || '⚽', rating || 70));
+        return extras.get(key);
+    };
     Object.values(s.seasonStats).forEach(row => {
-        let team = state.teams.find(t => t.name === row.teamName);
-        if (!team) {
-            team = extras.get(row.teamName);
-            if (!team) {
-                team = new Team(extraId--, row.teamName, row.emoji || '⚽', row.rating || 70);
-                extras.set(row.teamName, team);
-            }
-        }
+        const team = resolve({ ...row, name: row.teamName });
         let player = Object.values(playerStats).find(p => p.teamId === team.id && p.name === row.name);
         if (!player) {
             const id = `ucl:${team.id}:${row.number}:${row.name}`;
@@ -343,6 +379,10 @@ function applyUclSeasonStats(s) {
                 teamId: team.id, goals: 0, assists: 0, matches: 0, yellowCards: 0, redCards: 0, ratingSum: 0, rated: 0, motm: 0, log: [] };
         }
         ['goals', 'assists', 'matches', 'yellowCards', 'redCards', 'ratingSum', 'rated', 'motm'].forEach(k => { player[k] = row[k] || 0; });
+    });
+    state.qualifyingMatches = (s.qualifyingMatches || []).map(data => {
+        const teamIndex = new Map(data.teams.map(team => [team.id, resolve(team)]));
+        return deserializeMatch(data, id => teamIndex.get(id));
     });
     state.extraTeams = [...extras.values()];
 }
@@ -391,7 +431,7 @@ function seriesFinishStage(s) {
         return s.last;
     }
 
-    if (s.type === 'euro' && ['qual', 'main'].includes(s.phase)) captureUclSeasonStats(s);
+    if (s.type === 'euro' && s.phase === 'qual') captureUclSeasonStats(s);
 
     if (s.type === 'rpl') {
         if (s.phase === 'eurocup') {
@@ -495,12 +535,12 @@ function seriesFinishStage(s) {
         add('🏆', `Победитель Лиги чемпионов — ${rank[0]}, в финале — ${rank[1]}.`);
         add('🥉', `Полуфиналисты: ${rank.slice(2, 4).join(', ')}.`);
         const played = state.teams.map(t => t.name);
-        const rplSpots = rplEuroSpots().filter(n => !rank.slice(0, 28).includes(n));
+        const rplSpots = rplEuroSpots().filter(n => !rank.includes(n));
         const outsiders = byRating(getTeamsData('world').names.filter(n => !played.includes(n) && !rplSpots.includes(n)));
         // В отбор: 29–36 места + лучшие клубы РПЛ + претенденты из Европы (немного случайности среди них)
         const challengers = shuffle(outsiders.slice(0, 8)).slice(0, 16 - 8 - rplSpots.length);
         s.direct = rank.slice(0, 28);
-        s.qual = [...rank.slice(28, 36), ...rplSpots, ...challengers].slice(0, 16);
+        s.qual = uniqueSeriesNames([...rank.slice(28, 36), ...rplSpots, ...challengers, ...outsiders]).slice(0, 16);
         ensureUserInEuro(s);
         add('⬇️', `В отбор следующего сезона: ${rank.slice(28, 36).join(', ')}.`);
         if (rplSpots.length) add('🇷🇺', `Путёвки от РПЛ: ${rplSpots.join(', ')}.`);
@@ -510,6 +550,7 @@ function seriesFinishStage(s) {
         s.season++;
         s.phase = 'qual';
         s.seasonStats = {};
+        s.qualifyingMatches = [];
         return s.last;
     }
 
@@ -522,8 +563,6 @@ function seriesFinishStage(s) {
         confeds.forEach(c => { if (!tables[c]) tables[c] = qualGroups(c, confedMembers(c)).map(g => quickTable(g, 2)); });
 
         const qualified = [], pairs = [];
-        const winners = c => tables[c].map(t => t[0]).filter(Boolean);
-        const seconds = c => sortAcross(tables[c].map(t => t[1]).filter(Boolean));
         if (s.cycle === 'euro') {
             const ue = tables.UEFA;
             qualified.push(...ue.flatMap(t => t.slice(0, 2).map(r => r.name)));
@@ -532,24 +571,21 @@ function seriesFinishStage(s) {
             add('✅', `Напрямую на ЧЕ: ${qualified.join(', ')}.`);
             add('⚔️', `Стыковые матчи (лучшие третьи места): ${pairs.map(p => p.join(' — ')).join('; ')}.`);
         } else {
-            const ueW = winners('UEFA').map(r => r.name), ueS = seconds('UEFA').slice(0, 8).map(r => r.name);
-            qualified.push(...ueW);
-            for (let i = 0; i < ueS.length / 2; i++) pairs.push([ueS[ueS.length - 1 - i], ueS[i]]);
-            const sa = tables.CONMEBOL[0].map(r => r.name);
-            qualified.push(...sa.slice(0, 4));
-            const caf = [...winners('CAF').map(r => r.name), ...seconds('CAF').slice(0, 2).map(r => r.name)];
-            qualified.push(...caf);
-            const afcS = seconds('AFC');
-            qualified.push(...winners('AFC').map(r => r.name), ...afcS.slice(0, 1).map(r => r.name));
-            const ccS = seconds('CONCACAF');
-            qualified.push(...winners('CONCACAF').map(r => r.name), ...ccS.slice(0, 1).map(r => r.name));
-            // Межконтинентальные стыки
-            const ofc = confedMembers('OFC')[0];
-            if (sa[4] && ofc) pairs.push([ofc, sa[4]]);
-            if (ccS[1] && afcS[1]) pairs.push([ccS[1].name, afcS[1].name]);
-            add('✅', `Европа: ${ueW.join(', ')}.`);
-            add('✅', `Южная Америка: ${sa.slice(0, 4).join(', ')}. Африка: ${caf.join(', ')}.`);
-            add('✅', `Азия: ${[...winners('AFC').map(r => r.name), ...afcS.slice(0, 1).map(r => r.name)].join(', ')}. Северная Америка: ${[...winners('CONCACAF').map(r => r.name), ...ccS.slice(0, 1).map(r => r.name)].join(', ')}.`);
+            const contenders = [];
+            for (const [confed, quota] of Object.entries(WORLD_CONFED_SPOTS)) {
+                const groups = tables[confed] || [];
+                const places = Array.from({ length: Math.max(0, ...groups.map(g => g.length)) }, (_, i) =>
+                    sortAcross(groups.map(group => group[i]).filter(Boolean)).map(row => row.name)).flat();
+                const ranking = uniqueSeriesNames([...places, ...confedMembers(confed)]);
+                const direct = confed === 'UEFA' ? quota - 4 : quota;
+                const entrants = ranking.slice(0, direct);
+                qualified.push(...entrants);
+                if (confed === 'UEFA') pairs.push(...seededPairs(ranking.slice(direct, direct + 8)));
+                else if (ranking[direct]) contenders.push(ranking[direct]);
+                add('✅', `${CONFED_NAMES[confed]} · напрямую: ${entrants.join(', ')}.`);
+            }
+            // Игровой стыковой раунд: четыре доступных претендента на две путёвки.
+            pairs.push(...seededPairs(contenders));
             add('⚔️', `Стыковые матчи: ${pairs.map(p => p.join(' — ')).join('; ')}.`);
         }
         s.pending = { qualified, pairs, tables };
@@ -561,12 +597,7 @@ function seriesFinishStage(s) {
     if (s.phase === 'playoffs') {
         const ties = stateTieResults();
         ties.forEach(t => add('⚔️', `${t.text} — на ${s.cycle === 'euro' ? 'ЧЕ' : 'ЧМ'} едет ${t.winner}`));
-        let qualified = [...s.pending.qualified, ...ties.map(t => t.winner).filter(Boolean)];
-        // Если кого-то убрали в редакторе — добираем сильнейшими
-        const need = s.cycle === 'euro' ? 24 : 32;
-        const pool = byRating((s.cycle === 'euro' ? confedMembers('UEFA') : Object.keys(CONFEDS).flatMap(confedMembers)).filter(n => !qualified.includes(n)));
-        while (qualified.length < need && pool.length) qualified.push(pool.shift());
-        qualified = qualified.slice(0, need);
+        const qualified = fillNationField(s.cycle, [...s.pending.qualified, ...ties.map(t => t.winner).filter(Boolean)]);
         s.pending = { qualified };
         if (s.userTeam) add(qualified.includes(s.userTeam) ? '🎉' : '😔', qualified.includes(s.userTeam)
             ? `${s.userTeam} едет на ${cycleTitle(s)}!` : `${s.userTeam} не прошла отбор — турнир сыграют без неё.`);
@@ -580,7 +611,10 @@ function seriesFinishStage(s) {
     const final = state.tournamentHistory.length ? state.tournamentHistory[state.tournamentHistory.length - 1].matches[0] : null;
     const runner = final && final.winner ? (final.winner === final.team1 ? final.team2 : final.team1).name : null;
     add('🏆', `${cycleTitle(s)}: победитель — ${champ}${runner ? `, финалист — ${runner}` : ''}.`);
-    if (s.userTeam) add('🎽', `${s.userTeam}: ${s.pending.qualified.includes(s.userTeam) ? userResultText() : 'не прошла отбор'}.`);
+    if (s.userTeam) {
+        const tookPart = state.teams.some(team => competitionTeamKey(team.name) === competitionTeamKey(s.userTeam));
+        add('🎽', `${s.userTeam}: ${tookPart ? userResultText() : 'не прошла отбор'}.`);
+    }
     s.history.unshift({ title: cycleTitle(s), lines: [`🏆 ${champ}${runner ? ' · финал: ' + runner : ''}`] });
     s.last = { title: cycleTitle(s), lines };
     s.cycle = s.cycle === 'euro' ? 'wc' : 'euro';

@@ -6,6 +6,7 @@ const state = {
     matches: [],            // матчи текущего этапа (Match)
     groups: [],             // группы: массивы Team
     groupMatches: [],       // матчи группового этапа (нужны для тай-брейков и после выхода из групп)
+    qualifyingMatches: [],  // отдельный календарь отбора в сезоне ЛЧ
     settings: {},           // count, mode, teamType, gameMode, simMode, groupLegs, playoffLegs
     tournamentHistory: [],  // раунды плей-офф: { round, roundIndex, matches }
     currentRound: 0,
@@ -39,6 +40,7 @@ class Match {
         this.roundIndex = roundIndex;
         this.isFinished = false;
         this.isFinal = false;
+        this.isThirdPlace = false;
         this.isStageOnly = false;
         this.leg1 = { t1: 0, t2: 0 };
         this.leg2 = { t1: 0, t2: 0 };

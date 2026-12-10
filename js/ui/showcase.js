@@ -70,6 +70,8 @@ function podiumTeams(champion) {
     const rounds = state.tournamentHistory;
     const final = rounds.length ? rounds[rounds.length - 1].matches[0] : null;
     if (final && final.winner) out.push(final.winner === final.team1 ? final.team2 : final.team1);
+    const bronze = rounds.at(-1)?.matches.find(match => match.isThirdPlace);
+    if (bronze?.winner) return [...out, bronze.winner];
     const semi = rounds.length > 1 ? rounds[rounds.length - 2] : null;
     if (semi && semi.matches.length === 2) semi.matches.forEach(m => { if (m.winner) out.push(m.winner === m.team1 ? m.team2 : m.team1); });
     return out.filter(Boolean);

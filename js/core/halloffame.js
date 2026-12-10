@@ -3,6 +3,30 @@
 
 const HALL_KEY = 'footballSimPro.hall';
 const HALL_LIMIT = 250;
+const HISTORY_COMPETITIONS = {
+    ucl: 'Лига чемпионов', uel: 'Лига Европы', uecl: 'Лига конференций',
+    euro: 'Чемпионат Европы', worldcup: 'Чемпионат мира', copa: 'Кубок Америки', clubwc: 'Клубный чемпионат мира',
+    rpl: 'РПЛ', fnl: 'Первая лига', ruscup: 'Кубок России', superru: 'Суперкубок России', superuefa: 'Суперкубок УЕФА',
+    eng: 'Чемпионат Англии', esp: 'Чемпионат Испании', ita: 'Чемпионат Италии', ger: 'Чемпионат Германии', fra: 'Чемпионат Франции'
+};
+
+function historyCompetition(entry) {
+    if (entry.competitionId && HISTORY_COMPETITIONS[entry.competitionId]) return entry.competitionId;
+    const format = String(entry.format || '').toLocaleLowerCase('ru-RU').replace(/^[^\p{L}]+/u, '');
+    const found = Object.entries(HISTORY_COMPETITIONS).find(([, label]) => {
+        const key = label.toLocaleLowerCase('ru-RU');
+        return format === key || [':', ',', ' '].some(separator => format.startsWith(key + separator));
+    });
+    return found?.[0] || '';
+}
+
+function competitionOfSettings(settings) {
+    if (settings.ucl) return settings.euroCup || 'ucl';
+    if (settings.competitionId) return settings.competitionId;
+    if (settings.leagueCode) return settings.leagueCode;
+    if (settings.mode === 'league' && ['russia', 'fnl'].includes(settings.teamType)) return settings.teamType === 'russia' ? 'rpl' : 'fnl';
+    return historyCompetition({ format: formatLabel(settings) });
+}
 
 function readHall() {
     try {
@@ -22,7 +46,7 @@ function clearHall() {
 
 // Все сыгранные матчи турнира (группы/лига + плей-офф), без повторов
 function allPlayedMatches() {
-    const set = new Set([...(state.groupMatches || []), ...state.matches, ...state.tournamentHistory.flatMap(r => r.matches)]);
+    const set = new Set([...(state.qualifyingMatches || []), ...(state.groupMatches || []), ...state.matches, ...state.tournamentHistory.flatMap(r => r.matches)]);
     return [...set].filter(m => m.isFinished);
 }
 
@@ -30,7 +54,7 @@ const teamRef = t => t ? { name: t.name, emoji: t.emoji } : null;
 
 // Записывает завершённый турнир (вызывается один раз на экране результатов)
 function recordTournamentInHall(champion) {
-    if (state.hallRecorded) return;
+    if (state.hallRecorded || !champion || state.settings.stageOnly) return;
     state.hallRecorded = true;
     const hall = readHall();
 
@@ -47,8 +71,14 @@ function recordTournamentInHall(champion) {
     hall.tournaments.unshift({
         date: new Date().toLocaleDateString('ru-RU'),
         format: formatLabel(state.settings),
+        competitionId: competitionOfSettings(state.settings),
+        seriesId: state.settings.seriesId || null,
+        seasonNumber: state.settings.seasonNumber || null,
+        editionYear: state.settings.editionYear || null,
+        qualifyingMatches: (state.qualifyingMatches || []).length,
         champion: teamRef(champion),
         runnerUp: teamRef(runnerUp),
+        bronze: teamRef(state.matches.find(match => match.isThirdPlace)?.winner),
         topScorer: top && top.goals ? { name: top.name, team: topTeam ? topTeam.name : '', goals: top.goals } : null,
         userTeam: isCareer() && state.userTeam ? teamRef(state.userTeam) : null
     });
@@ -80,7 +110,7 @@ function recordTournamentInHall(champion) {
 // ----- Рекорды за все турниры -----
 // players: «Игрок|Команда» → суммы за все турниры; топ-5 матчей и сезонов игроков; титулы по турнирам
 function recordAllTime(hall, champion) {
-    const tournament = formatLabel(state.settings);
+    const tournament = HISTORY_COMPETITIONS[competitionOfSettings(state.settings)] || formatLabel(state.settings);
     hall.players = hall.players || {};
     Object.values(playerStats).forEach(p => {
         if (!p.matches) return;

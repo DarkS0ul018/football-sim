@@ -182,14 +182,14 @@ function getUserResult(team = state.userTeam) {
     if (state.settings.stageOnly || last.matches.some(m => m.isStageOnly)) {
         const tie = last.matches.find(m => m.involves(team));
         if (tie && tie.winner === team) {
-            let text = '✅ Прошёл стыковые матчи';
-            if (state.settings.seriesType === 'rpl' && state.settings.seriesPhase === 'playoffs') text = FNL_CLUBS.has(team.name) ? '✅ Выходит в РПЛ' : '✅ Сохраняет место в РПЛ';
-            else if (state.settings.seriesType === 'rpl' && state.settings.seriesPhase === 'cupQual') text = '✅ Прошёл отбор Кубка России';
-            else if (state.settings.seriesType === 'euro') text = '✅ Прошёл отбор в Лигу чемпионов';
-            return { text, place: null, trophy: false };
+            const outcome = qualificationOutcome(tie, team);
+            return { text: '✅ ' + outcome[0].toUpperCase() + outcome.slice(1), place: null, trophy: false };
         }
         return { text: `Вылет: ${last.round}`, place: null, trophy: false };
     }
+    const bronze = last.matches.find(m => m.isThirdPlace && m.involves(team));
+    if (bronze) return bronze.winner === team ? { text: '🥉 Третье место', place: 3, trophy: false }
+        : { text: 'Четвёртое место', place: 4, trophy: false };
     if (last.roundIndex === 3) return { text: '🥈 Финал', place: 2, trophy: false };
     return { text: `Вылет: ${last.round}`, place: null, trophy: false };
 }

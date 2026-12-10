@@ -1,6 +1,6 @@
-// ===== ЛИГА ЧЕМПИОНОВ: формат с 2024 года =====
-// Общий этап: 36 клубов в одной таблице, 4 корзины по 9. У каждого 8 разных соперников — по два из каждой корзины
-// (один дома, один в гостях), с клубами своей страны не играет. Туры: в каждом все 36 играют по матчу.
+// ===== ЕВРОКУБКИ: формат с общим этапом =====
+// По 36 клубов. В ЛЧ и ЛЕ — по два соперника из каждой из четырёх корзин, в ЛК — по одному из шести.
+// В каждом туре все клубы играют по одному матчу. При жеребьёвке стараемся избежать пар из одной страны.
 // Плей-офф: 1–8 места — сразу в 1/8 финала, 9–24 — стыковой раунд (два матча), 25–36 выбывают.
 // Пары 1/8: 1–2 места против победителей стыков 15/16–17/18, 3–4 — 13/14–19/20, 5–6 — 11/12–21/22, 7–8 — 9/10–23/24.
 // Дальше сетка без новой жеребьёвки, финал — один матч.
@@ -62,113 +62,113 @@ function uclShuffle(a) {
     return a;
 }
 
-// Жеребьёвка: список матчей [хозяин, гость] (объекты Team)
-function uclDraw(teams) {
-    const sorted = [...teams].sort((a, b) => b.rating - a.rating);
-    const pots = [0, 1, 2, 3].map(i => sorted.slice(i * 9, i * 9 + 9));
-    const per = {};
-    teams.forEach(t => { const c = countryOf(t.name); per[c] = (per[c] || 0) + 1; });
-    const maxPerCountry = Math.max(...Object.values(per));
-    for (let attempt = 0; attempt < 400; attempt++) {
-        const strict = attempt < (maxPerCountry <= 6 ? 300 : 0); // сначала — без матчей клубов одной страны (если это возможно)
-        const games = [];
-        let ok = true;
-        const clash = (a, b) => strict && countryOf(a.name) === countryOf(b.name);
-        for (let i = 0; i < 4 && ok; i++) {
-            for (let j = i; j < 4 && ok; j++) {
-                const A = pots[i], B = pots[j];
-                if (i === j) {
-                    // Внутри корзины: перестановка без неподвижных точек и без пар «туда-обратно»
-                    let found = null;
-                    for (let t = 0; t < 300 && !found; t++) {
-                        const p = uclShuffle([...Array(9).keys()]);
-                        if (p.every((x, k) => x !== k && p[x] !== k && !clash(A[k], A[x]))) found = p;
-                    }
-                    if (!found) { ok = false; break; }
-                    found.forEach((x, k) => games.push([A[k], A[x]]));
-                } else {
-                    // Между корзинами: две перестановки — кому из B клуб A ездит в гости и кого принимает
-                    let found = null;
-                    for (let t = 0; t < 400 && !found; t++) {
-                        const s = uclShuffle([...Array(9).keys()]), r = uclShuffle([...Array(9).keys()]);
-                        if (s.every((x, k) => x !== r[k] && !clash(A[k], B[x]) && !clash(A[k], B[r[k]]))) found = [s, r];
-                    }
-                    if (!found) { ok = false; break; }
-                    const [s, r] = found;
-                    s.forEach((x, k) => games.push([A[k], B[x]]));   // A принимает
-                    r.forEach((x, k) => games.push([B[x], A[k]]));   // A в гостях
-                }
-            }
-        }
-        if (ok) return games;
+// Каждый элемент — один тур, пары записаны в порядке «хозяин, гость».
+// Места в корзинах заполняются клубами уже после построения календаря.
+function euroLeagueTemplate(conference) {
+    if (conference) {
+        const rounds = roundRobinRounds([1, 2, 3, 4, 5, 6]);
+        const days = rounds.map(pairs => pairs.flatMap(([first, second]) => {
+            const a = first - 1, b = second - 1;
+            const delta = (b - a + 6) % 6;
+            const aHome = delta < 3 || (delta === 3 && a < b);
+            return Array.from({ length: 6 }, (_, lane) => {
+                const pair = [a * 6 + lane, b * 6 + lane];
+                return aHome !== (lane % 2 === 1) ? pair : pair.reverse();
+            });
+        }));
+        days.push(Array.from({ length: 6 }, (_, pot) => [0, 2, 4].map(lane => {
+            const pair = [pot * 6 + lane, pot * 6 + lane + 1];
+            return pot < 3 ? pair.reverse() : pair;
+        })).flat());
+        return days;
     }
-    return null;
-}
 
-// Расписание: в каждом туре все 36 играют по одному матчу (8 туров).
-// Тур за туром подбираем пары: первой ставим команду, у которой меньше всего вариантов, — так не «застреваем».
-function uclSchedule(games) {
-    const n = new Set(games.flat().map(t => t.id)).size;
-    const free = (used, i) => !used.has(games[i][0].id) && !used.has(games[i][1].id);
-    for (let attempt = 0; attempt < 600; attempt++) {
-        let left = games.map((g, i) => i);
-        const plan = [];
-        let ok = true;
-        for (let day = 1; left.length && ok; day++) {
-            let found = null;
-            for (let t = 0; t < 60 && !found; t++) {
-                const adj = new Map();
-                left.forEach(i => games[i].forEach(team => { if (!adj.has(team.id)) adj.set(team.id, []); adj.get(team.id).push(i); }));
-                const used = new Set(), chosen = [];
-                let fail = false;
-                while (used.size < adj.size) {
-                    let best = null, bestCnt = Infinity;
-                    for (const [v, es] of adj) {
-                        if (used.has(v)) continue;
-                        const c = es.filter(i => free(used, i)).length;
-                        if (c < bestCnt || (c === bestCnt && Math.random() < 0.5)) { best = v; bestCnt = c; }
-                    }
-                    if (best === null) break;
-                    if (bestCnt === 0) { fail = true; break; }
-                    const other = i => (games[i][0].id === best ? games[i][1] : games[i][0]).id;
-                    const score = i => adj.get(other(i)).filter(j => free(used, j)).length + Math.random() * 0.5;
-                    const e = adj.get(best).filter(i => free(used, i)).sort((x, y) => score(x) - score(y))[0];
-                    used.add(games[e][0].id); used.add(games[e][1].id);
-                    chosen.push(e);
-                }
-                if (!fail && chosen.length * 2 === adj.size) found = chosen;
-            }
-            if (!found || day > 8) { ok = false; break; }
-            const set = new Set(found);
-            found.forEach(i => plan.push([games[i], day]));
-            left = left.filter(i => !set.has(i));
+    const days = Array.from({ length: 8 }, () => []);
+    const slot = (pot, lane) => pot * 9 + lane;
+    // Две соседние корзины делят четыре тура. Внутренние циклы из девяти
+    // клубов занимают три тура, оставшиеся места заполняют встречи между корзинами.
+    for (const [a, b] of [[0, 1], [2, 3]]) {
+        for (let lane = 0; lane < 8; lane++) {
+            days[lane % 2].push([slot(a, lane), slot(a, lane + 1)], [slot(b, lane), slot(b, lane + 1)]);
         }
-        if (ok) return plan;
+        days[0].push([slot(a, 8), slot(b, 8)]);
+        days[1].push([slot(a, 0), slot(b, 0)]);
+        days[2].push([slot(a, 8), slot(a, 0)], [slot(b, 8), slot(b, 0)]);
+        for (let lane = 0; lane < 9; lane++) {
+            if (lane > 0 && lane < 8) days[2].push([slot(a, lane), slot(b, lane)]);
+            days[3].push([slot(b, lane), slot(a, (lane + 1) % 9)]);
+        }
     }
-    // Запасной вариант (почти не бывает): жадно, туров может быть больше восьми
-    const busy = [];
-    return games.map(g => {
-        let d = busy.findIndex(s => !s.has(g[0].id) && !s.has(g[1].id));
-        if (d === -1) { busy.push(new Set()); d = busy.length - 1; }
-        busy[d].add(g[0].id); busy[d].add(g[1].id);
-        return [g, d + 1];
+    [[[0, 2], [1, 3]], [[0, 3], [1, 2]]].forEach((potPairs, i) => {
+        for (const [a, b] of potPairs) {
+            for (let lane = 0; lane < 9; lane++) {
+                days[4 + i * 2].push([slot(a, lane), slot(b, lane)]);
+                days[5 + i * 2].push([slot(b, lane), slot(a, (lane + 2 + i) % 9)]);
+            }
+        }
     });
+    return days;
 }
 
-// Общий этап (вызывается из createTournament)
+function drawEuroLeague(teams, euroCup) {
+    const conference = euroCup === 'uecl';
+    const potSize = conference ? 6 : 9;
+    const template = euroLeagueTemplate(conference);
+    const sorted = [...teams].sort((a, b) => b.rating - a.rating);
+    const opponents = teams.map(() => []);
+    for (const [a, b] of template.flat()) {
+        opponents[a].push(b);
+        opponents[b].push(a);
+    }
+    const countries = new Map(teams.map(team => [team, countryOf(originalTeamName(team.name))]));
+    const countPenalty = (draw, index) => {
+        const own = countries.get(draw[index]);
+        const counts = new Map();
+        let penalty = 0;
+        for (const other of opponents[index]) {
+            const country = countries.get(draw[other]);
+            const count = (counts.get(country) || 0) + 1;
+            counts.set(country, count);
+            if (country === own) penalty += 8;
+            else if (count > 2) penalty++;
+        }
+        return penalty;
+    };
+    let best = sorted, bestScore = Infinity;
+    // В игровых пулах ЛЕ и ЛК многие клубы из одной страны. Если идеальной
+    // сетки нет, сохраняем число туров, уникальных соперников и баланс полей.
+    for (let attempt = 0; attempt < 8 && bestScore; attempt++) {
+        const draw = Array.from({ length: teams.length / potSize }, (_, i) =>
+            uclShuffle(sorted.slice(i * potSize, (i + 1) * potSize))).flat();
+        let score = draw.reduce((sum, _, i) => sum + countPenalty(draw, i), 0);
+        for (let step = 0; step < 850 && score; step++) {
+            const i = Math.floor(Math.random() * draw.length);
+            const j = Math.floor(i / potSize) * potSize + Math.floor(Math.random() * potSize);
+            if (i === j) continue;
+            const affected = [...new Set([i, j, ...opponents[i], ...opponents[j]])];
+            const before = affected.reduce((sum, k) => sum + countPenalty(draw, k), 0);
+            [draw[i], draw[j]] = [draw[j], draw[i]];
+            const after = affected.reduce((sum, k) => sum + countPenalty(draw, k), 0);
+            if (after > before) [draw[i], draw[j]] = [draw[j], draw[i]];
+            else score += after - before;
+        }
+        if (score < bestScore) { best = draw; bestScore = score; }
+    }
+    return template.map(day => day.map(([a, b]) => [best[a], best[b]]));
+}
+
 function createUclLeague() {
     state.groups = [[...state.teams]];
-    state.matches = [];
     state.uclPhase = 'league';
     state.uclRanking = null;
-    const games = uclDraw(state.teams) || roundRobinRounds(state.teams, 1).flat().slice(0, 144);
+    const rounds = drawEuroLeague(state.teams, state.settings.euroCup);
     let id = 0;
-    uclSchedule(games).forEach(([[home, away], day]) => {
-        const m = new Match(id++, home, away, 1, 'group', `Общий этап · тур ${day}`, 0);
-        m.matchday = day;
-        state.matches.push(m);
-    });
-    state.matches.sort((a, b) => a.matchday - b.matchday);
+    state.matches = rounds.flatMap((pairs, index) => pairs.map(([home, away]) => {
+        const day = index + 1;
+        const match = new Match(id++, home, away, 1, 'group', 'Общий этап · тур ' + day, 0);
+        match.matchday = day;
+        return match;
+    }));
 }
 
 // Места в таблице общего этапа: 'r16' (1–8), 'playoff' (9–24), 'out' (25–36)
@@ -176,9 +176,39 @@ function uclZone(place) {
     return place <= 8 ? 'r16' : (place <= 24 ? 'playoff' : 'out');
 }
 
+function euroLeagueStandings(matches = getGroupMatches()) {
+    const data = new Map(state.teams.map(team => [team.id, { team, points: 0, gf: 0, ga: 0, played: 0, won: 0,
+        drawn: 0, lost: 0, awayGoals: 0, awayWins: 0, opponents: [] }]));
+    for (const match of matches) {
+        if (!match.isFinished) continue;
+        const home = data.get(match.team1.id), away = data.get(match.team2.id);
+        const { t1, t2 } = match.aggregateScore;
+        for (const [row, opponent, gf, ga] of [[home, away, t1, t2], [away, home, t2, t1]]) {
+            row.opponents.push(opponent);
+            row.played++;
+            row.gf += gf;
+            row.ga += ga;
+            row.points += gf > ga ? 3 : Number(gf === ga);
+            if (gf > ga) row.won++;
+            else if (gf === ga) row.drawn++;
+            else row.lost++;
+        }
+        away.awayGoals += t2;
+        if (t2 > t1) away.awayWins++;
+    }
+    const gd = row => row.gf - row.ga;
+    const points = row => row.points;
+    const goals = row => row.gf;
+    const sum = (row, value) => row.opponents.reduce((total, opponent) => total + value(opponent), 0);
+    return [...data.values()].sort((a, b) => b.points - a.points || gd(b) - gd(a) || b.gf - a.gf
+        || b.awayGoals - a.awayGoals || b.won - a.won || b.awayWins - a.awayWins
+        || sum(b, points) - sum(a, points) || sum(b, gd) - sum(a, gd) || sum(b, goals) - sum(a, goals)
+        || b.team.rating - a.team.rating || a.team.id - b.team.id);
+}
+
 // После общего этапа — стыковой раунд за выход в 1/8
 function uclStartPlayoffRound() {
-    const table = sortGroup([...state.teams]);
+    const table = euroLeagueStandings().map(row => row.team);
     state.uclRanking = table.map(t => t.id);
     state.groupMatches = state.matches;
     state.settings.mode = 'knockout';
@@ -194,6 +224,18 @@ function uclStartPlayoffRound() {
     state.matches.forEach(m => { m.roundIndex = -1; });
     // Свои команды на 25–36 местах — выбыли; на 1–8 — ждут 1/8 финала
     humanTeams().forEach(t => { if (table.indexOf(t) >= 24) markEliminated(t); });
+}
+
+function euroKnockoutHomeOrder(pairs) {
+    const first = state.tournamentHistory.find(round => round.roundIndex === 0 && round.matches.length === 8);
+    if (!first || !state.uclRanking || ![0, 1].includes(state.currentRound)) return pairs;
+    const width = state.currentRound === 0 ? 1 : 2;
+    const cutoff = state.currentRound === 0 ? 4 : 2;
+    const seededPath = index => first.matches.slice(index * width, (index + 1) * width).some(match => {
+        const rank = state.uclRanking.indexOf(match.team2.id);
+        return rank >= 0 && rank < cutoff;
+    });
+    return pairs.map(([a, b], i) => seededPath(i * 2) ? [b, a] : [a, b]);
 }
 
 // После стыкового раунда — 1/8 финала по местам в таблице
@@ -233,6 +275,7 @@ function euroCupParticipants(id) {
     if (id === 'ucl') return uclParticipants();
     const byR = list => [...list].sort((a, b) => (teamRatings[b] ?? 70) - (teamRatings[a] ?? 70));
     const euro = byR(getTeamsData('world').names), rpl = byR(getTeamsData('russia').names), fnl = byR(getTeamsData('fnl').names);
-    if (id === 'uel') return [...euro.slice(18), ...rpl.slice(0, 9)].slice(0, UCL_TEAMS);
+    if (id === 'uel') return [...euro.slice(18, 45), ...rpl.slice(0, 9), ...euro, ...rpl]
+        .filter((name, i, all) => all.indexOf(name) === i).slice(0, UCL_TEAMS);
     return [...euro.slice(Math.max(0, euro.length - 12)), ...rpl, ...fnl].filter((n, i, a) => a.indexOf(n) === i).slice(0, UCL_TEAMS);
 }

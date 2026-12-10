@@ -106,10 +106,16 @@ function proceedWithPool(settings, pool) {
 }
 
 function startTournament(settings, teamsPool, userTeamName) {
-    createTournament(settings, teamsPool, userTeamName);
+    try { createTournament(settings, teamsPool, userTeamName); }
+    catch (error) {
+        if (!(error instanceof TournamentFormatError)) throw error;
+        notify(error.message);
+        return false;
+    }
     saveGame();
     renderTeamsList();
     showScreen('teamsList');
+    return true;
 }
 
 // ----- Выбор команды в карьере -----
@@ -195,20 +201,13 @@ function renderHall() {
     const top5 = (list, unit) => (list || []).length ? list.map((x, i) => row(`${i + 1}. ${escapeHtml(x.text)} <small class="muted">${escapeHtml(x.where || '')}</small>`, `${x.value} ${unit}`)).join('')
         : '<div class="muted">Пока нет</div>';
     const historyKinds = [
-        ['all', 'Все'], ['ucl', 'Лига чемпионов'], ['euro', 'ЧЕ'], ['worldcup', 'ЧМ'],
-        ['copa', 'Кубок Америки'], ['top5', 'Топ-5 лиг']
+        ['all', 'Все'], ['ucl', 'Лига чемпионов'], ['uel', 'Лига Европы'], ['uecl', 'Лига конференций'],
+        ['euro', 'ЧЕ'], ['worldcup', 'ЧМ'], ['copa', 'Кубок Америки'], ['clubwc', 'Клубный ЧМ'],
+        ['rpl', 'РПЛ'], ['fnl', 'Первая лига'], ['ruscup', 'Кубок России'],
+        ['superru', 'Суперкубок России'], ['superuefa', 'Суперкубок УЕФА'],
+        ...Object.keys(TOP5_LEAGUES).map(id => [id, HISTORY_COMPETITIONS[id]])
     ];
-    const historyMatch = (t, kind) => {
-        const f = String(t.format || '').toLocaleLowerCase('ru-RU');
-        if (kind === 'all') return true;
-        if (kind === 'ucl') return f.includes('лига чемпионов');
-        if (kind === 'euro') return f.includes('чемпионат европы');
-        if (kind === 'worldcup') return f.startsWith('чемпионат мира');
-        if (kind === 'copa') return f.includes('кубок америки');
-        if (kind === 'top5') return ['англии', 'испан', 'итали', 'германии', 'франции'].some(k => f.includes(k));
-        return false;
-    };
-    const recent = hall.tournaments.filter(t => historyMatch(t, hallHistoryFilter)).slice(0, 100);
+    const recent = hall.tournaments.filter(t => hallHistoryFilter === 'all' || historyCompetition(t) === hallHistoryFilter);
     const tabs = { titles: '🏆 Титулы', scorers: '⚽ Бомбардиры', assists: '👟 Ассистенты', matches: '📈 Рекорды', recent: '📜 История турниров' };
     const body = {
         titles: `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${crest({ name, emoji: (hall.emojis || {})[name] || '' })}`, n)).join('')}
@@ -227,7 +226,8 @@ function renderHall() {
             ${recent.length ? `<div class="hall-list">${recent.map(t => `
                 <div class="hall-row">
                     <span class="muted">${escapeHtml(t.date || '')} · ${escapeHtml(t.format || '')}</span>
-                    <span>🥇 ${crest(t.champion)}${t.runnerUp ? ` <span class="muted">· 🥈 ${escapeHtml(t.runnerUp.name)}</span>` : ''}</span>
+                    <span>🥇 ${crest(t.champion)}${t.runnerUp ? ` <span class="muted">· 🥈 ${escapeHtml(t.runnerUp.name)}</span>` : ''}
+                    ${t.bronze ? ` <span class="muted">· 🥉 ${escapeHtml(t.bronze.name)}</span>` : ''}</span>
                 </div>`).join('')}</div>` : '<div class="muted">В этом разделе пока нет завершённых турниров.</div>'}`
     };
     $('hall-content').innerHTML = `

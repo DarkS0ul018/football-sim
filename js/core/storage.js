@@ -91,7 +91,7 @@ function serializeMatch(m) {
     return {
         id: m.id, t1: m.team1.id, t2: m.team2.id, legs: m.legs, stage: m.stage,
         roundName: m.roundName, roundIndex: m.roundIndex,
-        isFinished: m.isFinished, isFinal: m.isFinal, isStageOnly: !!m.isStageOnly,
+        isFinished: m.isFinished, isFinal: m.isFinal, isThirdPlace: !!m.isThirdPlace, isStageOnly: !!m.isStageOnly,
         leg1: m.leg1, leg2: m.leg2, currentLeg: m.currentLeg,
         score1: m.score1, score2: m.score2, penalties: m.penalties,
         winner: m.winner ? m.winner.id : null, isAutoSimulated: m.isAutoSimulated, extraTime: m.extraTime, matchday: m.matchday || null,
@@ -102,7 +102,7 @@ function serializeMatch(m) {
 function deserializeMatch(d, teamById) {
     const m = new Match(d.id, teamById(d.t1), teamById(d.t2), d.legs, d.stage, d.roundName, d.roundIndex);
     Object.assign(m, {
-        isFinished: d.isFinished, isFinal: d.isFinal, isStageOnly: !!d.isStageOnly,
+        isFinished: d.isFinished, isFinal: d.isFinal, isThirdPlace: !!d.isThirdPlace, isStageOnly: !!d.isStageOnly,
         leg1: d.leg1, leg2: d.leg2, currentLeg: d.currentLeg,
         score1: d.score1, score2: d.score2, penalties: d.penalties,
         winner: d.winner == null ? null : teamById(d.winner),
@@ -134,6 +134,7 @@ function saveGame() {
         extraTeams: (state.extraTeams || []).map(t => ({ id: t.id, name: t.name, emoji: t.emoji, rating: t.rating, stats: t.stats })),
         groups: state.groups.map(g => g.map(t => t.id)),
         groupMatches: state.settings.mode === 'groups' ? [] : state.groupMatches.map(ref),
+        qualifyingMatches: (state.qualifyingMatches || []).map(ref),
         currentMatches: state.matches.map(ref),
         history: state.tournamentHistory.map(r => ({ round: r.round, roundIndex: r.roundIndex, matches: r.matches.map(ref) })),
         matches: all,
@@ -187,6 +188,8 @@ function loadGame(id = currentSlotId) {
         const teams = data.teams.map(makeTeam);
         const extraTeams = (data.extraTeams || []).map(makeTeam);
         const index = new Map([...teams, ...extraTeams].map(team => [team.id, team]));
+        if (index.size !== teams.length + extraTeams.length
+            || new Set(teams.map(team => competitionTeamKey(team.name))).size !== teams.length) return false;
         const teamById = id => {
             if (!index.has(id)) throw new Error('В сохранении отсутствует команда');
             return index.get(id);
@@ -198,14 +201,19 @@ function loadGame(id = currentSlotId) {
         };
         const groups = data.groups.map(g => g.map(teamById));
         const groupMatches = (data.groupMatches || []).map(matchByIndex);
+        const qualifyingMatches = (data.qualifyingMatches || []).map(matchByIndex);
         const history = data.history.map(r => ({ round: r.round, roundIndex: r.roundIndex, matches: r.matches.map(matchByIndex) }));
+        if (history.some(round => {
+            const entered = round.matches.flatMap(match => [match.team1.id, match.team2.id]);
+            return new Set(entered).size !== entered.length;
+        })) return false;
         const current = data.currentMatches.map(matchByIndex);
         const last = history[history.length - 1];
         const userTeam = data.userTeam == null ? null : teamById(data.userTeam);
         const userTeams = (data.userTeams || []).map(teamById);
         const cup = deserializeCup(data.cup, teamById);
         Object.assign(state, {
-            settings: data.settings, teams, extraTeams, groups, groupMatches, tournamentHistory: history,
+            settings: data.settings, teams, extraTeams, groups, groupMatches, qualifyingMatches, tournamentHistory: history,
             matches: last && current.length && last.matches[0] === current[0] ? last.matches : current,
             currentRound: data.currentRound, userTeam, userTeams, userTeamEliminated: data.userTeamEliminated,
             eliminated: data.eliminated || (data.userTeamEliminated && userTeam ? [userTeam.id] : []),

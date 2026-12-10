@@ -629,8 +629,9 @@ function finishMatch(m, winner) {
     const prefix = m.isFinal ? '🏆 ФИНАЛ | ' : (m.legs === 2 ? `(${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2}) | ` : '');
     const et = m.extraTime ? ' (д.в.)' : '';
     const pen = m.penalties.kicks.length ? ` (пен. ${m.penalties.t1}:${m.penalties.t2})` : '';
+    const outcome = qualificationOutcome(m, winner);
     const text = winner
-        ? `${prefix}${winner.name} победил ${agg.t1}:${agg.t2}${et}${pen}`
+        ? `${prefix}${winner.name} победил ${agg.t1}:${agg.t2}${et}${pen}${outcome ? ' · ' + winner.name + ' ' + outcome : ''}`
         : `${prefix}Ничья ${agg.t1}:${agg.t2}${m.stage === 'group' ? ' (по 1 очку)' : ''}`;
     addMatchEvent(m, 'FT', 'finish', text, null);
     if (currentSim && currentSim.match === m) {
@@ -686,8 +687,8 @@ function finishMatch(m, winner) {
     } else {
         // Этап доигран: дальше — жеребьёвка следующего этапа (её видно в сетке) или итоги турнира
         const toPlayoff = (state.settings.mode === 'league' && isLeagueWithPlayoff()) || state.settings.mode === 'groups';
-        const isLast = !!state.settings.stageOnly || (!toPlayoff && (state.settings.mode === 'league' || state.matches.length === 1));
-        btn.innerHTML = isLast ? '<span class="btn-icon">🏆</span><span class="btn-text">Итоги турнира</span>'
+        btn.innerHTML = state.settings.stageOnly ? '<span class="btn-text">Итоги этапа →</span>'
+            : isTournamentDecider() ? '<span class="btn-icon">🏆</span><span class="btn-text">Итоги турнира</span>'
             : `<span class="btn-icon">➡️</span><span class="btn-text">${toPlayoff ? 'К плей-офф' : 'Следующий раунд'}</span>`;
         btn.onclick = goToNextStage;
     }

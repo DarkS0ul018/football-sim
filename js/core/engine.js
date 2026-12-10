@@ -153,7 +153,7 @@ function setLegScore(m, leg, score) {
 
 // Кто хозяин в игре: в первом матче пары — team1, во втором — team2, финал — нейтральное поле
 function getHomeSide(m, leg) {
-    if (m.isFinal) return null;
+    if (m.isFinal || m.isThirdPlace) return null;
     return m.legs === 2 && leg === 2 ? 'team2' : 'team1';
 }
 
@@ -232,7 +232,8 @@ class MatchSimulation {
         this.events = [];
         this.newEvents = []; // события текущей минуты (есть и до первого шага — для смены тактики в паузе)
         // Доп. время возможно только в решающей игре плей-офф
-        this.allowExtraTime = match.stage === 'playoff' && (match.legs === 1 || leg === 2);
+        this.allowExtraTime = match.stage === 'playoff' && (match.legs === 1 || leg === 2)
+            && !(state.settings.teamType === 'copa' && !state.settings.stageOnly && !match.isFinal);
         this.stats = {
             possession: { team1: 50, team2: 50 },
             shots: { team1: 0, team2: 0 },
@@ -1423,7 +1424,8 @@ function completeMatch(m, winner) {
     updateTeamStats(m.team1, agg.t1, agg.t2, isDraw ? null : winner === m.team1);
     updateTeamStats(m.team2, agg.t2, agg.t1, isDraw ? null : winner === m.team2);
 
-    if (hasHumans() && m.stage === 'playoff') {
+    if (hasHumans() && m.stage === 'playoff' && !m.isThirdPlace
+        && !(m.roundIndex === 2 && hasThirdPlaceMatch())) {
         humanTeams().forEach(t => { if (m.involves(t) && winner !== t) markEliminated(t); });
     }
     try { newsFromMatch(m, winner); } catch (e) { /* ignore */ }

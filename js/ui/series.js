@@ -32,7 +32,7 @@ function openSeriesStart(type) {
 function seriesTeamPool(type) {
     if (type === 'rpl') return [...getTeamsData('russia').names, ...getTeamsData('fnl').names];
     if (type === 'euro') return [...getTeamsData('world').names, ...getTeamsData('russia').names];
-    if (TOP5_LEAGUES[type]) return [...TOP5_LEAGUES[type].teams];
+    if (TOP5_LEAGUES[type]) return TOP5_LEAGUES[type].teams.map(shownNameOf);
     if (type === 'copa') return [...NATION_CUPS.copa.names];
     return Object.keys(CONFEDS).flatMap(confedMembers);
 }
@@ -127,7 +127,7 @@ function startSeriesStage() {
     currentSlotId = s.id;
     const st = seriesStage(s);
     const pool = st.names.map(n => ({ name: n, emoji: seriesTeamEmoji(n) || '⚽', rating: ratingOf(n) }));
-    startTournament(st.settings, pool, st.user);
+    if (!startTournament(st.settings, pool, st.user)) return;
     if (s.type === 'euro' && s.phase === 'main') {
         applyUclSeasonStats(s);
         saveGame(); // сохраняем общий зачёт сразу, чтобы он пережил перезапуск до первого матча

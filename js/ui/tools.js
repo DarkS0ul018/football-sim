@@ -50,8 +50,9 @@ function calendarSections() {
         bySection.get(key).matches.push(m);
     };
     const round = m => m.stage === 'playoff' || !m.matchday ? null : m.matchday;
+    (state.qualifyingMatches || []).forEach(m => add('ucl-qual', 'Отбор Лиги чемпионов', m));
     all.filter(m => round(m)).sort((a, b) => a.matchday - b.matchday).forEach(m => add('md' + m.matchday, state.settings.ucl ? `Общий этап · тур ${m.matchday}` : `Тур ${m.matchday}`, m));
-    state.tournamentHistory.forEach(r => r.matches.forEach(m => add('r' + r.round, r.round, m)));
+    state.tournamentHistory.forEach(r => r.matches.forEach(m => add('r' + m.roundName, m.roundName, m)));
     if (state.cup) state.cup.rounds.forEach(r => r.matches.forEach(m => add('cup' + r.name, `🏆 Кубок · ${r.name}`, m)));
     return sections;
 }
@@ -108,7 +109,7 @@ function openCalendar() {
 // ----- Страница команды -----
 function teamMatches(team) {
     const seen = new Set();
-    return [...(state.groupMatches || []), ...state.matches, ...state.tournamentHistory.flatMap(r => r.matches)]
+    return [...(state.qualifyingMatches || []), ...(state.groupMatches || []), ...state.matches, ...state.tournamentHistory.flatMap(r => r.matches)]
         .filter(m => !seen.has(m) && seen.add(m) && m.involves(team));
 }
 

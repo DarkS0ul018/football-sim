@@ -142,7 +142,10 @@ function newsFromMatch(m, winner) {
         else if (isCareer() && state.userTeam && m.involves(state.userTeam)) pushNews({ tag: 'cup', match: m, teams: [winner, loser], weight: 4,
             title: winner === state.userTeam ? `${qn(winner)} проходит дальше в кубке` : `${qn(loser)} выбывает из кубка`, text: line });
     } else if (m.stage === 'playoff' && winner) {
-        if (m.roundIndex === 2 && !m.isStageOnly && !state.settings.stageOnly) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 8, title: `${qn(winner)} — в финале!`, text: line });
+        const outcome = qualificationOutcome(m, winner);
+        if (outcome) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 8, title: `${qn(winner)} ${outcome}`, text: line });
+        else if (m.isThirdPlace) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 8, title: `${qn(winner)} — бронзовый призёр`, text: line });
+        else if (m.roundIndex === 2) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 8, title: `${qn(winner)} — в финале!`, text: line });
         else if (m.penalties.kicks.length) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 6, title: `Нервы: ${qn(winner)} проходит по пенальти`, text: line });
         else if (loser.rating - winner.rating >= 5) pushNews({ tag: 'result', match: m, teams: [winner, loser], weight: 7, title: `${qn(loser)} неожиданно вылетает`, text: `${line}. ${qn(winner)} идёт дальше.` });
     }

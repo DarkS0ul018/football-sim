@@ -7,7 +7,7 @@ const HOME_CUPS = [
     { id: 'uel', icon: '🟠', title: 'Лига Европы', cls: 'tile-uel', type: 'mixed', euroCup: 'uel',
       sub: '36 клубов: сильные клубы Европы и 9 лучших клубов РПЛ · общий этап и плей-офф' },
     { id: 'uecl', icon: '🟢', title: 'Лига конференций', cls: 'tile-uecl', type: 'mixed', euroCup: 'uecl',
-      sub: '36 клубов: вся РПЛ, лучшие клубы Первой лиги и Европы · общий этап и плей-офф' },
+      sub: '36 клубов · 6 матчей общего этапа на команду, затем плей-офф' },
     { id: 'ruscup', icon: '🏆', title: 'Кубок России', cls: 'tile-ruscup', type: 'rusall', rusCup: true,
       sub: '16 клубов РПЛ и 16 клубов Первой лиги · один матч, хозяин — клуб из лиги ниже' },
     { id: 'worldcup', icon: '🌍', title: 'Чемпионат мира', cls: 'tile-wc', type: 'worldcup', nations: true },
@@ -19,7 +19,7 @@ const HOME_CUPS = [
       settings: { mode: 'groups', count: 32, groupLegs: 1, playoffLegs: 1 } },
     { id: 'rpl', icon: '🏟️', title: 'Российская Премьер-лига', cls: 'tile-rpl', type: 'russia', sub: '16 клубов · два круга',
       settings: { mode: 'league', count: 16, groupLegs: 2, playoffLegs: 1 } },
-    { id: 'superru', icon: '🥇', title: 'Суперкубок России', cls: 'tile-rpl', type: 'russia', superCup: 'ru', sub: 'Один матч: чемпион РПЛ против обладателя Кубка России (из вашей истории турниров)' },
+    { id: 'superru', icon: '🥇', title: 'Суперкубок России', cls: 'tile-rpl', type: 'russia', superCup: 'ru', sub: 'Чемпион РПЛ против обладателя кубка того же сезона. При дубле играет второе место РПЛ' },
     { id: 'superuefa', icon: '🌟', title: 'Суперкубок УЕФА', cls: 'tile-ucl', type: 'world', superCup: 'uefa', sub: 'Один матч: победитель Лиги чемпионов против победителя Лиги Европы' },
     { id: 'leaguecup', icon: '🏅', title: 'Кубок Лиги', cls: 'tile-ruscup', type: 'russia', titled: true, sub: '16 клубов РПЛ · группы по 4 команды и плей-офф в два матча',
       settings: { mode: 'groups', count: 16, groupLegs: 1, playoffLegs: 2 } },
@@ -300,23 +300,39 @@ function quickNextMatch() {
 
 // ----- Суперкубок: один матч двух победителей (из вашей истории турниров, иначе — два сильнейших) -----
 function superCupPair(kind) {
-    const hall = typeof readHall === 'function' ? readHall() : { tournaments: [] };
-    const find = re => (hall.tournaments.find(t => t.champion && re.test(t.format || '')) || {}).champion?.name || null;
-    const pool = getTeamsData(kind === 'ru' ? 'russia' : 'world').names;
-    let a, b;
-    if (kind === 'ru') { a = find(/^РПЛ(:| ·)/); b = find(/^Кубок России/); }
-    else { a = find(/Лига чемпионов/); b = find(/Лига Европы/); }
-    const ranked = [...pool].sort((x, y) => (teamRatings[y] || 0) - (teamRatings[x] || 0));
-    if (!a || !pool.includes(a)) a = ranked[0];
-    if (!b || !pool.includes(b) || b === a) b = ranked.find(n => n !== a);
-    return [a, b];
+    const history = readHall().tournaments.filter(entry => entry.champion);
+    const entries = id => history.filter(entry => historyCompetition(entry) === id);
+    const different = (a, b) => a && b && competitionTeamKey(a) !== competitionTeamKey(b);
+    if (kind === 'ru') {
+        const cups = entries('ruscup');
+        for (const league of entries('rpl')) {
+            const season = entry => entry.seasonNumber || Number(entry.format?.match(/сезон\s+(\d+)/iu)?.[1]) || null;
+            const cup = cups.find(entry => (entry.seriesId || league.seriesId
+                ? entry.seriesId === league.seriesId : true) && season(entry) === season(league));
+            if (!cup) continue;
+            const a = league.champion.name;
+            const b = different(a, cup.champion.name) ? cup.champion.name : league.runnerUp?.name;
+            if (different(a, b)) return [a, b];
+        }
+        for (const { id } of readSlotIndex()) {
+            const series = readSeries(id);
+            if (series?.type === 'rpl' && different(...(series.superPair || []))) return series.superPair;
+        }
+        return null;
+    }
+    const ranked = byRating(getTeamsData('world').names);
+    const a = entries('ucl')[0]?.champion.name || ranked[0];
+    const winner = entries('uel')[0]?.champion.name;
+    return [a, different(a, winner) ? winner : ranked.find(name => different(a, name))];
 }
 
 function startSuperCup(cup, gameMode) {
-    const [a, b] = superCupPair(cup.superCup);
+    const pair = superCupPair(cup.superCup);
+    if (!pair) { notify('Суперкубок появится после завершения РПЛ и Кубка России одного сезона.'); return; }
+    const [a, b] = pair.map(shownNameOf);
     const settings = { mode: 'knockout', count: 2, teamType: cup.type, gameMode, simMode: 'realistic', groupLegs: 1, playoffLegs: 1,
         teamPick: 'random', presetPairs: [[a, b]], pairsTitle: 'Финал', title: cup.title };
-    const pool = [a, b].map(n => ({ name: n, emoji: (getTeamsData(cup.type).emojis[getTeamsData(cup.type).names.indexOf(n)]) || '⚽', rating: teamRatings[n] || 80 }));
+    const pool = poolOf([a, b]);
     startNewSlot();
     if (gameMode === 'simulator') { startTournament(settings, pool, null); return; }
     // Карьера и «вдвоём»: выбор команды из двух финалистов

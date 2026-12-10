@@ -91,14 +91,16 @@ function teamFormHtml(team) {
 
 // Лига чемпионов: одна таблица на 36 с тремя зонами
 function renderUclTable() {
-    const table = sortGroup([...state.teams]);
+    const table = euroLeagueStandings().map(row => row.team);
     const zoneCls = { r16: 'ucl-r16', playoff: 'ucl-po', out: 'ucl-out' };
     $('content-area').innerHTML = `
         <div class="group-legend ucl-legend">
             <span><i class="qualify-dot ucl-r16"></i> 1–8: сразу в 1/8 финала</span>
             <span><i class="qualify-dot ucl-po"></i> 9–24: стыковой раунд</span>
             <span><i class="qualify-dot ucl-out"></i> 25–36: выбывают</span>
-            <span class="group-legend-note">8 матчей против 8 разных соперников, по два из каждой корзины</span>
+            <span class="group-legend-note">${state.settings.euroCup === 'uecl' && getTotalMatchdays() === 6
+                ? '6 матчей против 6 соперников, по одному из каждой корзины'
+                : '8 матчей против 8 соперников, по два из каждой корзины'}</span>
         </div>
         <div class="table-container league-table ucl-table">
             <h4>⭐ Общий этап</h4>
@@ -187,6 +189,7 @@ function bracketMatchEl(m, idx) {
     if (m.isFinal) el.classList.add('final');
     const cls = team => m.winner === team ? 'winner' : (m.isFinished ? 'loser' : '');
     const sub = [];
+    if (m.isThirdPlace) sub.push(m.roundName);
     if (m.legs === 2 && m.isFinished) sub.push(`${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2}`);
     if (m.extraTime) sub.push('д.в.');
     if (m.penalties.kicks.length) sub.push(`пен. ${m.penalties.t1}:${m.penalties.t2}`);
@@ -214,7 +217,8 @@ function bracketPlaceholderEl(a, b, idx) {
 function renderBracket() {
     const bracketDiv = $('playoff-bracket');
     const container = $('bracket-container');
-    const history = state.tournamentHistory;
+    const bronze = state.tournamentHistory.flatMap(round => round.matches).find(match => match.isThirdPlace);
+    const history = state.tournamentHistory.map(round => ({ ...round, matches: round.matches.filter(match => !match.isThirdPlace) }));
     bracketDiv.querySelector('.tournament-progress')?.remove();
     bracketDiv.insertAdjacentHTML('afterbegin', `<div class="tournament-progress">${history.map((r, i) =>
         `<div class="progress-step active ${i < history.length - 1 ? 'completed' : ''}">${r.round}</div>`).join('')}</div>`);
@@ -222,6 +226,7 @@ function renderBracket() {
     container.innerHTML = '';
     bracketDiv.querySelector('.bracket-auto')?.remove();
     bracketDiv.querySelector('.bracket-pre')?.remove();
+    bracketDiv.querySelector('.bracket-bronze')?.remove();
     const pending = state.matches.filter(m => !m.isFinished && (!hasHumans() || !isUserMatch(m)));
     if (pending.length && !hasHumans()) {
         const cur = history[history.length - 1];
@@ -291,6 +296,13 @@ function renderBracket() {
     fc.querySelector('.bracket-round-title').innerHTML = '🏆 Финал';
     container.appendChild(fc);
     [...sides].reverse().forEach(r => container.appendChild(column(r, r.items.slice(r.items.length / 2), 'right')));
+    if (bronze) {
+        const box = document.createElement('div');
+        box.className = 'bracket-pre bracket-bronze';
+        box.innerHTML = '<div class="bracket-round-title">🥉 Матч за третье место</div>';
+        box.appendChild(bracketMatchEl(bronze, k));
+        container.insertAdjacentElement('afterend', box);
+    }
     decorateBracket();
 }
 
@@ -364,8 +376,8 @@ function renderNextRoundButton() {
     if (!isStageComplete() || (state.cup && userCupMatch())) { btn.style.display = 'none'; return; }
     btn.style.display = 'block';
     const toPlayoff = (state.settings.mode === 'league' && isLeagueWithPlayoff()) || state.settings.mode === 'groups';
-    const isLast = !!state.settings.stageOnly || (!toPlayoff && (state.settings.mode === 'league' || state.matches.length === 1));
-    btn.innerHTML = isLast ? '<span>🏆 Результаты</span>' : (toPlayoff ? '<span>К плей-офф →</span>' : '<span>Следующий раунд →</span>');
+    btn.innerHTML = state.settings.stageOnly ? '<span>Итоги этапа →</span>' : isTournamentDecider()
+        ? '<span>🏆 Результаты</span>' : (toPlayoff ? '<span>К плей-офф →</span>' : '<span>Следующий раунд →</span>');
     btn.onclick = goToNextStage;
 }
 

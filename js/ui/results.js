@@ -54,7 +54,8 @@ function renderTournamentPath() {
             <b>${r.round}</b><br>
             ${r.matches.map(m => {
                 const agg = m.aggregateScore;
-                const info = m.isFinal ? '🏆 ФИНАЛ' : (m.legs === 2 ? `(${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2})` : '');
+                const info = m.isFinal ? '🏆 ФИНАЛ' : m.isThirdPlace ? '🥉 Матч за третье место'
+                    : (m.legs === 2 ? `(${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2})` : '');
                 const pen = m.penalties.kicks.length ? `<div style="font-size:11px;margin-top:5px">Пенальти: ${m.team1.name} ${m.penalties.t1} - ${m.team2.name} ${m.penalties.t2}<div>${penDots(m)}</div></div>` : '';
                 return `<span class="clickable"${reportAttr(m)}>${teamLabel(m.team1)} ${agg.t1}:${agg.t2} ${teamLabel(m.team2)} ${info}${pen}${m.isAutoSimulated ? ' 🤖' : ''}</span>${scorersMiniHtml(m)}`;
             }).join('<br>')}
@@ -193,15 +194,19 @@ function showResults(champion) {
 
     $('teams-stats').innerHTML = [...state.teams].sort((a, b) => b.stats.points - a.stats.points).map(t => `
         <tr data-team-id="${t.id}" style="${userRowStyle(t.id)}">
-            <td>${teamLabel(t)} ${t.id === champion.id ? '👑' : ''}</td>
+            <td>${teamLabel(t)} ${!state.settings.stageOnly && t.id === champion.id ? '👑' : ''}</td>
             <td>${t.stats.played}</td><td>${t.stats.won}</td><td>${t.stats.points}</td><td>${t.stats.gf}-${t.stats.ga}</td>
         </tr>`).join('');
 
     renderFullScorers();
-    renderTournamentAwards();
-    renderSeasonAwards();
-    achOnTournament(champion);
-    museumRecord(champion);
+    $('tournament-awards').closest('.card').hidden = !!state.settings.stageOnly;
+    if (state.settings.stageOnly) $('season-awards')?.remove();
+    else {
+        renderTournamentAwards();
+        renderSeasonAwards();
+        achOnTournament(champion);
+        museumRecord(champion);
+    }
     renderWhatsNext();
     renderChronicleButton();
     renderAchievements();
