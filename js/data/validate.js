@@ -19,7 +19,7 @@ function validateTeamData(name, squad, rating, emoji) {
         }
         list.forEach(player => {
             if (typeof player !== 'string' || !player.trim()) { errors.push(`пустое имя в линии «${LINE_NAMES[line]}»`); return; }
-            if (/[A-Za-z]/.test(player) && !top5Player(name, player)) warnings.push(`латиница в имени: «${player}»`);
+            if (/[A-Za-z]/.test(player) && !registeredPlayer(name, player)) warnings.push(`латиница в имени: «${player}»`);
             if (seen.has(player)) warnings.push(`повтор: «${player}» (${LINE_NAMES[seen.get(player)]} и ${LINE_NAMES[line]})`);
             else seen.set(player, line);
         });
@@ -38,23 +38,33 @@ function validateTeamData(name, squad, rating, emoji) {
 }
 
 // Полнота официальных составов чемпионатов 2026/27 и наличие клубных данных.
-function validateTop5Leagues() {
-    const expected = { eng: 20, esp: 20, ita: 20, ger: 18, fra: 18 };
-    const snapshot = new Date(2026, 10, 19);
+function validateLeagueRosters() {
+    const expected = { eng: 20, esp: 20, ita: 20, ger: 18, fra: 18, rpl: 16, fnl: 18 };
+    const leagueSpecs = {
+        ...TOP5_LEAGUES,
+        rpl: { title: 'Российская Премьер-лига', teams: russianTeams.names.filter(name => !isFnlClub(name)) },
+        fnl: { title: 'Первая лига', teams: russianTeams.names.filter(isFnlClub) }
+    };
     const registeredClubs = new Set();
     const registeredPlayers = new Map();
-    const reports = Object.entries(TOP5_LEAGUES).map(([id, league]) => {
+    const reports = Object.entries(leagueSpecs).map(([id, league]) => {
         const errors = [], seen = new Set();
+        const russian = id === 'rpl' || id === 'fnl';
+        const snapshot = russian ? new Date(2026, 11, 10) : new Date(2026, 10, 19);
+        const pool = russian ? russianTeams : worldTeams;
+        const squads = russian ? SQUADS.russia : SQUADS.world;
+        const rosters = russian ? RUSSIAN_ROSTERS : TOP5_ROSTERS;
         let players = 0;
-        league.teams.forEach(name => {
+        league.teams.forEach(entry => {
+            const name = registeredClubKey(entry);
             if (registeredClubs.has(name)) errors.push(`повтор команды «${name}»`);
             registeredClubs.add(name);
             seen.add(name);
             const shown = typeof shownNameOf === 'function' ? shownNameOf(name) : name;
-            if (!worldTeams.names.includes(shown)) errors.push(`нет в общем списке клубов: «${name}»`);
-            if (!SQUADS.world[shown]) errors.push(`нет состава: «${name}»`);
-            if (CLUB_COUNTRY[name] !== league.country) errors.push(`неверная страна клуба «${name}»`);
-            const roster = TOP5_ROSTERS[name];
+            if (!pool.names.includes(shown)) errors.push(`нет в общем списке клубов: «${name}»`);
+            if (!squads[shown]) errors.push(`нет состава: «${name}»`);
+            if (league.country && CLUB_COUNTRY[name] !== league.country) errors.push(`неверная страна клуба «${name}»`);
+            const roster = rosters[name];
             if (!roster) { errors.push(`нет заявки 2026/27: «${name}»`); return; }
             const [rating, rows] = roster;
             if (!Number.isInteger(rating) || rating < 40 || rating > 99) errors.push(`неверный рейтинг клуба «${name}»`);
@@ -68,10 +78,10 @@ function validateTop5Leagues() {
                 const date = /^\d{4}-\d{2}-\d{2}$/.test(birth) ? Date.parse(birth) : NaN;
                 const age = Number.isFinite(date) ? ageOnDate(birth, snapshot) : NaN;
                 if (!Number.isInteger(playerId) || playerId < 1 || !Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== birth
-                    || age < 15 || age > 50 || !TOP5_POSITIONS[position] || !Number.isInteger(value) || value < 40 || value > 99) {
+                    || age < 15 || age > 50 || !PLAYER_POSITIONS[position] || !Number.isInteger(value) || value < 40 || value > 99) {
                     errors.push(`неверные данные «${player}» в заявке «${name}»`);
                 }
-                if (TOP5_POSITIONS[position]) lines[TOP5_POSITIONS[position][0]]++;
+                if (PLAYER_POSITIONS[position]) lines[PLAYER_POSITIONS[position][0]]++;
                 if (number === null) return;
                 if (!Number.isInteger(number) || number < 1 || number > 99) {
                     errors.push(`неверный номер у «${player}» в заявке «${name}»`);
@@ -86,14 +96,24 @@ function validateTop5Leagues() {
         if (seen.size !== expected[id]) errors.push(`в лиге ${seen.size} клубов, ожидается ${expected[id]}`);
         return { id, title: league.title, count: seen.size, expected: expected[id], players, errors };
     });
-    const unexpected = Object.keys(TOP5_ROSTERS).filter(name => !registeredClubs.has(name));
+    const unexpected = Object.keys(REGISTERED_ROSTERS).filter(name => !registeredClubs.has(name));
     if (unexpected.length) reports[0].errors.push(`заявки клубов без лиги: ${unexpected.join(', ')}`);
     return reports;
 }
 
+// В заявках лиг личность определяет ID. Для старых составов с тем же именем
+// используем только год рождения, указанный для этого клуба.
+function possibleDuplicate(player, firstTeam, secondTeam) {
+    const first = registeredPlayer(firstTeam, player), second = registeredPlayer(secondTeam, player);
+    if (first && second) return first.id === second.id;
+    const birthYear = (team, p) => p ? Number(p.birthDate.slice(0, 4)) : BIRTH_YEARS[`${registeredClubKey(team)}|${player}`];
+    const a = birthYear(firstTeam, first), b = birthYear(secondTeam, second);
+    return a == null || b == null || a === b;
+}
+
 // Полная проверка всех данных игры
 function validateGameData() {
-    const report = { teams: [], crossTeam: [], top5: [], summary: { teams: 0, players: 0, errors: 0, warnings: 0 } };
+    const report = { teams: [], crossTeam: [], leagues: [], summary: { teams: 0, players: 0, errors: 0, warnings: 0 } };
     const playerTeams = new Map();
     [['world', worldTeams], ['russia', russianTeams]].forEach(([type, data]) => {
         data.names.forEach((name, i) => {
@@ -112,9 +132,11 @@ function validateGameData() {
             if (!data.names.includes(name) && !isLegacy) report.crossTeam.push(`Состав «${name}» есть, но команды нет в списке`);
         });
     });
-    playerTeams.forEach((teams, player) => {
-        if (teams.length > 1) report.crossTeam.push(`«${player}» числится в нескольких командах: ${teams.join(', ')}`);
-    });
+    playerTeams.forEach((teams, player) => teams.forEach((first, i) => {
+        teams.slice(i + 1).filter(second => possibleDuplicate(player, first, second)).forEach(second => {
+            report.crossTeam.push(`Возможный дубль «${player}»: ${first} и ${second}`);
+        });
+    }));
     // Сколько игроков с настоящим возрастом
     if (typeof knownAge === 'function') {
         report.teams.forEach(t => {
@@ -125,11 +147,11 @@ function validateGameData() {
         report.summary.withAge = report.teams.reduce((s, t) => s + (t.withAge || 0), 0);
     }
     report.summary.teams = report.teams.length;
-    report.summary.players = playerTeams.size;
+    report.summary.players = report.teams.reduce((s, t) => s + t.players, 0);
     report.summary.errors = report.teams.reduce((s, t) => s + t.errors.length, 0);
     report.summary.warnings = report.teams.reduce((s, t) => s + t.warnings.length, 0) + report.crossTeam.length;
-    report.top5 = validateTop5Leagues();
-    report.summary.top5Passed = report.top5.filter(l => !l.errors.length).length;
-    report.summary.top5Errors = report.top5.reduce((s, l) => s + l.errors.length, 0);
+    report.leagues = validateLeagueRosters();
+    report.summary.leaguesPassed = report.leagues.filter(l => !l.errors.length).length;
+    report.summary.leagueErrors = report.leagues.reduce((s, l) => s + l.errors.length, 0);
     return report;
 }

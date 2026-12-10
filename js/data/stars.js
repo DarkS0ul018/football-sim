@@ -65,10 +65,10 @@ let PLAYER_NUMBER_OVERRIDES = {}; // свои номера игроков из �
 function playerRatingOverride(teamName, playerName, teamRating = null) {
     const own = PLAYER_RATING_OVERRIDES[teamName];
     if (own && own[playerName] != null) return own[playerName];
-    const player = top5Player(teamName, playerName);
+    const player = registeredPlayer(teamName, playerName);
     if (!player) return STAR_RATINGS[playerName] ?? null;
     if (STAR_RATINGS[playerName] === player.rating) return player.rating;
-    const [base] = TOP5_ROSTERS[top5ClubKey(teamName)];
+    const [base] = REGISTERED_ROSTERS[registeredClubKey(teamName)];
     return Math.max(40, Math.min(99, player.rating + (teamRating ?? base) - base));
 }
 

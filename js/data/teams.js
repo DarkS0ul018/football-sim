@@ -111,6 +111,10 @@ const NON_EUROPEAN_CLUBS = new Set(['Интер Майами', 'Аль-Наср'
 const FNL_CLUBS = new Set(['Сочи', 'Нижний Новгород', 'Ротор', 'Урал', 'Арсенал Тула', 'Торпедо', 'Спартак Кс', 'Енисей', 'СКА-Хабаровск',
     'Уфа', 'Текстильщик', 'Волга', 'Челябинск', 'КАМАЗ', 'Велес', 'Шинник', 'Нефтехимик', 'Ленинградец']);
 
+function isFnlClub(name) {
+    return FNL_CLUBS.has((typeof TEAM_ALIAS !== 'undefined' && TEAM_ALIAS[name]) || name);
+}
+
 function filterTeams(data, keep) {
     const out = { names: [], emojis: [] };
     data.names.forEach((n, i) => { if (keep(n)) { out.names.push(n); out.emojis.push(data.emojis[i]); } });
@@ -124,7 +128,7 @@ function getTeamsData(teamType) {
     // Сборные: состав турнира из js/data/nations.js
     if (typeof NATION_CUPS !== 'undefined' && NATION_CUPS[teamType]) return { names: NATION_CUPS[teamType].names, emojis: NATION_CUPS[teamType].names.map(() => '') };
     const euro = filterTeams(worldTeams, n => !NON_EUROPEAN_CLUBS.has(n));
-    const rpl = filterTeams(russianTeams, n => !FNL_CLUBS.has(n));
+    const rpl = filterTeams(russianTeams, n => !isFnlClub(n));
     if (teamType === 'mixed') return { names: [...rpl.names, ...euro.names], emojis: [...rpl.emojis, ...euro.emojis] };
     if (teamType === 'legends' && typeof legendTeamsData === 'function') return legendTeamsData(); // ретро-сезоны (js/data/legends.js)
     if (teamType === 'all') {
@@ -134,7 +138,7 @@ function getTeamsData(teamType) {
         return { names: [...russianTeams.names, ...worldTeams.names, ...leg.names, ...nations], emojis: [...russianTeams.emojis, ...worldTeams.emojis, ...leg.emojis, ...nations.map(() => '')] };
     }
     if (teamType === 'clubwc') return worldTeams;
-    if (teamType === 'fnl') return filterTeams(russianTeams, n => FNL_CLUBS.has(n));
+    if (teamType === 'fnl') return filterTeams(russianTeams, isFnlClub);
     if (teamType === 'rusall') return russianTeams;  // РПЛ + Первая лига (Кубок России)
     return teamType === 'russia' ? rpl : euro;
 }

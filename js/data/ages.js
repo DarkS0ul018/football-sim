@@ -255,7 +255,7 @@ function ageOnDate(birthDate, date = new Date()) {
 
 // Точный возраст при известной дате, иначе возраст по году рождения.
 function knownAge(teamName, playerName) {
-    const player = top5Player(teamName, playerName);
+    const player = registeredPlayer(teamName, playerName);
     if (player) return ageOnDate(player.birthDate);
     const team = (typeof TEAM_ALIAS !== 'undefined' && TEAM_ALIAS[teamName]) || teamName; // переименованный клуб
     const year = BIRTH_YEARS[`${team}|${playerName}`] ?? BIRTH_YEARS[playerName];

@@ -1424,9 +1424,7 @@ function showBallTag(text, ms = 900) {
 function fanFlag(team, index, stand = false) {
     const national = NATIONS[team.name]?.flag;
     const variant = ['striped', 'diagonal', 'trim'][(Math.floor(hashString(team.name) * 7) + index) % 3];
-    const image = national
-        ? `<svg viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">${nationFlagSvg(national)}${national.star ? crestStar(50, 60, 10, national.star) : ''}</svg>`
-        : crestHtml(team, 'xs');
+    const image = national ? teamFlagHtml(team, true) : crestHtml(team, 'xs');
     return `<span class="fan-flag ${variant}${stand ? ' stand-flag' : ''}" data-fan-type="${national ? 'nation' : 'club'}"
         title="${escapeHtml(team.name)}">${image}</span>`;
 }

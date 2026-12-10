@@ -48,7 +48,7 @@ function pickSeriesTeam(type) {
         <h3>Выберите команду</h3>
         <div class="series-pick-list">${names.map(n => `<button type="button" class="series-pick-item" data-name="${escapeHtml(n)}">
             ${crestHtml({ name: n, emoji: seriesTeamEmoji(n) }, 'sm')}<span>${escapeHtml(n)}</span>
-            ${type === 'rpl' && FNL_CLUBS.has(n) ? '<small class="muted">Первая лига</small>' : ''}
+            ${type === 'rpl' && isFnlClub(n) ? '<small class="muted">Первая лига</small>' : ''}
             ${type === 'nations' ? `<small class="muted">${CONFED_NAMES[confedOf(n)]}</small>` : ''}
             <b>${ratingOf(n)}</b></button>`).join('')}</div>
     </div>`;

@@ -201,7 +201,9 @@ body.theme-light .pv-bar span:last-child { color: #fff; }
 .fan-flag[data-fan-type="club"].diagonal { background: linear-gradient(140deg, var(--fan-primary) 36%, var(--fan-secondary) 36% 61%, var(--fan-primary) 61%); }
 .fan-flag[data-fan-type="club"].trim { background: linear-gradient(180deg, var(--fan-secondary) 13%, var(--fan-primary) 13% 87%, var(--fan-secondary) 87%); }
 .fan-flag .crest { --size: 15px; filter: drop-shadow(0 1px 2px #000); }
-.fan-flag > svg { width: 100%; height: 100%; }
+.team-flag { display: inline-block; width: 24px; height: 18px; object-fit: contain; vertical-align: middle; }
+.team-page-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fan-flag > .team-flag { width: 100%; height: 100%; object-fit: cover; }
 .stadium .stand-flag { position: absolute; width: clamp(16px, 2.6vw, 27px); height: clamp(11px, 1.7vw, 18px);
     transform-origin: left center; box-shadow: -2px 0 #e7e5df, 0 2px 3px #0008; animation: sector-flag 2.6s ease-in-out infinite alternate; }
 .stadium .stand-flag:nth-of-type(even) { animation: none; }

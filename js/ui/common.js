@@ -229,10 +229,10 @@ function openPlayerCard(statId) {
     if (!p) return;
     const team = getTeamById(p.teamId);
     const squadP = team && state.squads && state.squads[team.id] ? (state.squads[team.id].players || {})[p.number] : null;
-    const player = team ? top5Player(team.name, p.name) : null;
+    const player = team ? registeredPlayer(team.name, p.name) : null;
     const age = p.age ?? (team ? knownAge(team.name, p.name) : null);
     const detail = p.positionDetail === undefined ? player?.position : p.positionDetail;
-    const position = TOP5_POSITIONS[detail]?.[1] || POS_LABEL[p.position] || p.position;
+    const position = PLAYER_POSITIONS[detail]?.[1] || POS_LABEL[p.position] || p.position;
     const avg = avgRating(p);
     const log = p.log || [];
     const status = [];

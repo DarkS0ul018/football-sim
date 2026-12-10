@@ -358,13 +358,10 @@ function crestSelect(key, label, options, value, autoLabel = 'Автоматич
 }
 
 function crestPreview(team, crest, nation = null) {
-    if (crest.image) return `<span class="crest crest-lg"><img src="${crest.image}" alt=""></span>`;
-    // Сборная без своих настроек эмблемы — флаг из полей формы (видно сразу, ещё до сохранения)
-    if (nation && !(crest.shape || crest.pattern || crest.symbol)) return `<span class="crest crest-lg">${nationCrestSvg(team, nation)}</span>`;
     const auto = getCrestConfig({ name: team.name, emoji: team.emoji });
     const config = { shape: crest.shape || auto.shape, pattern: crest.pattern || auto.pattern, symbol: crest.symbol || auto.symbol,
-        custom: !!(crest.shape || crest.pattern || crest.symbol) }; // у сборной без настроек — флаг
-    return `<span class="crest crest-lg">${crestSvg(team, config)}</span>`;
+        image: crest.image, custom: !!(crest.shape || crest.pattern || crest.symbol) };
+    return renderCrest(team, config, 'lg', nation);
 }
 
 // Картинка из файла → квадрат до 160px в data:URL (чтобы влезть в хранилище браузера)

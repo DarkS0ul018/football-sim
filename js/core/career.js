@@ -39,9 +39,9 @@ function applyCareerRoster(teamName, base) {
     const reg = careerPlayers;
     const entries = Object.values(reg).map(e => {
         if (e.playerId) return e;
-        const data = findLegacyTop5Player(e.origTeam, e.name);
+        const data = findLegacyRegisteredPlayer(e.origTeam, e.name);
         if (!data) return e;
-        const detail = TOP5_POSITIONS[data.position][0] === LINE_KEYS[e.position] ? data.position : null;
+        const detail = PLAYER_POSITIONS[data.position][0] === LINE_KEYS[e.position] ? data.position : null;
         return { ...e, playerId: data.id, birthDate: data.birthDate, positionDetail: detail };
     });
     const byId = new Map(entries.filter(e => e.playerId).map(e => [e.playerId, e]));
@@ -58,7 +58,7 @@ function applyCareerRoster(teamName, base) {
             list.push({ name, position, positionDetail, playerId, birthDate, rating, age, origTeam, starter: false });
         }
     });
-    if (top5PlayerIndex.has(top5ClubKey(teamName))) {
+    if (registeredPlayerIndex.has(registeredClubKey(teamName))) {
         applyNumberOverrides(teamName, list, true);
         return list;
     }
@@ -154,7 +154,7 @@ function canSell(teamName, player) {
 function buyPlayer(career, userTeam, player, fromTeam) {
     const price = playerValue(player.rating, player.age);
     if (career.budget < price) return 'не хватает денег';
-    const base = TOP5_ROSTERS[top5ClubKey(userTeam)]?.[1].length ?? 0;
+    const base = REGISTERED_ROSTERS[registeredClubKey(userTeam)]?.[1].length ?? 0;
     const limit = Math.max(SQUAD_MAX, base + 6);
     if (careerSquad(userTeam).length >= limit) return `в составе уже ${limit} игроков`;
     const origTeam = player.origTeam || fromTeam;

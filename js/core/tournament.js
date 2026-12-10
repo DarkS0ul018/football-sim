@@ -269,8 +269,9 @@ function createKnockoutRound(teams, pairs = null, title = null) {
     }
     // Кубок: клуб из лиги ниже принимает у себя
     if (state.settings.lowerHosts) {
-        const lower = new Set(state.settings.lowerHostNames || FNL_CLUBS);
-        pairs = pairs.map(([a, b]) => (lower.has(b.name) && !lower.has(a.name) ? [b, a] : [a, b]));
+        const lower = state.settings.lowerHostNames ? new Set(state.settings.lowerHostNames) : null;
+        const lowerHost = name => lower ? lower.has(name) : isFnlClub(name);
+        pairs = pairs.map(([a, b]) => (lowerHost(b.name) && !lowerHost(a.name) ? [b, a] : [a, b]));
     }
     const count = pairs.length * 2;
     const stageLabel = state.settings.stageOnly ? (state.settings.pairsTitle || 'Стыковые матчи') : null;

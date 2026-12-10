@@ -149,7 +149,7 @@ function openTeamPage(teamId) {
     el.innerHTML = `<div class="confirm-box team-page" role="dialog" aria-modal="true">
         <button type="button" class="pc-close" title="Закрыть">✕</button>
         <div class="pc-head">${crestHtml(team, 'lg')}<div>
-            <div class="pc-name">${escapeHtml(team.name)}</div>
+            <div class="pc-name team-page-name">${escapeHtml(team.name)}${teamFlagHtml(team)}</div>
             <div class="muted">Рейтинг ${team.rating}${sq ? ' · ' + escapeHtml(sq) : ''}${isHuman(team) ? ' · ваша команда' : ''}</div>
             <div class="tm-form">${teamFormHtml(team)}</div>
         </div></div>

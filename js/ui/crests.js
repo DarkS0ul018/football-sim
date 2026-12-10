@@ -1,7 +1,4 @@
-// ===== ЭМБЛЕМЫ КЛУБОВ (SVG) =====
-// Оригинальные эмблемы: форма щита + узор в цветах клуба + символ + монограмма + год основания.
-// Вид выбирается по названию (всегда одинаковый), его можно переопределить в редакторе
-// или загрузить свою картинку (customCrests заполняется в customdata.js).
+// Эмблемы клубов и федераций, флаги стран и конструктор для команд редактора.
 
 const CREST_SHAPES = {
     heater: { label: 'Классический щит', path: 'M6 6 H94 V52 C94 82 72 102 50 114 C28 102 6 82 6 52 Z' },
@@ -97,11 +94,35 @@ function crestSvg(team, config = getCrestConfig(team)) {
 
 // Эмблема для вставки в HTML. size: xs | sm | md | lg | xl
 function crestHtml(team, size = 'sm') {
-    const config = getCrestConfig(team);
-    const inner = config.image
-        ? `<img src="${config.image}" alt="${team.name}">`
+    return renderCrest(team, getCrestConfig(team), size);
+}
+
+function renderCrest(team, config, size, nation = null) {
+    const image = config.image || (!config.custom && teamIdentity(team.name)?.[0]);
+    const name = escapeHtml(team.name);
+    const inner = image
+        ? `<img src="${escapeHtml(image)}" alt="${name}" decoding="async">`
+        : nation && !config.custom ? nationCrestSvg(team, nation)
         : crestSvg(team, config);
-    return `<span class="crest crest-${size}" title="${team.name}">${inner}</span>`;
+    return `<span class="crest crest-${size}" title="${name}">${inner}</span>`;
+}
+
+function teamIdentity(name) {
+    return TEAM_IDENTITIES[originalTeamName(name)] || null;
+}
+
+function teamFlagHtml(team, decorative = false) {
+    const flag = teamIdentity(team.name)?.[1];
+    const nation = NATIONS[team.name];
+    const standardFlag = DEFAULT_DATA.nations?.[originalTeamName(team.name)]?.flag;
+    const alt = decorative ? '' : `Флаг · ${team.name}`;
+    if (flag && (!nation || JSON.stringify(nation.flag) === JSON.stringify(standardFlag))) {
+        return `<img class="team-flag" src="assets/flags/${flag}.svg" alt="${escapeHtml(alt)}" decoding="async">`;
+    }
+    if (!nation?.flag) return '';
+    const mark = nation.flag.star ? crestStar(50, 60, 10, nation.flag.star) : '';
+    const label = decorative ? 'aria-hidden="true"' : `role="img" aria-label="${escapeHtml(alt)}"`;
+    return `<svg class="team-flag" viewBox="0 0 100 120" preserveAspectRatio="none" ${label}>${nationFlagSvg(nation.flag)}${mark}</svg>`;
 }
 
 // ----- Эмблема сборной: щит с флагом и кодом страны -----

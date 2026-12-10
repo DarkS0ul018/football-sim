@@ -51,11 +51,11 @@ function buildBaseRoster(teamName, teamRating) {
     const unique = list => (list || []).filter(n => !used.has(n) && used.add(n));
     const lines = {};
     Object.keys(LINE_KEYS).forEach(pos => { lines[pos] = unique(data[LINE_KEYS[pos]]); });
-    if (origin === 'world' && top5PlayerIndex.has(top5ClubKey(teamName))) {
-        const [base] = TOP5_ROSTERS[top5ClubKey(teamName)];
+    if ((origin === 'world' || origin === 'russia') && registeredPlayerIndex.has(registeredClubKey(teamName))) {
+        const [base] = REGISTERED_ROSTERS[registeredClubKey(teamName)];
         const roster = Object.entries(lines).flatMap(([position, names]) => names.map((name, i) => {
-            const player = top5Player(teamName, name);
-            const positionDetail = player && TOP5_POSITIONS[player.position][0] === LINE_KEYS[position] ? player.position : null;
+            const player = registeredPlayer(teamName, name);
+            const positionDetail = player && PLAYER_POSITIONS[player.position][0] === LINE_KEYS[position] ? player.position : null;
             const rating = playerRatingOverride(teamName, name, teamRating)
                 ?? Math.round(clamp((teamRating ?? base) - 7 + (hashString(teamName + name) - 0.5) * 6, 40, 99));
             return { name, position, positionDetail, rating, age: baseAge(teamName, name), origTeam: teamName,

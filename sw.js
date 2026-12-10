@@ -1,6 +1,6 @@
 // Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
 // открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
-const CACHE = 'football-sim-v10';
+const CACHE = 'football-sim-v11';
 const RUNTIME_CACHE = `${CACHE}-runtime`;
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
@@ -48,7 +48,7 @@ self.addEventListener('fetch', event => {
         const runtime = await caches.open(RUNTIME_CACHE);
         const key = insideGame ? url.origin + url.pathname : request;
         const cached = await runtime.match(key);
-        if (font && cached) return cached;
+        if (cached && (font || (insideGame && /\/assets\/(?:crests|flags)\//.test(url.pathname)))) return cached;
         try {
             const response = await fetch(request);
             if (response.ok || response.type === 'opaque') {
