@@ -92,7 +92,7 @@ function buildupLine(sim, play, side) {
         `Перехват — и ${q(team)} мчится в контратаку!`,
         `${q(team)} ловит соперника на выходе — быстрая атака!`
     ]);
-    if (play.kind === 'corner') return null; // угловой описывает отдельное событие
+    if (play.restart) return null;
     const byStyle = {
         possession: [`${q(team)} терпеливо разыгрывает мяч в центре`, `Короткий пас за пасом — ${q(team)} ищет брешь`],
         pressing:   [`${q(team)} отбирает мяч высоко и сразу идёт вперёд`, `Прессинг ${q(team)} приносит плоды — мяч отобран`],
@@ -116,22 +116,23 @@ function shotLines(sim, play, side) {
     const gk = cmPlayer(sim, otherSide(side), end.keeper);
     const sh = shooter ? shooter.name : 'Игрок';
     let shot;
-    if (play.kind === 'freekick' && play.fk && play.fk.direct)
+    if (play.restart?.mode === 'direct')
         shot = cmPick('shotFK', [`${sh} разбегается… удар в обвод стенки!`, `Штрафной исполняет ${sh} — бьёт по воротам!`, `${sh} закручивает со штрафного!`]);
     else if (play.kind === 'corner' || play.kind === 'freekick') shot = end.header
-        ? cmPick('shotC', [`Подача в штрафную… ${sh} бьёт головой!`, `Навес с углового — ${sh} выигрывает верх!`, `${sh} первым на мяче после подачи — головой!`])
-        : cmPick('shotCF', [`Мяч отскакивает в штрафной — ${sh} бьёт с ходу!`, `После подачи ${sh} подхватывает мяч и бьёт!`]);
-    else if (passer && passer !== shooter && Math.random() < 0.6)
-        shot = cmPick('shotP', [`${passer.name} отдаёт, и ${sh} бьёт!`, `Пас вразрез — ${passer.name}! ${sh} один на один…`, `${passer.name} прострелил! ${sh} замыкает…`]);
-    else if (end.at && end.at.r < 83) shot = cmPick('shotFar', [`${sh} пробивает издали!`, `${sh} решается на дальний удар!`, `Удар из-за штрафной — ${sh}!`]);
+        ? `${passer?.name || 'Подача'} в штрафную — ${sh} бьёт головой!`
+        : `После подачи ${passer?.name || 'со стандарта'} ${sh} бьёт с ходу!`;
+    else if (end.shotType === 'open-header' || end.shotType === 'open-volley')
+        shot = `${passer.name} навешивает — ${sh} ${end.header ? 'бьёт головой' : 'бьёт с лёта'}!`;
+    else if (end.at.r < 80) shot = passer ? `${passer.name} отдаёт пас — ${sh} бьёт издали!` : `${sh} бьёт издали!`;
+    else if (passer) shot = `${passer.name} отдаёт, и ${sh} бьёт!`;
     else shot = cmPick('shot', [`${sh} бьёт!`, `${sh} пробивает из штрафной!`, `${sh} решается на удар!`, `${sh} обыгрывает защитника и бьёт!`]);
 
     let result = null;
     if (end.type === 'wall') result = cmPick('wall', ['В стенку!', 'Стенка выстояла — мяч отскакивает.', 'Защитники в стенке приняли удар на себя.']);
-    else if (end.type === 'off') result = cmPick('off', ['Мимо ворот!', 'Выше перекладины!', 'Чуть-чуть мимо — в сантиметрах от штанги!', 'Не попал в створ.', 'Мяч улетает на трибуны.']);
+    else if (end.type === 'off') result = cmPick('off', ['Мимо ворот!', 'Удар не в створ.', 'Мяч прошёл рядом с воротами.']);
     else if (end.type === 'save') {
         const g = gk ? gk.name : 'Вратарь';
-        result = cmPick('save', [`${g} на месте — сейв!`, `Блестящий сейв! ${g} тащит!`, `${g} отбивает в падении!`, `${g} уверенно забирает мяч.`, `${g} переводит мяч на угловой!`]);
+        result = play.out ? `${g} отбивает мяч!` : `${g} забирает мяч!`;
     }
     // Огромный момент не реализован — комментатор хватается за голову
     if (result && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
@@ -166,7 +167,7 @@ function goalFlavor(sim, ev) {
 // plan — тайминги полёта мяча из animateMinute (shotAt, finishAt, goalAt)
 function commentMinute(m, sim, events, plan, ms, span) {
     const play = sim.play;
-    const minute = sim.minute;
+    const minute = sim.plus ? `${sim.minuteLabel()}'` : sim.minute;
     const side = play ? play.side : sim.attackingSide;
     const team = sim.sides[side].team;
     const fast = ms < 350; // высокая скорость: одна короткая фраза на эпизод
@@ -180,7 +181,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t1 < pre.t2) cm.trailed.team1 = true;
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
-    const shotEnd = end && ['goal', 'save', 'off', 'wall'].includes(end.type);
+    const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
     if (shotEnd) {
         const { shot, result } = shotLines(sim, play, side);
         const shotAt = plan.shotAt ?? ms * span * 0.5;
@@ -200,29 +201,25 @@ function commentMinute(m, sim, events, plan, ms, span) {
     events.forEach(ev => {
         if (ev.type === 'shot' || ev.type === 'shot-off') return; // описано выше
         if (ev.type === 'goal') {
+            if (ev.shotType === 'penalty') return;
             const flavor = goalFlavor(sim, ev);
             const delay = (plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85) + 5; // сразу за строкой гола
             if (flavor) cmSay(m, minute, flavor, { type: 'goal', team: ev.team, delay, cls: 'c-goal' });
             said = true;
-        } else if (ev.type === 'corner') {
-            // Угловой без удара — защита справилась; с ударом — дальше говорит shotLines
-            const noShot = !(play && play.kind === 'corner' && shotEnd);
-            cmSay(m, minute, noShot && !fast
-                ? cmPick('cornerNo', [`${ev.text}. Защита выносит мяч.`, `${ev.text}… мяч никто не замкнул.`])
-                : ev.text, { type: 'corner', team: ev.team });
+        } else if (['corner', 'throw-in', 'goal-kick'].includes(ev.type)) {
+            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.outAt ?? plan.total ?? 0 });
             said = true;
-        } else if (ev.type === 'foul') {
-            const victim = end && end.type === 'foul' && ev.side !== side ? cmPlayer(sim, side, end.victim) : null;
-            const text = victim
-                ? cmPick('foulV', [`${victim.name} сбит! Нарушил ${ev.player.name}.`, `${ev.player.name} грубо останавливает атаку — фол.`, `Свисток: ${ev.player.name} фолит, пострадал ${victim.name}.`])
-                : cmPick('foul', [`Фол — ${ev.player.name}.`, `${ev.player.name} нарушает правила.`, `Судья фиксирует нарушение: ${ev.player.name}.`]);
-            cmSay(m, minute, text, { type: 'foul', team: ev.team, delay: fast ? 0 : (shotEnd ? (plan.finishAt || 0) + 120 : (plan.total || 0) * 0.9) });
+        } else if (['foul', 'penalty-awarded', 'block', 'post'].includes(ev.type) || (ev.type === 'var' && ev.outcome === 'no-pen')) {
+            const delay = (plan.finishAt ?? plan.total ?? 0) + (ev.type === 'foul' ? 0 : 20);
+            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay });
+            said = true;
+        } else if (ev.type === 'clearance') {
+            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.total ?? 0 });
             said = true;
         } else if (ev.type === 'penalty-miss') {
             cmSay(m, minute, `Пенальти! Бьёт ${ev.player.name}…`, { type: 'comment', team: ev.team });
-            cmSay(m, minute, ev.text, { type: 'penalty-miss', team: ev.team, delay: (plan.total || 0) * 0.95 });
             said = true;
-        } else if (ev.type === 'half' && minute === 45) {
+        } else if (ev.type === 'half' && sim.minute === 45) {
             const st = sim.stats;
             cmSay(m, minute, ev.text, { type: 'half' });
             cmSay(m, minute, `Удары ${st.shots.team1}–${st.shots.team2}, владение ${st.possession.team1}% на ${st.possession.team2}%. ${halfVerdict(sim)}`, { type: 'comment', delay: 200 });

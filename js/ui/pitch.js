@@ -444,7 +444,7 @@ function animateMinute(sim, events, ms, span = 1) {
     if (!team.length) return;
 
     // Стандарт как в жизни: мяч ставят, игроки бегут на свои места, пауза, свисток — подача
-    const setup = (play.kind === 'corner' || play.kind === 'freekick') ? setPieceSetupMs() : 0;
+    const setup = (play.kind === 'corner' || (play.kind === 'freekick' && play.restart?.mode !== 'short')) ? setPieceSetupMs() : 0;
     pitch.setupWalk = setup > 0;
     pitch.setupMs = setup;
 
@@ -458,59 +458,41 @@ function animateMinute(sim, events, ms, span = 1) {
     const wps = [];
     const lead = p => ({ x: (p.tx ?? p.x) * 0.6 + p.x * 0.4, y: (p.ty ?? p.y) * 0.6 + p.y * 0.4 }); // пас на ход
 
-    // Бьющий заранее бежит в зону удара; если не успевает — бьёт издали, откуда добежал
-    if (shooter && !String(end.type).startsWith('penalty')) {
-        const depth = { FWD: [83, 8], MID: [80, 9], DEF: [80, 8] }[shooter.position] || [81, 8]; // из штрафной
-        const want = end.at ? { r: end.at.r, y: end.at.y }           // точка удара из движка (по ней считается xG)
-            : play.kind === 'corner'
-            ? { r: 87 + Math.random() * 4, y: 42 + Math.random() * 16 }
-            : { r: depth[0] + Math.random() * depth[1], y: clampv(shooter.y, 28, 72) };
-        // Бежит прямо в зону удара; пас найдёт его там, куда он успеет (см. follow в stepBall)
-        pitch.overrides.set(shooter, spot(want.r, want.y));
-        // На угловой игрок уже стоит в штрафной (стандарт — как монтажная склейка)
-        if (!setup && (play.kind === "corner" || (play.kind === "freekick" && play.fk && !play.fk.direct))) { shooter.x = abs(side, want.r - 3); shooter.y = want.y; }
+    if (shooter && end.at) {
+        pitch.overrides.set(shooter, spot(end.at.r, end.at.y));
+        if (!setup && (play.kind === 'corner' || play.restart?.mode === 'cross')) {
+            shooter.x = abs(side, end.at.r - 3);
+            shooter.y = end.at.y;
+        }
     }
 
-    if (play.kind === 'freekick' && play.fk) {
-        // Штрафной: мяч на точке нарушения, стенка, игроки в штрафной (как монтажная склейка)
-        const fk = play.fk;
-        const taker = byNum(team, fk.taker);
-        stageFreeKick(side, team, foes, fk);
-        const ballSpot = spot(fk.r, fk.y);
-        placeBall(ballSpot.x, ballSpot.y, 0);
-        showPitchBanner(fk.direct ? 'ШТРАФНОЙ · УДАР' : 'ШТРАФНОЙ · ПОДАЧА');
-        wps.push({ ...ballSpot, player: taker, corner: true });
-        if (setup) wps.push({ ...ballSpot, wait: setup, whistle: true }); // стенка выстраивается, свисток судьи
-        if (!fk.direct && shooter && pitch.overrides.get(shooter)) wps.push({ ...pitch.overrides.get(shooter), player: shooter });
-        if (end && end.type === 'cleared') { wps.push(spot(89, 35 + Math.random() * 30)); wps.push(spot(62, 20 + Math.random() * 60)); }
-        if (end && end.type === 'wall' && pitch.fkWall) wps.push(spot(pitch.fkWall.r, pitch.fkWall.y), spot(pitch.fkWall.r - 12, fk.y + (Math.random() - 0.5) * 30));
-    } else if (play.kind === 'corner') {
-        const taker = chain[chain.length - 1];
-        const pre = chain.slice(0, -1);
-        pre.forEach(p => wps.push({ ...lead(p), player: p }));
-        const flag = spot(98.5, Math.random() < 0.5 ? 2.5 : 97.5);
-        const blocked = play.blocked;
-        if (blocked) {
-            const blockShooter = byNum(team, blocked.shooter);
-            const blocker = byNum(foes, blocked.blocker);
-            if (blockShooter && blocked.at) {
-                const shotSpot = spot(blocked.at.r, blocked.at.y);
-                pitch.overrides.set(blockShooter, shotSpot);
-                wps.push({ ...shotSpot, player: blockShooter, shot: true });
-                if (blocker) {
-                    const blockSpot = spot(Math.min(96, blocked.at.r + 1.8), clampv(blocked.at.y + (flag.y > 50 ? 2 : -2), 5, 95));
-                    pitch.overrides.set(blocker, blockSpot);
-                    wps.push({ ...blockSpot, blocked: true, blocker });
-                }
-            }
+    if (play.kind === 'freekick' && play.restart) {
+        const { location, mode } = play.restart;
+        const taker = byNum(team, play.restart.taker);
+        const ballSpot = spot(location.r, location.y);
+        if (mode === 'short') {
+            if (taker) stagePlace(side, taker, location.r - 1.8, location.y);
+            showPitchBanner('ШТРАФНОЙ');
+        } else {
+            stageFreeKick(side, team, foes, { ...location, direct: mode === 'direct', taker: play.restart.taker });
+            showPitchBanner(mode === 'direct' ? 'ШТРАФНОЙ · УДАР' : 'ШТРАФНОЙ · ПОДАЧА');
         }
+        placeBall(ballSpot.x, ballSpot.y, 0);
+        wps.push({ ...ballSpot, player: taker, corner: true });
+        if (setup) wps.push({ ...ballSpot, wait: setup, whistle: true });
+        if (mode === 'short') chain.filter(p => p !== taker).forEach(p => wps.push({ ...lead(p), player: p }));
+        else if (mode === 'cross' && shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
+        if (end?.type === 'wall' && pitch.fkWall) wps.push({ ...spot(pitch.fkWall.r, pitch.fkWall.y), shot: true }, spot(pitch.fkWall.r - 12, clampv(location.y + (Math.random() - 0.5) * 30, 2, 98)));
+    } else if (play.kind === 'corner' && play.restart) {
+        const taker = byNum(team, play.restart.taker);
+        const flag = spot(98.5, play.restart.location.y === 0 ? 2.5 : 97.5);
         if (taker) {
             pitch.overrides.set(taker, flag);
-            if (!setup) { taker.x = flag.x; taker.y = flag.y; } // быстрый режим: сразу у флажка (монтажная склейка)
+            if (!setup) { taker.x = flag.x; taker.y = flag.y; }
         }
-        wps.push({ ...flag, player: taker, corner: true, banner: setup ? 'УГЛОВОЙ' : null });
+        placeBall(flag.x, flag.y, 0);
+        wps.push({ ...flag, player: taker, corner: true, banner: 'УГЛОВОЙ' });
         if (setup) {
-            // Пока подающий идёт к флажку, игроки заходят в штрафную: атакующие — к воротам, защитники — опекать
             const box = team.filter(p => p !== taker && p.position !== 'GK' && p !== shooter)
                 .sort((a, b) => ({ DEF: 0, FWD: 1, MID: 2 }[a.position] - { DEF: 0, FWD: 1, MID: 2 }[b.position])).slice(0, 4);
             box.forEach((p, i) => pitch.overrides.set(p, spot(86 + (i % 2) * 3, 38 + i * 8)));
@@ -520,22 +502,22 @@ function animateMinute(sim, events, ms, span = 1) {
             wps.push({ ...flag, wait: setup });
             cameraPunch(setup / 1000 + 0.8);
         }
-        if (shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter });
-    } else {
-        if (play.kind === 'counter' && chain.length > 2) {
-            // Контратака: длинный пас из глубины сразу на того, кто отдаст последний пас
-            chain = [chain[0], chain[chain.length - 1]];
-        }
+        if (shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
+    } else if (play.kind !== 'penalty') {
+        if (play.kind === 'counter' && chain.length > 2) chain = [chain[0], chain[chain.length - 1]];
+        const contact = end && (end.type === 'foul' || end.type === 'tackle') ? chain.pop() : null;
         chain.forEach(p => wps.push({ ...lead(p), player: p }));
-        if (shooter && !String(end.type).startsWith('penalty')) wps.push({ ...pitch.overrides.get(shooter), player: shooter });
-        // Аут: иногда пас уходит за боковую — игрок соперника вбрасывает мяч руками у бровки
-        if (!end && play.kind === 'keep' && !fast && wps.length && Math.random() < 0.22) {
-            const last = wps[wps.length - 1];
-            const edge = { x: clampv(last.x + (side === 'team1' ? 6 : -6), 6, 94), y: last.y < 50 ? 0.8 : 99.2 };
-            const thrower = [...foes].filter(p => p.position !== 'GK').sort((a, b) => Math.hypot(a.x - edge.x, a.y - edge.y) - Math.hypot(b.x - edge.x, b.y - edge.y))[0];
-            wps.push({ ...edge, out: true });
-            if (thrower) pitch.overrides.set(thrower, { x: edge.x, y: edge.y < 50 ? 2.5 : 97.5 });
-            wps.push({ ...edge, wait: Math.round(clampv(ms * 0.35, 250, 700)), throwIn: true });
+        if (contact) {
+            const where = spot(end.at.r, end.at.y);
+            pitch.overrides.set(contact, where);
+            const defender = byNum(foes, end.offender ?? end.defender);
+            if (defender) pitch.overrides.set(defender, { ...where, x: where.x + (side === 'team1' ? 1.6 : -1.6) });
+            wps.push({ ...where, player: contact, fixed: true, foul: end.type === 'foul', victim: contact, offender: defender,
+                tackle: end.type === 'tackle' ? defender : null, hard: events.some(e => e.type === 'card-yellow' || e.type === 'card-red') });
+        }
+        if (shooter) {
+            if (!chain.length) wps.push({ ...lead(shooter), player: shooter, fixed: true });
+            wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
         }
     }
     // Офсайд: пас за спину — мяч к нападающему, помощник поднимает флажок
@@ -544,27 +526,11 @@ function animateMinute(sim, events, ms, span = 1) {
         if (runner) wps.push({ x: abs(side, clampv(rel(side, runner.x) + 6, 50, 92)), y: runner.y, offside: true });
     }
 
-    // Фол: нарушитель бежит к фолимому, мяч останавливается
-    if (end && (end.type === 'foul' || String(end.type).startsWith('penalty'))) {
-        const victim = byNum(team, end.victim) || chain[chain.length - 1];
-        const offender = byNum(foes, end.offender);
-        if (victim && offender) pitch.overrides.set(offender, { follow: victim }); // догоняет фолимого
-        if (victim && !wps.some(w => w.player === victim)) wps.push({ ...lead(victim), player: victim });
-        if (wps.length) { const last = wps[wps.length - 1]; last.foul = true; last.victim = victim; last.offender = offender; last.hard = events.some(e => e.type === 'card-yellow' || e.type === 'card-red'); }
-    }
-    // Атака сорвалась без удара: защитник идёт в подкат и забирает мяч
-    if (!end && (play.kind === 'attack' || play.kind === 'counter') && wps.length && !fast) {
-        const last = wps[wps.length - 1];
-        const tackler = foes.filter(p => p.position !== 'GK').sort((a, b) => Math.hypot(a.x - last.x, a.y - last.y) - Math.hypot(b.x - last.x, b.y - last.y))[0];
-        if (tackler) { pitch.overrides.set(tackler, { x: last.x, y: last.y }); wps.push({ x: last.x + (side === 'team1' ? -2 : 2), y: last.y, tackle: tackler }); }
-    }
-
     // Финал эпизода
     if (end) {
         if (String(end.type).startsWith('penalty')) {
             const taker = byNum(team, end.taker);
             const ps = spot(89.5, 50);
-            wps.length = 0; // эпизод фола уже позади — сразу постановка пенальти
             stagePenalty(side, team, foes, taker);
             showPitchBanner('ПЕНАЛЬТИ');
             // Мяч — сразу на точку; в живом матче сам удар показывается крупно (как в серии пенальти)
@@ -578,14 +544,37 @@ function animateMinute(sim, events, ms, span = 1) {
             wps.push({ x: goalX, y: 44 + Math.random() * 12, goal: true });
         } else if (end.type === 'save') {
             const gk = byNum(foes, end.keeper) || foes.find(p => p.position === 'GK');
-            wps.push({ x: gk ? gk.x : goalX, y: gk ? gk.y : 50, player: gk, save: true, diveDir: (end.at ? end.at.y : 50) >= (gk ? gk.y : 50) ? 1 : -1 });
+            wps.push({ x: gk ? gk.x : goalX, y: gk ? gk.y : 50, player: gk, save: true, deflect: !!play.out, diveDir: (end.at ? end.at.y : 50) >= (gk ? gk.y : 50) ? 1 : -1 });
+        } else if (end.type === 'blocked') {
+            const blocker = byNum(foes, end.blocker);
+            const block = spot(Math.min(96, end.at.r + 2.8), end.at.y);
+            if (blocker) pitch.overrides.set(blocker, block);
+            wps.push({ ...block, blocked: true, blocker, shot: true });
+        } else if (end.type === 'cleared') {
+            wps.push(spot(end.at.r, end.at.y), spot(62, end.at.y < 50 ? 27 : 73));
         } else if (end.type === 'post') {
             // Штанга или перекладина: мяч звенит о каркас и отскакивает обратно в поле
             const postY = end.bar ? 46 + Math.random() * 8 : (Math.random() < 0.5 ? 44.4 : 55.6);
             wps.push({ x: side === 'team1' ? 99.2 : 0.8, y: postY, post: true, bar: !!end.bar });
             wps.push({ x: abs(side, 84 + Math.random() * 5), y: clampv(postY + (Math.random() - 0.5) * 30, 25, 75), rebound: true });
         } else if (end.type === 'off') {
-            wps.push({ x: goalX, y: Math.random() < 0.5 ? 30 + Math.random() * 8 : 62 + Math.random() * 8, miss: true });
+            const at = play.out?.at || { r: 100, y: end.at.y < 50 ? 35 : 65 };
+            wps.push({ ...spot(at.r, at.y), miss: true });
+        }
+    }
+    if (play.out?.type === 'throw-in' || play.out?.type === 'corner') {
+        const { type, at, side: receivingSide } = play.out;
+        const edge = spot(at.r, at.y);
+        wps.push({ ...edge, out: type });
+        if (type === 'throw-in') {
+            const receivers = sim.sides[receivingSide].onPitch.filter(p => p.position !== 'GK');
+            const thrower = [...receivers].sort((a, b) => Math.hypot(a.x - edge.x, a.y - edge.y) - Math.hypot(b.x - edge.x, b.y - edge.y))[0];
+            const receiver = receivers.find(p => p !== thrower);
+            if (thrower && receiver) {
+                pitch.overrides.set(thrower, edge);
+                wps.push({ ...edge, wait: Math.min(350, ms * 0.38) });
+                wps.push({ ...lead(receiver), receiver, receivingSide });
+            }
         }
     }
     if (!wps.length) return;
@@ -598,13 +587,24 @@ function animateMinute(sim, events, ms, span = 1) {
     recordFrame(pitch.holder);
     pitch.path = wps.map((w, i) => ({
         x: w.x, y: w.y,
-        follow: w.player && team.includes(w.player) && !w.corner && !w.penaltySpot ? w.player : null,
+        follow: w.player && team.includes(w.player) && !w.corner && !w.penaltySpot && !w.fixed ? w.player : null,
         shot: !!(w.shot || w.goal || w.save || w.miss),
         dur: durations[i],
         onStart: () => { if (!fast && i > 0 && !w.wait) playSound('kick'); },
         onArrive: () => {
             if (w.banner) showPitchBanner(w.banner);
-            if (w.out) { pitch.holder = null; highlightPlayer(null); if (!fast) showBallTag('аут'); return; }
+            if (w.out) {
+                pitch.holder = null;
+                highlightPlayer(null);
+                if (!fast) showBallTag(w.out === 'corner' ? 'за лицевой' : 'аут');
+                return;
+            }
+            if (w.receiver) {
+                pitch.holder = w.receiver;
+                pitch.possession = w.receivingSide;
+                highlightPlayer(w.receiver);
+                return;
+            }
             if (w.blocked) {
                 const el = w.blocker ? $(playerElId(w.blocker)) : null;
                 if (el) { el.classList.add('tackling'); setTimeout(() => el.classList.remove('tackling'), 650); }
@@ -640,8 +640,8 @@ function animateMinute(sim, events, ms, span = 1) {
                     gkEl.classList.add('diving');
                     setTimeout(() => gkEl.classList.remove('diving'), 750);
                 }
-                pitch.holder = w.player || null;               // мяч у вратаря соперника — дальше атакует он
-                pitch.possession = opp;
+                pitch.holder = w.deflect ? null : w.player || null;
+                if (!w.deflect) pitch.possession = opp;
                 highlightPlayer(null);
                 if (!fast) playSound('save');
             } else if (w.miss) {
@@ -681,14 +681,16 @@ function animateMinute(sim, events, ms, span = 1) {
     pitch.focus = { x: wps[0].x, y: wps[0].y };
     // Когда мяч влетит в ворота (для показа гола на табло ровно в этот момент)
     // и когда бьющий получает мяч / эпизод заканчивается (для комментатора)
-    let acc = 0, goalAt = null, finishAt = null, shotAt = null;
+    let acc = 0, goalAt = null, finishAt = null, shotAt = null, outAt = null;
     pitch.path.forEach((seg, i) => {
         const w = wps[i];
-        if ((w.goal || w.save || w.miss) && finishAt === null) { shotAt = acc; finishAt = acc + seg.dur; }
+        if ((w.goal || w.save || w.miss || w.blocked || w.post || w.shot) && shotAt === null) shotAt = acc;
         acc += seg.dur;
+        if ((w.goal || w.save || w.miss || w.blocked || w.post || w.shot || w.foul) && finishAt === null) finishAt = acc;
+        if (w.out || w.miss) outAt = acc;
         if (w.goal && goalAt === null) goalAt = acc;
     });
-    return { goalAt, shotAt, finishAt, total: acc };
+    return { goalAt, shotAt, finishAt, outAt, total: acc };
 }
 
 function onGoalAnimation(sim, ev) {

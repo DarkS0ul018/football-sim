@@ -56,6 +56,15 @@ function effectiveRating(player, slot = player.natPos || player.position) {
         + formBonus(player) + moraleBonus(player);
 }
 
+function compareLineupCandidates(a, b, slot) {
+    const position = p => p.natPos || p.position;
+    const goalkeeperFit = p => Number((position(p) === 'GK') === (slot === 'GK'));
+    return goalkeeperFit(b) - goalkeeperFit(a)
+        || effectiveRating(b, slot) - effectiveRating(a, slot)
+        || Number(position(b) === slot) - Number(position(a) === slot)
+        || b.rating - a.rating;
+}
+
 // ----- Навыки игроков -----
 // Из рейтинга, позиции и имени (стабильно для каждого игрока): у каждого есть сильная и слабая сторона.
 // Движок учитывает только отклонение навыка от «обычного» для позиции — общий баланс голов не меняется,
@@ -252,9 +261,7 @@ function autoLineup(team, formation = getSquad(team).formation) {
     const order = slots.map((s, i) => i).sort((a, b) => ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[a][0]) - ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[b][0]));
     order.forEach(i => {
         const slot = slots[i][0];
-        pool.sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot)
-            || Number(b.position === slot) - Number(a.position === slot)
-            || b.rating - a.rating);
+        pool.sort((a, b) => compareLineupCandidates(a, b, slot));
         const pick = pool.shift();
         lineup[i] = pick ? pick.number : null;
     });
@@ -274,9 +281,7 @@ function validateLineup(team) {
         if (num !== null && byNum[num] && isAvailable(byNum[num])) return num;
         const slot = slots[i][0];
         const pick = players.filter(p => isAvailable(p) && !used.has(p.number))
-            .sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot)
-                || Number(b.position === slot) - Number(a.position === slot)
-                || b.rating - a.rating)[0];
+            .sort((a, b) => compareLineupCandidates(a, b, slot))[0];
         if (!pick) return null;
         used.add(pick.number);
         if (num !== null && byNum[num]) changes.push(`${byNum[num].name} ${isInjured(byNum[num]) ? 'травмирован (' + absenceText(byNum[num]) + ')' : 'дисквалифицирован'} → ${pick.name}`);

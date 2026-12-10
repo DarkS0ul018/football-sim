@@ -17,7 +17,8 @@ const SHOTMAP_PITCH = `
     <rect x="-1.6" y="30.34" width="1.6" height="7.32" class="sm-goalframe"/>
     <rect x="105" y="30.34" width="1.6" height="7.32" class="sm-goalframe"/>`;
 
-const SHOT_RESULT_LABEL = { goal: 'гол', save: 'сейв', off: 'мимо', blocked: 'заблокирован', 'pen-goal': 'пенальти — гол', 'pen-miss': 'пенальти — не забит' };
+const SHOT_RESULT_LABEL = { goal: 'гол', save: 'сейв', off: 'мимо', blocked: 'заблокирован', post: 'каркас ворот', cancelled: 'гол отменён',
+    'pen-goal': 'пенальти — гол', 'pen-miss': 'пенальти — не забит' };
 
 // Карта ударов: team1 атакует вправо, team2 — влево (как на поле матча)
 function renderShotMap(sim) {
@@ -30,7 +31,7 @@ function renderShotMap(sim) {
         const x = (s.side === 'team1' ? s.r : 100 - s.r) * 1.05;
         const y = s.y * 0.68;
         const rad = (0.8 + Math.sqrt(s.xg) * 3.4).toFixed(2);
-        const res = s.result.endsWith('goal') ? 'goal' : (s.result === 'save' ? 'save' : (s.result === 'blocked' ? 'blocked' : 'off'));
+        const res = s.result.endsWith('goal') ? 'goal' : (s.result === 'save' || s.outcome === 'save' ? 'save' : (s.result === 'blocked' ? 'blocked' : 'off'));
         const fresh = i >= shown ? ' sm-new' : '';
         const method = SHOT_TYPE_LABELS[s.shotType] || (s.header ? 'удар головой' : 'удар с игры');
         const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result} · ${method}`;

@@ -30,6 +30,7 @@ const ROLES = {
 // Множители весов в движке: кто чаще бьёт (open — с игры, set — после навеса), кто чаще отдаёт голевой
 const ROLE_FX = {
     open:   { box: 1.3, poacher: 1.4, inverted: 1.2, target: 1.05, false9: 0.8, destroyer: 0.5, playmaker: 0.9, fb: 0.9, stopper: 0.8 },
+    long:   { box: 1.35, playmaker: 1.22, inverted: 1.3, false9: 1.05, poacher: 0.68, target: 0.62, destroyer: 0.8 },
     set:    { target: 1.6, cb: 1.25, stopper: 1.15, poacher: 1.1, destroyer: 0.8, playmaker: 0.7 },
     assist: { playmaker: 1.5, fb: 1.3, inverted: 1.2, false9: 1.4, destroyer: 0.6, poacher: 0.7, target: 0.9, box: 1.05 }
 };
@@ -71,7 +72,13 @@ function autoCaptain(players) {
 }
 
 // Исполнитель стандарта: назначенный (если на поле) или лучший по навыку
-const SET_PIECE_SKILL = { corner: p => playerSkills(p).pas, freekick: p => playerSkills(p).sho * 0.6 + playerSkills(p).pas * 0.4, penalty: p => playerSkills(p).sho };
+const SET_PIECE_SKILL = {
+    corner: p => playerSkills(p).pas,
+    freekick: p => playerSkills(p).sho * 0.6 + playerSkills(p).pas * 0.4,
+    direct: p => playerSkills(p).sho,
+    delivery: p => playerSkills(p).pas,
+    penalty: p => playerSkills(p).sho
+};
 function bestTaker(field, kind) {
     const f = SET_PIECE_SKILL[kind] || SET_PIECE_SKILL.corner;
     return [...field].sort((a, b) => f(b) - f(a))[0] || null;

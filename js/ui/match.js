@@ -259,6 +259,7 @@ function setMatchInProgress(inProgress) {
 // ----- Лента событий -----
 const EVENT_ICONS = {
     'goal': '⚽', 'shot': '🧤', 'shot-off': '💨', 'corner': '🚩', 'block': '🧱', 'foul': '⚠️',
+    'delivery': '🚩', 'clearance': '🥾', 'throw-in': '↪️', 'goal-kick': '🥾',
     'card-yellow': '🟨', 'card-red': '🟥', 'substitution': '🔄', 'injury': '🚑',
     'half': '⏱️', 'weather': '🌤️', 'freekick': '🎯', 'penalty-awarded': '⚪', 'tactic': '📋', 'penalties': '🎲', 'penalty-goal': '✅', 'penalty-miss': '❌', 'finish': '🏁', 'comment': '🎙️', 'stoppage': '⏱️', 'offside': '🚩', 'var': '📺', 'post': '🥅'
 };
@@ -436,7 +437,7 @@ function startSimulation(m) {
     let holdUntil = 0;
     let shotMapSim = null;
     let lastRenderedShotCount = 0;
-    const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'penalty-goal', 'penalty-miss'];
+    const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'blocked', 'penalty-goal', 'penalty-miss'];
 
     function step() {
         if (Date.now() < holdUntil) return;
@@ -447,7 +448,7 @@ function startSimulation(m) {
         const isShot = sim.play && sim.play.end && SHOT_ENDS.includes(sim.play.end.type);
         let span = sim.isOver ? 1 : (prefs.hlMode ? hlSpan(events, isShot) : (isShot ? 2 : 1));
         // Стандарты «подробно»: штрафной и угловой показываются дольше — успевает и расстановка, и камера
-        const setPiece = sim.play && ["freekick", "corner"].includes(sim.play.kind);
+        const setPiece = sim.play && (sim.play.kind === 'corner' || (sim.play.kind === 'freekick' && sim.play.restart?.mode !== 'short'));
         // Стандарт: время на расстановку (пауза перед подачей) + сама подача и удар
         if (!sim.isOver && setPiece && prefs.spMode !== "fast") span = Math.max(span, Math.ceil((setPieceSetupMs() / 0.85 + normalMatchInterval() * (isShot ? 2.2 : 1.5)) / ms));
         holdUntil = Date.now() + ms * span;
@@ -458,7 +459,6 @@ function startSimulation(m) {
             if (ev.type === 'card-red' || ev.type === 'card-yellow') later(() => { showCardAnim(ev); crowdBoo(ev.type === 'card-red' ? 1.5 : 0.7); }, ms * 0.7);
             else if (ev.type === 'foul' && ms >= 250) later(() => playSound('whistle-short'), ms * 0.6);
             if (ev.type === 'stoppage') later(() => showAddedBoard(ev.added), 80);
-            if (ev.type === 'var' && ev.outcome === 'no-pen') later(() => showVarCheck('ПЕНАЛЬТИ ОТМЕНЁН'), ms * 0.5);
             if (ev.type === 'injury') later(() => showInjuryStop(ev), ms * 0.4);
             if (ev.type === 'weather' && ev.weather) {
                 applyLiveWeather(ev.weather);
@@ -475,13 +475,15 @@ function startSimulation(m) {
         if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
 
         const plan = animateMinute(sim, events, ms, span) || {};
+        if (events.some(ev => ev.type === 'var' && ev.outcome === 'no-pen'))
+            later(() => showVarCheck('ФОЛ ЗА ШТРАФНОЙ'), plan.finishAt ?? ms * span * 0.75);
         // Трибуны поднимаются, пока мяч летит к воротам (кроме пенальти — там свой показ)
         if (isShot && plan.finishAt != null && plan.finishAt > 600 && !events.some(e => /пенальти/.test(e.text || '') || e.type === 'penalty-miss'))
             later(() => crowdRise(Math.min(1.6, plan.finishAt / 1000 * 0.45)), plan.finishAt * 0.5);
         // Голы ждут завершения анимации. Таймер относится к матчу, а не к кадру поля.
         const goalDelay = plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85; // +60 мс: табло меняется, когда мяч уже в сетке
         // Пенальти: сначала постановка на поле, затем удар крупным планом; гол — после удара
-        const penEv = events.find(e => e.type === 'penalty-miss' || (e.type === 'goal' && /пенальти/.test(e.text)));
+        const penEv = events.find(e => e.type === 'penalty-miss' || (e.type === 'goal' && e.shotType === 'penalty'));
         const hasPenalty = !!penEv?.player;
         const brk = !sim.isOver && events.find(e => e.type === 'half' && (/^Перерыв/.test(e.text) || /дополнительное время/.test(e.text)));
         events.forEach(ev => {
@@ -492,10 +494,11 @@ function startSimulation(m) {
             const penSim = sim;
             later(() => {
                 if (simStep !== step) return;
-                showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal' }, () => {
+                showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal', outcome: penEv.outcome }, () => {
                     if (simStep !== step) return;
                     if (!penSim.isOver && !brk) releaseMatch();
-                    if (penEv.type === "goal") { showSimEvent(m, penEv); updateScoreboard(m); celebrateGoal(penEv.side, false); renderLineups(penSim); onGoalAnimation(penSim, penEv); }
+                    showSimEvent(m, penEv);
+                    if (penEv.type === "goal") { updateScoreboard(m); celebrateGoal(penEv.side, false); renderLineups(penSim); onGoalAnimation(penSim, penEv); }
                     if (penSim.isOver) finishLeg(penSim, 300);
                     else if (brk) showBreak(brk, penSim);
                 });

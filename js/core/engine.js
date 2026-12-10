@@ -175,17 +175,24 @@ function shotXg(r, y, { header = false, counter = false } = {}) {
     return clamp(xg, 0.01, 0.8);
 }
 
-// Откуда бьёт игрок: нападающие — из штрафной, полузащитники и защитники — чаще издали
-function pickShotSpot(position, kind, counter) {
+// Зона определяется по развитию атаки, до выбора того, кто сможет в ней пробить.
+function pickShotSpot(kind, counter) {
     const rnd = Math.random;
     let r;
     if (kind === 'corner' || kind === 'freekick') r = 87 + rnd() * 7;
     else if (kind === 'cross') r = 84 + rnd() * 10;
-    else if (counter) r = 84 + rnd() * 11;
-    else r = ({ FWD: 82 + rnd() * 13, MID: 74 + rnd() * 17, DEF: 73 + rnd() * 15 })[position] ?? 80 + rnd() * 12;
-    const spread = clamp((100 - r) * 2.4, 16, 44); // вблизи ворот бьют по центру, издали — откуда угодно
+    else if (counter) r = 83 + rnd() * 12;
+    else {
+        const depth = rnd();
+        r = depth < 0.52 ? 88 + rnd() * 7 : depth < 0.79 ? 81 + rnd() * 7 : 67 + rnd() * 13;
+    }
+    const spread = clamp((100 - r) * 2.7, 18, 60);
     const y = 50 + (rnd() - 0.5) * spread;
     return { r: Math.round(r * 10) / 10, y: Math.round(y * 10) / 10 };
+}
+
+function inPenaltyArea({ r, y }) {
+    return (100 - r) * PITCH_M.len <= 1650 + 1e-8 && Math.abs(y - 50) * PITCH_M.wid <= 2016 + 1e-8;
 }
 
 function shotTypeFor(kind, at, header = false, counter = false) {
@@ -193,7 +200,7 @@ function shotTypeFor(kind, at, header = false, counter = false) {
     if (kind === 'direct-freekick') return 'direct-freekick';
     if (kind === 'corner') return header ? 'corner-header' : 'corner-volley';
     if (kind === 'freekick') return header ? 'freekick-header' : 'freekick-volley';
-    if (header) return 'open-header';
+    if (kind === 'cross') return header ? 'open-header' : 'open-volley';
     if (counter) return 'counter';
     if (at.r >= 88) return 'close-range';
     if (at.r >= 80) return 'medium-range';
@@ -202,7 +209,7 @@ function shotTypeFor(kind, at, header = false, counter = false) {
 
 const SHOT_TYPE_LABELS = {
     'close-range': 'с близкой дистанции', 'medium-range': 'с линии штрафной', 'long-range': 'дальний удар',
-    counter: 'после контратаки', 'open-header': 'головой после навеса', 'corner-header': 'головой после углового',
+    counter: 'после контратаки', 'open-header': 'головой после навеса', 'open-volley': 'ударом после навеса', 'corner-header': 'головой после углового',
     'corner-volley': 'ударом после углового', 'freekick-header': 'головой после штрафного',
     'freekick-volley': 'ударом после подачи штрафного', 'direct-freekick': 'прямым ударом со штрафного', penalty: 'с пенальти'
 };
@@ -239,6 +246,7 @@ class MatchSimulation {
             shots: { team1: 0, team2: 0 },
             shotsOnTarget: { team1: 0, team2: 0 },
             corners: { team1: 0, team2: 0 },
+            freeKicks: { team1: 0, team2: 0 },
             fouls: { team1: 0, team2: 0 },
             yellowCards: { team1: 0, team2: 0 },
             redCards: { team1: 0, team2: 0 },
@@ -360,7 +368,7 @@ class MatchSimulation {
         const mirror = side === 'team2';
         const free = [...players];
         const take = (slot) => {
-            free.sort((a, b) => effectiveRating(b, slot.pos) - effectiveRating(a, slot.pos));
+            free.sort((a, b) => compareLineupCandidates(a, b, slot.pos));
             return free.shift();
         };
         // Вратарь — в ворота, затем защита, полузащита, атака
@@ -577,13 +585,25 @@ class MatchSimulation {
     step() {
         this.newEvents = [];
         if (this.isOver) return this.newEvents;
+        if (this.pendingRestart) {
+            const restart = this.pendingRestart;
+            this.pendingRestart = null;
+            this.play = null;
+            this.attackingSide = restart.side;
+            if (restart.type === 'corner') this.takeCorner(restart);
+            else if (restart.type === 'freekick') this.freeKick(restart);
+            else this.penaltyKick(restart);
+            this.lastPlay = this.play;
+            return this.pendingRestart ? this.newEvents : this.finishMinute();
+        }
         // Добавленное время: минута на табло не растёт («45+2»), идут компенсированные минуты
         if (this.stoppageLeft > 0) { this.stoppageLeft--; this.plus = (this.plus || 0) + 1; }
         else { this.minute++; this.plus = 0; }
 
         const p1 = this.team1AttackProbability();
-        const attack = Math.random() < 0.52; // с учётом добавленного времени — та же результативность
-        this.attackingSide = Math.random() < p1 ? 'team1' : 'team2';
+        const attack = Math.random() < 0.46;
+        this.attackingSide = this.nextPossession || (Math.random() < p1 ? 'team1' : 'team2');
+        this.nextPossession = null;
         this.possessionTicks[this.attackingSide]++;
         const t = this.possessionTicks;
         this.stats.possession.team1 = Math.round(t.team1 / (t.team1 + t.team2) * 100);
@@ -594,21 +614,26 @@ class MatchSimulation {
         if (attack) this.playAttack(this.attackingSide);
         if (!this.play) {
             const side = this.attackingSide;
-            this.startPlay(side, 'keep', this.buildChain(side, 2 + (Math.random() < 0.5 ? 1 : 0)));
+            const chain = this.buildChain(side, 2 + (Math.random() < 0.5 ? 1 : 0));
+            const defender = this.sides[otherSide(side)];
+            const pressure = isRealistic() ? Math.max(0, STYLES[defender.style].fouls - 1) : 0;
+            const victim = chain.at(-1);
+            this.startPlay(side, 'keep', chain);
+            if (victim && Math.random() < 0.09 + pressure * 0.16 + (this.derby ? 0.035 : 0)) {
+                this.foul(side, victim, { r: 28 + Math.random() * 35, y: victim.baseY });
+            }
         }
-        // Прессингующие команды чаще фолят (дополнительные фолы)
-        if (isRealistic()) ['team1', 'team2'].forEach(side => {
-            const extra = STYLES[this.sides[side].style].fouls - 1;
-            if (extra > 0 && Math.random() < 0.18 * extra) this.foul(side, otherSide(side));
-            if (this.derby && Math.random() < 0.04) this.foul(side, otherSide(side)); // дерби — борьба на грани
-        });
+        this.lastPlay = this.play;
+        return this.pendingRestart ? this.newEvents : this.finishMinute();
+    }
+
+    finishMinute() {
         this.tire();
         if (prefs.injuries && Math.random() < 0.0025) this.injury(Math.random() < 0.5 ? 'team1' : 'team2');
         this.aiSubstitutions();
         this.aiCoach();
         this.weatherShift();
 
-        this.lastPlay = this.play;
         // Конец тайма: сначала судья добавляет время, потом свисток
         const periodEnd = this.minute === 45 ? 45 : (this.minute >= this.maxMinute ? this.maxMinute : null);
         if (periodEnd && !this.stoppageLeft) {
@@ -655,7 +680,7 @@ class MatchSimulation {
         this.log('weather', null, `${WEATHER[to].icon} Погода меняется: ${text}`, { weather: to });
     }
     // Касания и передачи для сети передач и тепловой карты: точки от базовой позиции игрока к воротам соперника
-    recordTouches(side, nums) {
+    recordTouches(side, nums, endAt) {
         const s = this.sides[side], n = nums.length;
         const T = this.touches[side], P = this.passes[side];
         nums.forEach((num, i) => {
@@ -665,21 +690,21 @@ class MatchSimulation {
             const prog = n > 1 ? i / (n - 1) : 0.5;
             const x = clamp(bx + 4 + prog * 16 + (Math.random() - 0.5) * 14, 2, 98);
             const y = clamp(p.baseY + (Math.random() - 0.5) * 18, 3, 97);
-            (T[num] || (T[num] = [])).push([Math.round(x), Math.round(y)]);
+            const point = endAt && i === n - 1 ? endAt : { r: x, y };
+            (T[num] || (T[num] = [])).push([Math.round(point.r), Math.round(point.y)]);
             if (T[num].length > 160) T[num].shift();
             if (i < n - 1) { const k = num + '>' + nums[i + 1]; P[k] = (P[k] || 0) + 1; }
         });
     }
     // ----- Описание розыгрыша (для показа на поле) -----
     // play = { side, kind: keep|attack|counter|corner|foul, chain: [номера игроков по порядку], end: {...} | null }
-    startPlay(side, kind, chain) {
-        // Повторы убираем, оставляя последнее появление игрока (порядок «пас — удар» важнее)
+    startPlay(side, kind, chain, endAt = null) {
         const nums = chain.filter(Boolean).map(p => p.number);
         this.play = {
             side, kind, end: null,
-            chain: nums.filter((n, i) => nums.lastIndexOf(n) === i)
+            chain: nums.filter((n, i) => n !== nums[i - 1])
         };
-        this.recordTouches(side, this.play.chain);
+        this.recordTouches(side, this.play.chain, endAt);
         return this.play;
     }
 
@@ -691,99 +716,108 @@ class MatchSimulation {
         for (let i = 0; i < n; i++) {
             const w = stages[Math.min(i, stages.length - 1)];
             const last = chain[chain.length - 1];
-            const p = weightedPick(field.filter(x => x !== last), x => w[x.position] || 0.1);
+            const p = weightedPick(field.filter(x => x !== last), x => (w[x.position] || 0.1)
+                * clamp(1 + (effRating(x) - 75) * 0.012 + skillEdge(x, 'pas') * 0.035, 0.5, 1.65));
             if (p) chain.push(p);
         }
         return chain;
     }
 
-    // Точка нарушения считается в координатах атаки (0 — свои ворота, 100 — чужие).
-    // Игроки ближе к воротам чаще зарабатывают стандарты в опасной зоне.
-    attackFoulSpot(side, pre, victim, counter = false) {
-        const chain = pre || [];
-        const last = chain.length ? chain[chain.length - 1] : victim;
-        const progress = last ? (side === 'team2' ? 100 - last.baseX : last.baseX) : 48;
-        // Координата фола не должна автоматически оказываться у ворот лишь потому,
-        // что атакующий — форвард. Базовый сдвиг учитывает продвижение мяча, а не позицию игрока.
-        const r = clamp(progress + 20 + (counter ? 4 : 0) + (Math.random() - 0.5) * 16, 48, 96);
-        const y = clamp((victim && victim.baseY || 50) + (Math.random() - 0.5) * 20, 3, 97);
-        return { r: Math.round(r * 10) / 10, y: Math.round(y * 10) / 10,
-            inPenaltyArea: r >= 84 && y >= 20.5 && y <= 79.5,
-            dangerous: r >= 65 && y >= 12 && y <= 88 };
-    }
-
     playAttack(side) {
-        // Контратака: мяч только что сменил владельца, а команда любит играть на выпадах
+        const opp = otherSide(side);
         const turnover = this.lastPlay && this.lastPlay.side !== side;
-        // Быстрые нападающие чаще убегают в контратаку
         const pace = clamp(1 + this.lineSkill(side, 'FWD', 'pac') * 0.05, 0.7, 1.35);
         const counter = turnover && Math.random() < (this.sides[side].style === 'counter' ? 0.6 : 0.2) * pace;
-        const pre = this.buildChain(side, counter ? 1 : 1 + (Math.random() < 0.5 ? 1 : 0));
-        // Защита с хорошим отбором чаще срывает атаку до удара (и наоборот)
-        // Разрушители и стопперы соперника (сверх одного «обычного») тоже мешают дойти до удара
-        const opp = otherSide(side);
+        const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
+        const pre = this.buildChain(side, counter ? 1 : 2);
+        const carrier = weightedPick(field, p => this.creatorWeight(p));
+        if (!carrier) return;
+        const chain = [...pre, carrier];
         const breakers = isRealistic() ? (this.countRole(opp, 'destroyer') + this.countRole(opp, 'stopper') * 0.5 - 1) * 0.012 : 0;
         const quality = clamp(this.attackQualityEdge(side), -20, 20) * 0.004;
-        const roll = clamp(Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers - quality, 0, 0.9999);
-        if (roll < 0.42) {
-            // Фланговые игроки и атакующий стиль чаще заканчивают эпизод навесом.
-            const crossChance = clamp(0.12 + this.countRole(side, 'fb') * 0.025 + (this.sides[side].style === 'attack' ? 0.04 : 0) - (counter ? 0.05 : 0), 0.08, 0.22);
-            this.shot(side, Math.random() < crossChance ? 'cross' : 'open', pre, counter);
+        const roll = Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers - quality;
+        const shotThreshold = 0.54;
+        if (roll < shotThreshold) {
+            const crossChance = clamp(0.13 + this.countRole(side, 'fb') * 0.022 + (this.sides[side].style === 'attack' ? 0.04 : 0) - (counter ? 0.06 : 0), 0.07, 0.24);
+            const cross = Math.random() < crossChance;
+            const kind = cross ? 'cross' : 'open';
+            const at = pickShotSpot(kind, counter);
+            const header = cross && Math.random() < 0.78;
+            if (!cross && Math.random() < (counter ? 0.29 : 0.22)) {
+                const runner = this.pickShooter(side, kind, at, header, counter);
+                if (runner) this.shot(side, kind, [runner], at, header, counter);
+                return;
+            }
+            const passer = cross ? weightedPick(field, p => this.creatorWeight(p) * (0.25 + Math.abs(p.baseY - 50) / 18)) : carrier;
+            const shooter = this.pickShooter(side, kind, at, header, counter, passer);
+            if (shooter) this.shot(side, kind, [...pre, passer, shooter], at, header, counter);
+            return;
         }
-        else if (roll < 0.60) {
-            this.stats.corners[side]++;
-            const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-            const taker = isRealistic() ? this.setPieceTaker(side, 'corner') : weightedPick(field, p => ({ MID: 3, FWD: 2, DEF: 0.5 })[p.position]);
-            const attacker = this.pickShooter(side, 'open', taker);
-            const blocker = weightedPick(this.sides[otherSide(side)].onPitch.filter(p => p.position !== 'GK'), p => p.position === 'DEF' ? 3 : 1);
-            const at = attacker ? pickShotSpot(attacker.position, 'open', counter) : null;
-            const xg = at ? shotXg(at.r, at.y, { counter }) : 0;
-            this.stats.shots[side]++;
-            this.stats.xg[side] += xg;
-            const blockedShot = attacker ? { side, minute: this.minute, r: at.r, y: at.y, xg, result: 'blocked', header: false, shotType: shotTypeFor('open', at, false, counter),
-                player: attacker.number, name: attacker.name, blocker: blocker ? blocker.number : null } : null;
-            if (blockedShot) this.shotLog.push(blockedShot);
-            const play = this.startPlay(side, 'corner', [...pre, taker]);
-            play.blocked = blockedShot ? { shooter: attacker.number, blocker: blocker ? blocker.number : null, at, xg } : null;
-            this.log('block', side, `${attacker ? attacker.name : 'Удар'} бьёт — ${blocker ? blocker.name : 'защитник'} блокирует, мяч уходит за лицевую`,
-                { player: attacker, blocker, xg, shot: !!blockedShot });
-            this.log('corner', side, taker ? `Угловой — подаёт ${taker.name}` : 'Угловой', { player: taker });
-            // Качество подачи: пас подающего (лучший по пасу — это «обычный» исполнитель)
-            if (Math.random() < 0.35 * clamp(1 + (skillEdge(taker, 'pas') - 4) * 0.03, 0.8, 1.2)) this.shot(side, 'corner', pre, false, taker);
-        } else if (roll < 0.92) {
-            // Срывают именно текущую атаку: последнего участника цепочки, а не случайного игрока команды.
-            // Так точка фола и возможный пенальти связаны с реальным продвижением мяча.
-            const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-            const victim = pre[pre.length - 1] || weightedPick(field, p => ({ FWD: 3, MID: 2, DEF: 0.5 })[p.position]);
-            const spot = this.attackFoulSpot(side, pre, victim, counter);
-            this.startPlay(side, 'foul', [...pre, victim]);
-            this.foul(otherSide(side), side, victim, spot);
-        } else {
-            const fwd = this.sides[side].onPitch.filter(p => p.position === 'FWD');
-            if (isRealistic() && fwd.length && Math.random() < 0.35) {
-                // Пас за спину защитникам — помощник поднимает флажок
-                const runner = fwd[Math.floor(Math.random() * fwd.length)];
-                const play = this.startPlay(side, counter ? 'counter' : 'attack', [...pre, runner]);
-                play.end = { type: 'offside', player: runner.number };
+
+        const progress = (side === 'team1' ? carrier.baseX : 100 - carrier.baseX) - 48;
+        const at = {
+            r: Math.round(clamp(69 + progress * 0.34 + (counter ? 4 : 0) + (Math.random() - 0.5) * 30, 44, 96) * 10) / 10,
+            y: Math.round(clamp(carrier.baseY + (Math.random() - 0.5) * 26, 3, 97) * 10) / 10
+        };
+        const play = this.startPlay(side, counter ? 'counter' : 'attack', chain, at);
+        const foulRate = 0.2 * (isRealistic() ? STYLES[this.sides[opp].style].fouls : 1) + (this.derby ? 0.035 : 0);
+        if (roll < shotThreshold + foulRate && this.foul(side, carrier, at)) return;
+
+        if (Math.random() < 0.21) {
+            const runner = this.pickShooter(side, 'open', { r: 90, y: at.y }, false, counter, carrier);
+            if (runner) {
+                this.startPlay(side, play.kind, [...chain, runner]).end = { type: 'offside', player: runner.number };
                 this.log('offside', side, `Офсайд — ${runner.name}`, { player: runner });
-            } else this.startPlay(side, counter ? 'counter' : 'attack', pre); // атака сорвалась без удара
+                this.nextPossession = opp;
+                return;
+            }
         }
+
+        const defender = this.pickDefender(opp, at);
+        play.end = { type: 'tackle', at, defender: defender?.number };
+        if (defender && at.r >= 72 && Math.random() < 0.30) {
+            const y = at.y < 50 ? 30 : 70;
+            this.ballOut(play, { r: 100, y }, opp, 'выноса защитника', defender);
+        } else if (defender && Math.random() < 0.27) {
+            const edge = at.y < 50 ? 0 : 100;
+            const lastTouch = Math.random() < 0.55 ? defender : carrier;
+            this.ballOut(play, { r: clamp(at.r + 4, 2, 98), y: edge }, lastTouch.side, 'борьбы за мяч', lastTouch);
+        } else this.nextPossession = opp;
     }
 
-    pickShooter(side, kind, exclude = null) {
+    creatorWeight(p) {
+        const position = { DEF: 0.9, MID: 3.2, FWD: 2.4 }[p.position];
+        return position * (ROLE_FX.assist[this.roleOf(p)] || 1)
+            * clamp(1 + (effRating(p) - 75) * 0.025 + skillEdge(p, 'pas') * 0.065, 0.35, 2);
+    }
+
+    pickShooter(side, kind, at, header, counter, exclude = null) {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK' && p !== exclude);
-        const aerial = kind === 'corner' || kind === 'freekick' || kind === 'cross';
-        const posWeight = kind === 'corner' || kind === 'freekick'
-            ? { FWD: 3, MID: 1, DEF: 3 }
-            : kind === 'cross' ? { FWD: 5.2, MID: 1.7, DEF: 2.4 }
-                : { FWD: 4.8, MID: 3.6, DEF: 0.45 };
-        const sk = aerial ? 'hea' : 'sho';
-        const fx = aerial ? ROLE_FX.set : ROLE_FX.open;
-        const skillScale = aerial ? 0.04 : 0.045;
-        const skillFloor = aerial ? 0.68 : 0.72;
-        const skillCeiling = aerial ? 1.4 : 1.45;
-        return weightedPick(field, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 3.2) * clamp(1 + skillEdge(p, sk) * skillScale, skillFloor, skillCeiling)
-            * (fx[this.roleOf(p)] || 1));
+        const setPiece = kind === 'corner' || kind === 'freekick';
+        const long = at.r < 80 && !header;
+        const weights = setPiece ? { FWD: 4.2, MID: 1.35, DEF: 3.5 }
+            : kind === 'cross' ? { FWD: 5, MID: 2.35, DEF: 1.25 }
+                : long ? { FWD: 3.2, MID: 5, DEF: 1.1 }
+                    : { FWD: 5.2, MID: 2.9, DEF: 0.5 };
+        return weightedPick(field, p => {
+            const role = this.roleOf(p);
+            const lane = role === 'inverted' ? 50 + (p.baseY - 50) * 0.45 : p.baseY;
+            const lateral = clamp(1 - Math.abs(lane - at.y) / (setPiece ? 140 : 81), 0.4, 1);
+            const run = counter ? clamp(1 + skillEdge(p, 'pac') * 0.045, 0.65, 1.4) : 1;
+            const aptitude = skillEdge(p, header ? 'hea' : 'sho');
+            const zoneRole = (header ? ROLE_FX.set : long ? ROLE_FX.long : ROLE_FX.open)[role] || 1;
+            return weights[p.position] * lateral * run * zoneRole
+                * Math.pow(effRating(p) / 75, 2.6) * clamp(1 + aptitude * 0.055, 0.60, 1.55);
+        });
+    }
+
+    pickDefender(side, at, includeKeeper = false) {
+        const field = this.sides[side].onPitch.filter(p => includeKeeper || p.position !== 'GK');
+        return weightedPick(field, p => {
+            const weight = { GK: 0.32, DEF: 3.6, MID: 2, FWD: 0.75 }[p.position];
+            return weight * clamp(1 - Math.abs(p.baseY - at.y) / 94, 0.36, 1)
+                * clamp(1 + skillEdge(p, 'tck') * 0.045, 0.65, 1.4);
+        });
     }
 
     // Роль игрока в этом матче (заданная или по навыкам); пересчитывается, если игрок сменил позицию
@@ -797,11 +831,12 @@ class MatchSimulation {
     }
 
     // Исполнитель стандарта: назначенный в составе (если на поле) или лучший по навыку
-    setPieceTaker(side, kind) {
+    setPieceTaker(side, kind, skill = kind) {
         const s = this.sides[side];
         const field = s.onPitch.filter(p => p.position !== 'GK');
         const want = s.setPieces && s.setPieces[kind];
-        return (want != null && field.find(p => p.number === want)) || bestTaker(field, kind);
+        const assigned = want != null && field.find(p => p.number === want);
+        return assigned || (isRealistic() ? bestTaker(field, skill) : weightedPick(field, p => p.position === 'DEF' ? 0.65 : 1));
     }
 
     countRole(side, role) {
@@ -814,78 +849,135 @@ class MatchSimulation {
         return list.length ? list.reduce((a, p) => a + skillEdge(p, k), 0) / list.length : 0;
     }
 
-    pickAssister(side, scorer, chain = []) {
-        // Голевой пас может получить только участник розыгрыша, который действительно
-        // доставил мяч к бьющему; полный состав больше не участвует в случайной жеребьёвке.
-        const involved = [...new Set((chain || []).filter(p => p && p.position !== 'GK' && p.number !== scorer.number))].slice(-3);
-        if (!involved.length) return null;
-        const posWeight = { MID: 4, FWD: 3, DEF: 1.2 };
-        return weightedPick(involved, p => posWeight[p.position] * Math.pow(effRating(p) / 75, 2) * clamp(1 + skillEdge(p, 'pas') * 0.05, 0.55, 1.45)
-            * (ROLE_FX.assist[this.roleOf(p)] || 1));
-    }
-
-    // pre — начало розыгрыша; cornerTaker — кто подавал угловой
-    shot(side, kind, pre = [], counter = false, cornerTaker = null) {
-        const shooter = this.pickShooter(side, kind, cornerTaker); // подающий угловой сам себе не забивает
-        if (!shooter) return;
-        // Последний пас перед ударом: подающий угловой или партнёр (он же — кандидат на голевую передачу)
-        const setPiece = kind === 'corner' || kind === 'freekick';  // навес: голевой пас — у подающего
-        const passer = setPiece ? cornerTaker : this.pickAssister(side, shooter, pre);
-        const play = this.startPlay(side, setPiece ? kind : (counter ? 'counter' : 'attack'),
-            [...pre.filter(p => p !== shooter && p !== passer), passer, shooter]);
-        const gk = this.goalkeeper(otherSide(side));
-        this.stats.shots[side]++;
-        // Точка удара и xG (качество момента); навес с углового — чаще удар головой
-        const header = kind === 'cross' || (kind === 'corner' ? Math.random() < 0.72 : kind === 'freekick' && Math.random() < 0.58);
-        const at = pickShotSpot(shooter.position, kind, counter);
+    // Последний пас считается по цепочке, а у самостоятельного прохода цепочка состоит из одного игрока.
+    shot(side, kind, chain, at, header, counter = false, restart = null) {
+        const shooter = chain.at(-1);
+        const passer = chain.at(-2) || null;
+        const play = this.startPlay(side, restart ? restart.type : (counter ? 'counter' : 'attack'), chain, at);
+        if (restart) play.restart = { ...restart, taker: passer.number };
+        const opp = otherSide(side);
+        const gk = this.goalkeeper(opp);
         const xg = shotXg(at.r, at.y, { header, counter });
         const shotType = shotTypeFor(kind, at, header, counter);
+        this.stats.shots[side]++;
         this.stats.xg[side] += xg;
-        // Мастерство бьющего и вратаря, тактика — как раньше; xG смещает шанс относительно среднего момента
-        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005, 0.22, 0.5);
-        // Навыки: удар (или игра головой) бьющего против реакции (или выходов) вратаря
-        const skill = skillEdge(shooter, header ? 'hea' : 'sho') - skillEdge(gk, header ? 'out' : 'ref');
-        const pConvert = clamp(0.276 + (effRating(shooter) - effRating(gk)) * 0.0055 + skill * 0.003 + this.finishBonus(side), 0.12, 0.5);
-        const pGoal = clamp(pOnTarget * pConvert * xg / XG_MEAN * WEATHER[this.weather].goals * (isRealistic() ? 1.08 : 1), 0.005, 0.85); // ×1.08: часть голов отменяют офсайд и VAR
+
+        const sk = header ? 'hea' : 'sho';
+        const technique = skillEdge(shooter, sk);
+        const blockChance = clamp((restart ? 0.16 : 0.26) + (100 - at.r - 13) * 0.004
+            + this.lineSkill(opp, 'DEF', 'tck') * 0.006 - (counter ? 0.06 : 0), 0.10, 0.43);
+        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005 + technique * 0.006, 0.20, 0.57);
+        const skill = technique - skillEdge(gk, header ? 'out' : 'ref');
+        const pConvert = clamp(0.245 + (effRating(shooter) - effRating(gk)) * 0.005 + skill * 0.003 + this.finishBonus(side), 0.10, 0.48);
+        const delivery = passer ? clamp(1 + skillEdge(passer, 'pas') * 0.024, 0.82, 1.18) : 1;
+        const pGoal = clamp(pOnTarget * pConvert * xg / XG_MEAN * delivery * WEATHER[this.weather].goals, 0.004, 0.76);
         const pSave = Math.min(1 - pGoal, pOnTarget * (1 - pConvert) * clamp(0.6 + xg / XG_MEAN * 0.4, 0.6, 1.6));
+        const blocked = Math.random() < blockChance;
         const u = Math.random();
-        const result = u < pGoal ? 'goal' : (u < pGoal + pSave ? 'save' : 'off');
+        const result = blocked ? 'blocked' : u < pGoal ? 'goal' : u < pGoal + pSave ? 'save' : 'off';
         const shotInfo = { side, minute: this.minute, r: at.r, y: at.y, xg, result, header, shotType, counter,
-            player: shooter.number, name: shooter.name, keeper: gk ? gk.number : null };
+            player: shooter.number, name: shooter.name, keeper: gk.number };
         this.shotLog.push(shotInfo);
+        play.end = { type: result, shooter: shooter.number, at, xg, header, shotType };
+
+        if (result === 'blocked') {
+            const blocker = this.pickDefender(opp, at);
+            play.end.blocker = blocker?.number;
+            shotInfo.blocker = blocker?.number;
+            this.log('block', side, `${shooter.name} бьёт — ${blocker ? blocker.name : 'защитник'} блокирует удар`, { player: shooter, blocker, xg });
+            if (blocker && Math.random() < clamp(0.57 + (at.r - 83) * 0.016, 0.23, 0.77)) this.deflectShot(play, blocker, 'блокировки');
+            else this.nextPossession = opp;
+            return;
+        }
+
         if (result === 'off') {
-            // Иногда мяч попадает в штангу или перекладину (чаще — после опасных ударов)
             if (Math.random() < 0.08 + Math.min(0.08, xg * 0.25)) {
                 shotInfo.result = 'post';
-                play.end = { type: 'post', shooter: shooter.number, at, xg, header, shotType, bar: Math.random() < 0.3 };
+                play.end.type = 'post';
+                play.end.bar = Math.random() < 0.3;
                 this.log('post', side, `${play.end.bar ? 'Перекладина' : 'Штанга'}! ${shooter.name} был в сантиметрах от гола`, { player: shooter, xg });
-                return;
+            } else {
+                this.log('shot-off', side, `Удар мимо — ${shooter.name}`, { player: shooter, xg });
+                this.ballOut(play, { r: 100, y: at.y < 50 ? 35 : 65 }, side, 'удара мимо', shooter);
             }
-            play.end = { type: 'off', shooter: shooter.number, at, xg, header, shotType };
-            this.log('shot-off', side, `Удар мимо — ${shooter.name}`, { player: shooter, xg });
             return;
         }
+
         this.stats.shotsOnTarget[side]++;
-        // Гол может быть отменён: офсайд (флажок помощника) или VAR (офсайд, игра рукой, фол в атаке)
-        if (result === "goal" && isRealistic() && Math.random() < 0.075) {
-            const byVar = Math.random() < 0.5;
-            const why = byVar ? ["офсайд", "игра рукой", "фол в атаке"][Math.floor(Math.random() * 3)] : "офсайд";
-            shotInfo.result = "cancelled";
-            play.end = { type: "goal", cancelled: byVar ? "var" : "offside", reason: why, shooter: shooter.number, at, xg, header, shotType };
-            if (byVar) this.log("var", side, `VAR: гол ${shooter.name} отменён — ${why}`, { player: shooter, outcome: "cancel", reason: why });
-            else this.log("offside", side, `Гол не засчитан: офсайд у ${shooter.name}`, { player: shooter, goalCancelled: true });
+        if (result === 'save') {
+            play.end.keeper = gk.number;
+            this.log('shot', side, `${gk.name} отражает удар (${shooter.name})`, { player: shooter, xg });
+            if (gk.number != null && Math.random() < clamp(0.16 + xg * 0.5 - skillEdge(gk, 'out') * 0.008, 0.09, 0.36))
+                this.deflectShot(play, gk, 'сейва');
+            else this.nextPossession = opp;
             return;
         }
-        if (result === "goal") {
-            // После углового гол почти всегда с передачи подающего (навес — это и есть голевой пас)
-            const assister = setPiece ? (passer && Math.random() < 0.88 ? passer : null) : (passer && Math.random() < 0.68 ? passer : null);
-            shotInfo.assister = assister ? assister.number : null;
-            play.end = { type: 'goal', shooter: shooter.number, at, xg, header, shotType };
-            const spName = kind === 'freekick' ? 'штрафной' : 'угловой';
-            this.goal(side, shooter, assister, setPiece ? spName : '', xg, shotType, counter);
+        // После подачи с углового принимающий игрок не может оказаться в офсайде.
+        if (passer && kind !== 'corner' && isRealistic() && Math.random() < 0.055) {
+            shotInfo.result = 'cancelled';
+            const byVar = Math.random() < 0.5;
+            const why = byVar ? ['офсайд', 'игра рукой', 'фол в атаке'][Math.floor(Math.random() * 3)] : 'офсайд';
+            Object.assign(play.end, { cancelled: byVar ? 'var' : 'offside', reason: why });
+            this.nextPossession = opp;
+            if (byVar) this.log('var', side, `VAR: гол ${shooter.name} отменён — ${why}`, { player: shooter, outcome: 'cancel', reason: why });
+            else this.log('offside', side, `Гол не засчитан: офсайд у ${shooter.name}`, { player: shooter, goalCancelled: true });
+            return;
+        }
+        shotInfo.assister = passer?.number ?? null;
+        const note = { freekick: 'штрафной', corner: 'угловой', cross: 'навес' }[kind] || '';
+        this.nextPossession = opp;
+        this.goal(side, shooter, passer, note, xg, shotType, counter);
+    }
+
+    deflectShot(play, player, cause) {
+        const { at } = play.end;
+        const flank = at.y < 50 ? -1 : 1;
+        const goesForward = Math.random() < (cause === 'сейва' ? 0.9 : 0.77);
+        const destination = goesForward ? { r: 100, y: flank < 0 ? 37 : 63 } : { r: Math.min(98, at.r + 6), y: flank < 0 ? 0 : 100 };
+        this.ballOut(play, destination, otherSide(play.side), cause, player);
+    }
+
+    ballOut(play, at, lastSide, cause, player = null) {
+        const side = play.side, opp = otherSide(side);
+        const goalLine = at.r === 100;
+        const restartSide = goalLine ? (lastSide === side ? opp : side) : otherSide(lastSide);
+        const type = goalLine ? (restartSide === side ? 'corner' : 'goal-kick') : 'throw-in';
+        const out = { type, side: restartSide, at, lastSide, lastTouch: player?.number, cause };
+        play.out = out;
+        if (type === 'corner') {
+            const location = { r: 100, y: at.y < 50 ? 0 : 100 };
+            this.stats.corners[side]++;
+            this.pendingRestart = { ...out, location };
+            this.log('corner', side, `Мяч за лицевой после ${cause} — угловой`, { cause, location, lastTouch: player });
         } else {
-            play.end = { type: 'save', shooter: shooter.number, keeper: gk ? gk.number : null, at, xg, header, shotType };
-            this.log('shot', side, `${gk.name} отражает удар (${shooter.name})`, { player: shooter, xg });
+            this.nextPossession = restartSide;
+            const text = type === 'goal-kick' ? 'Удар от ворот' : `Аут после ${cause}`;
+            this.log(type, restartSide, text, { cause, location: at, lastTouch: player });
+        }
+    }
+
+    takeCorner(restart) {
+        const { side } = restart;
+        const taker = this.setPieceTaker(side, 'corner');
+        if (!taker) return;
+        this.log('delivery', side, `Угловой подаёт ${taker.name}`, { player: taker, location: restart.location });
+        this.crossRestart(restart, taker);
+    }
+
+    crossRestart(restart, taker) {
+        const { side, type } = restart;
+        const at = pickShotSpot(type, false);
+        const header = Math.random() < (type === 'corner' ? 0.73 : 0.61);
+        const shooter = this.pickShooter(side, type, at, header, false, taker);
+        const completion = clamp(0.37 + skillEdge(taker, 'pas') * 0.021 + (effRating(taker) - 75) * 0.004, 0.23, 0.57);
+        if (shooter && Math.random() < completion) {
+            this.shot(side, type, [taker, shooter], at, header, false, restart);
+        } else {
+            const play = this.startPlay(side, type, [taker], restart.location);
+            play.restart = { ...restart, taker: taker.number };
+            play.end = { type: 'cleared', at };
+            this.nextPossession = otherSide(side);
+            this.log('clearance', otherSide(side), 'Защитники выносят мяч после подачи');
         }
     }
 
@@ -896,29 +988,33 @@ class MatchSimulation {
         if (assister) this.addStat(this.sides[side].team.id, assister.number, 'assists');
         const parts = [`ГОЛ! ${scorer.name}`];
         // Угловой, штрафной: голевая передача — это подача, пишем кто подавал
-        const setPiece = { 'угловой': 'подача с углового', 'штрафной': 'подача со штрафного' }[note];
-        const method = setPiece
-            ? ({ 'corner-header': 'головой', 'corner-volley': 'с лёта', 'freekick-header': 'головой', 'freekick-volley': 'ударом' }[shotType])
+        const delivery = { 'угловой': 'подача с углового', 'штрафной': 'подача со штрафного', 'навес': 'навес' }[note];
+        const method = delivery
+            ? ({ 'corner-header': 'головой', 'corner-volley': 'с лёта', 'freekick-header': 'головой', 'freekick-volley': 'ударом',
+                'open-header': 'головой', 'open-volley': 'с лёта' }[shotType])
             : (note ? null : SHOT_TYPE_LABELS[shotType]);
         if (method) parts.push(method);
         if (counter && shotType === 'open-header') parts.push('после контратаки');
-        if (assister) parts.push(`${setPiece || 'пас'}: ${assister.name}`);
-        if (note && !setPiece) parts.push(note);
-        else if (!assister && setPiece) parts.push(`после ${note === 'угловой' ? 'углового' : 'штрафного'}`);
-        this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: setPiece ? note : null, shotType, counter });
+        if (assister) parts.push(`${delivery || 'пас'}: ${assister.name}`);
+        if (note && !delivery) parts.push(note);
+        this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: delivery ? note : null, shotType, counter });
     }
 
-    foul(side, victimSide, victim = null, spot = null) {
+    foul(victimSide, victim, at) {
+        const side = otherSide(victimSide);
         const s = this.sides[side];
-        // Аккуратные команды (владение) фолят реже
-        const foulK = isRealistic() ? STYLES[s.style].fouls : 1;
-        if (foulK < 1 && Math.random() > foulK) return;
-        const offender = weightedPick(s.onPitch, p => ({ DEF: 3, MID: 2, FWD: 1, GK: 0.2 })[p.position]);
-        if (!offender) return;
-        this.stats.fouls[side]++;
-        if (victim && this.play && this.play.side === victimSide) {
-            this.play.end = { type: 'foul', offender: offender.number, victim: victim.number, at: spot || null };
+        const inside = inPenaltyArea(at);
+        const offender = this.pickDefender(side, at, inside);
+        if (!offender) return false;
+
+        const play = this.play;
+        play.end = { type: 'foul', offender: offender.number, victim: victim.number, at };
+        if (play.chain.at(-1) === victim.number && play.kind === 'keep') {
+            const touches = this.touches[victimSide][victim.number];
+            if (touches?.length) touches[touches.length - 1] = [Math.round(at.r), Math.round(at.y)];
         }
+        this.stats.fouls[side]++;
+        const incident = this.log('foul', side, `Фол на ${victim.name} — нарушил ${offender.name}`, { player: offender, victim, location: at });
 
         const r = Math.random();
         if (r < 0.0025) this.sendOff(side, offender, 'Прямая красная карточка');
@@ -929,49 +1025,44 @@ class MatchSimulation {
             this.addStat(s.team.id, offender.number, 'yellowCards');
             if (offender.yellow >= 2) this.sendOff(side, offender, 'Вторая жёлтая — удаление');
             else this.log('card-yellow', side, `Жёлтая карточка — ${offender.name}`, { player: offender });
-        } else {
-            this.log('foul', side, `Фол — ${offender.name}`, { player: offender });
         }
 
-        // Пенальти назначается только после нарушения с точкой внутри штрафной.
-        // Остальные фолы в опасной зоне дают штрафной, а не случайный пенальти.
-        if (victim && spot && spot.inPenaltyArea) {
-            this.log('penalty-awarded', victimSide, `Фол на ${victim.name} в штрафной — пенальти`, { player: victim, offender, location: spot });
-            if (isRealistic() && Math.random() < 0.12) {
-                this.log('var', victimSide, 'VAR: пенальти отменён — нарушения не было', { outcome: 'no-pen' });
-                this.startPlay(side, 'keep', this.buildChain(side, 2));
-            } else this.penaltyKick(victimSide);
-        } else if (victim && spot && this.play && this.play.side === victimSide) {
-            this.freeKick(victimSide, spot);
+        if (inside) {
+            this.log('penalty-awarded', victimSide, `Фол на ${victim.name} в штрафной — пенальти`, { player: victim, offender, location: at, incident });
+            if (isRealistic() && at.r < 86 && Math.random() < 0.20) {
+                this.log('var', victimSide, 'VAR: фол был за пределами штрафной — назначен штрафной', { outcome: 'no-pen' });
+                // Видео меняет место контакта только у линии штрафной. Смещение отражается в решении и показе стандарта.
+                const reviewed = { r: 84.2, y: at.y };
+                play.end.reviewedAt = reviewed;
+                this.pendingRestart = { type: 'freekick', side: victimSide, location: reviewed, incident };
+                return true;
+            }
         }
+        this.pendingRestart = { type: inside ? 'penalty' : 'freekick', side: victimSide, location: at, incident };
+        return true;
     }
 
-    // Удар или навес у ворот; в средней/своей трети команда разыгрывает мяч коротко.
-    freeKick(side, spot = null) {
-        const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-        if (!field.length) return;
-        const taker = isRealistic() ? this.setPieceTaker(side, 'freekick') : [...field].sort((a, b) => (effRating(b) + (b.position === 'MID' ? 3 : 0)) - (effRating(a) + (a.position === 'MID' ? 3 : 0)))[0];
-        const at = spot ? { r: spot.r, y: spot.y } : { r: Math.round((72 + Math.random() * 10) * 10) / 10, y: Math.round((22 + Math.random() * 56) * 10) / 10 };
-        const dangerous = !spot || spot.dangerous;
-        const direct = dangerous && at.r > 75 && Math.abs(at.y - 50) < 20 && Math.random() < 0.6;
-        this.stats.freeKicks = this.stats.freeKicks || { team1: 0, team2: 0 };
+    freeKick(restart) {
+        const { side, location: at } = restart;
+        const dangerous = at.r >= 66 && at.y >= 11 && at.y <= 89;
+        const direct = dangerous && at.r >= 74 && Math.abs(at.y - 50) <= 23 && Math.random() < 0.65;
+        const taker = this.setPieceTaker(side, 'freekick', direct ? 'direct' : 'delivery');
+        if (!taker) return;
         this.stats.freeKicks[side]++;
-        if (!dangerous) {
-            this.log('freekick', side, `Штрафной — ${taker.name} разыгрывает мяч`, { player: taker, location: at });
-            this.startPlay(side, 'keep', [taker, ...this.buildChain(side, 2)]);
+        const mode = direct ? 'direct' : dangerous ? 'cross' : 'short';
+        const kick = { ...restart, mode };
+        const description = { direct: 'бьёт по воротам', cross: 'подаёт в штрафную', short: 'разыгрывает мяч коротко' };
+        this.log('freekick', side, `Штрафной — ${taker.name} ${description[mode]}`, { player: taker, location: at, incident: restart.incident, mode });
+        if (mode === 'cross') {
+            this.crossRestart(kick, taker);
             return;
         }
+        const receivers = mode === 'short' ? this.buildChain(side, 2).filter(p => p !== taker) : [];
+        const play = this.startPlay(side, 'freekick', [taker, ...receivers], receivers.length ? null : at);
+        play.restart = { ...kick, taker: taker.number };
+        if (!direct) return;
         const gk = this.goalkeeper(otherSide(side));
-        const play = this.startPlay(side, 'freekick', [taker]);
-        play.fk = { r: at.r, y: at.y, direct, taker: taker.number };
-        if (!direct) {
-            this.log('freekick', side, `Штрафной — навес в штрафную подаёт ${taker.name}`, { player: taker });
-            if (Math.random() < 0.35 * clamp(1 + (skillEdge(taker, 'pas') - 4) * 0.03, 0.8, 1.2)) this.shot(side, 'freekick', [], false, taker);
-            else { play.end = { type: 'cleared', fk: true }; this.log('freekick', otherSide(side), 'Защитники выносят мяч после подачи', {}); }
-            return;
-        }
         // Прямой удар
-        this.log('freekick', side, `Штрафной — ${taker.name} бьёт по воротам`, { player: taker });
         this.stats.shots[side]++;
         const xg = clamp(0.035 + shotXg(at.r, at.y) * 0.65, 0.035, 0.13);
         this.stats.xg[side] += xg;
@@ -984,35 +1075,40 @@ class MatchSimulation {
         const u = Math.random();
         const result = u < pGoal ? 'goal' : (u < pGoal + pSave ? 'save' : (u < pGoal + pSave + pWall ? 'wall' : 'off'));
         const shotType = shotTypeFor('direct-freekick', at);
-        this.shotLog.push({ side, minute: this.minute, r: at.r, y: at.y, xg, result: result === 'wall' ? 'off' : result, freekick: true, shotType,
+        this.shotLog.push({ side, minute: this.minute, r: at.r, y: at.y, xg, result: result === 'wall' ? 'blocked' : result, freekick: true, shotType,
             player: taker.number, name: taker.name, keeper: gk ? gk.number : null });
         if (result === 'goal') {
             this.stats.shotsOnTarget[side]++;
             play.end = { type: 'goal', shooter: taker.number, at, xg, fk: true, shotType };
+            this.nextPossession = otherSide(side);
             this.goal(side, taker, null, 'прямой штрафной', xg, shotType);
         } else if (result === 'save') {
             this.stats.shotsOnTarget[side]++;
             play.end = { type: 'save', shooter: taker.number, keeper: gk ? gk.number : null, at, xg, fk: true, shotType };
             this.log('shot', side, `${gk ? gk.name : 'Вратарь'} отражает удар со штрафного (${taker.name})`, { player: taker, xg });
+            if (gk.number != null && Math.random() < 0.18) this.deflectShot(play, gk, 'сейва');
+            else this.nextPossession = otherSide(side);
         } else if (result === 'wall') {
             play.end = { type: 'wall', shooter: taker.number, at, xg, fk: true, shotType };
             this.log('shot-off', side, `${taker.name} бьёт в стенку`, { player: taker, xg });
+            this.nextPossession = otherSide(side);
         } else {
             play.end = { type: 'off', shooter: taker.number, at, xg, fk: true, shotType };
             this.log('shot-off', side, `${taker.name} бьёт со штрафного рядом со штангой`, { player: taker, xg });
+            this.ballOut(play, { r: 100, y: at.y < 50 ? 35 : 65 }, side, 'удара мимо', taker);
         }
     }
 
-    penaltyKick(side) {
-        const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-        if (!field.length) return;
-        const taker = isRealistic() ? this.setPieceTaker(side, 'penalty') : [...field].sort((a, b) => effRating(b) - effRating(a) || (a.position === 'FWD' ? -1 : 1))[0];
+    penaltyKick(restart) {
+        const { side, incident } = restart;
+        if (incident?.type !== 'foul' || incident.side !== otherSide(side) || !inPenaltyArea(incident.location)) return;
+        const taker = this.setPieceTaker(side, 'penalty');
+        if (!taker) return;
         const gk = this.goalkeeper(otherSide(side));
-        if (!this.events.some(e => e.type === 'penalty-awarded' && e.side === side && e.minute === this.minute))
-            this.log('penalty-awarded', side, 'Судья назначает пенальти после нарушения в штрафной', { player: taker });
         this.stats.shots[side]++;
-        if (!this.play || this.play.side !== side) this.startPlay(side, 'foul', []);
-        const play = this.play;
+        const play = this.startPlay(side, 'penalty', [taker], { r: 89.5, y: 50 });
+        play.restart = { ...restart, taker: taker.number };
+        this.nextPossession = otherSide(side);
         const PEN_XG = 0.76;
         this.stats.xg[side] += PEN_XG;
         const shotInfo = { side, minute: this.minute, r: 89.5, y: 50, xg: PEN_XG, result: "pen-miss", penalty: true, shotType: 'penalty', player: taker.number, name: taker.name, keeper: gk ? gk.number : null };
@@ -1021,11 +1117,16 @@ class MatchSimulation {
         if (Math.random() < clamp(0.76 + (effRating(taker) - effRating(gk)) * 0.005 + penSkill, 0.6, 0.92)) {
             this.stats.shotsOnTarget[side]++;
             shotInfo.result = 'pen-goal';
-            play.end = { ...(play.end || {}), type: 'penalty-goal', taker: taker.number, shotType: 'penalty' };
+            play.end = { type: 'penalty-goal', taker: taker.number, shotType: 'penalty' };
             this.goal(side, taker, null, 'с пенальти', PEN_XG, 'penalty');
         } else {
-            play.end = { ...(play.end || {}), type: 'penalty-miss', taker: taker.number, shotType: 'penalty' };
-            this.log('penalty-miss', side, `Пенальти не забит — ${taker.name}`, { player: taker });
+            const roll = Math.random();
+            const outcome = roll < 0.64 && gk.number != null ? 'save' : roll < 0.83 ? 'off' : 'post';
+            const description = { save: `${gk.name} отражает удар`, off: 'мимо ворот', post: 'штанга' };
+            if (outcome === 'save') this.stats.shotsOnTarget[side]++;
+            shotInfo.outcome = outcome;
+            play.end = { type: 'penalty-miss', taker: taker.number, shotType: 'penalty', outcome };
+            this.log('penalty-miss', side, `Пенальти не забит — ${taker.name}, ${description[outcome]}`, { player: taker, outcome });
         }
     }
 
@@ -1039,7 +1140,7 @@ class MatchSimulation {
         m.reds = (m.reds || []).filter(r => r.leg !== leg);
         m.motms = (m.motms || []).filter(x => x.leg !== leg);
         this.events.forEach(e => {
-            if (e.type === 'goal') m.goals.push({ leg, min: e.minute, s: side(e.side), p: e.player ? e.player.name : '', a: e.assister ? e.assister.name : null, pen: /пенальти/.test(e.text), sp: e.setPiece || null, type: e.shotType || null, counter: !!e.counter, xg: e.xg != null ? Math.round(e.xg * 100) / 100 : null });
+            if (e.type === 'goal') m.goals.push({ leg, min: e.minute, s: side(e.side), p: e.player ? e.player.name : '', a: e.assister ? e.assister.name : null, pen: e.shotType === 'penalty', sp: e.setPiece || null, type: e.shotType || null, counter: !!e.counter, xg: e.xg != null ? Math.round(e.xg * 100) / 100 : null });
             if (e.type === 'card-red') m.reds.push({ leg, min: e.minute, s: side(e.side), p: e.player ? e.player.name : '' });
         });
         if (motm) m.motms.push({ leg, s: side(motm.side), p: motm.name, r: motm.rating });
