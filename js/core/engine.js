@@ -46,12 +46,9 @@ function buildBaseRoster(teamName, teamRating) {
     const origin = getTeamOrigin(teamName);
     const listed = origin === 'national' ? NATIONS[teamName].squad
         : (typeof SQUADS !== 'undefined' && SQUADS[origin] && SQUADS[origin][teamName])
+            || EXTRA_EURO_SQUADS[registeredClubKey(teamName)]
             || (typeof legendSquad === 'function' && legendSquad(teamName));
-    const placeholderSquad = !listed && EURO_SEASON_CLUBS.has(originalTeamName(teamName));
-    const data = listed || (placeholderSquad
-        ? Object.fromEntries(Object.values(LINE_KEYS).map((line, i) => [line, Array.from({ length: i === 0 ? 2 : 8 },
-            (_, j) => `${line}-${j}`)]))
-        : fallbackPlayerNames[origin]);
+    const data = listed || fallbackPlayerNames[origin];
     const used = new Set();
     const unique = list => (list || []).filter(n => !used.has(n) && used.add(n));
     const lines = {};
@@ -106,11 +103,7 @@ function buildBaseRoster(teamName, teamRating) {
 
     let number = 1;
     const withMeta = p => ({ ...p, age: baseAge(teamName, p.name), origTeam: teamName });
-    const toPlayer = (p, starter) => {
-        const shirt = number++;
-        const player = placeholderSquad ? { ...p, name: `${teamName} №${shirt}` } : p;
-        return withMeta({ ...player, number: shirt, rating: rate(player, starter), starter });
-    };
+    const toPlayer = (p, starter) => withMeta({ ...p, number: number++, rating: rate(p, starter), starter });
     const roster = starters.map(p => toPlayer(p, true));
     Object.keys(lineIndex).forEach(k => delete lineIndex[k]); // у скамейки своя нумерация по линиям
     roster.push(...benchPool.map(p => toPlayer(p, false)));

@@ -1,6 +1,8 @@
 // Общие позиции и поиск игроков по заявкам лиг.
 const PLAYER_POSITIONS = {
     GK: ['goalkeepers', 'Вратарь'],
+    D: ['defenders', 'Защитник'],
+    FB: ['defenders', 'Крайний защитник'],
     CB: ['defenders', 'Центральный защитник'],
     LB: ['defenders', 'Левый защитник'],
     RB: ['defenders', 'Правый защитник'],
@@ -10,6 +12,8 @@ const PLAYER_POSITIONS = {
     LM: ['midfielders', 'Левый полузащитник'],
     RM: ['midfielders', 'Правый полузащитник'],
     M: ['midfielders', 'Полузащитник'],
+    F: ['forwards', 'Нападающий'],
+    W: ['forwards', 'Вингер'],
     LW: ['forwards', 'Левый вингер'],
     RW: ['forwards', 'Правый вингер'],
     SS: ['forwards', 'Второй нападающий'],
@@ -18,7 +22,8 @@ const PLAYER_POSITIONS = {
 
 const registeredPlayerIndex = new Map();
 const registeredPlayersByName = new Map();
-const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS };
+const EXTRA_EURO_SQUADS = {};
+const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS };
 for (const [club, [clubRating, rows]] of Object.entries(REGISTERED_ROSTERS)) {
     const squad = { goalkeepers: [], defenders: [], midfielders: [], forwards: [] };
     const players = new Map();
@@ -30,7 +35,8 @@ for (const [club, [clubRating, rows]] of Object.entries(REGISTERED_ROSTERS)) {
         registeredPlayersByName.get(name).push(player);
     }
     registeredPlayerIndex.set(club, players);
-    SQUADS[RUSSIAN_ROSTERS[club] ? 'russia' : 'world'][club] = squad;
+    if (EURO_ROSTERS[club] && !worldTeams.names.includes(club)) EXTRA_EURO_SQUADS[club] = squad;
+    else SQUADS[RUSSIAN_ROSTERS[club] ? 'russia' : 'world'][club] = squad;
     teamRatings[club] = clubRating;
 }
 

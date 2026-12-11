@@ -24,11 +24,10 @@ function renderEuroPots(box) {
         <p class="euro-draw-note">${rule}${strict ? ' На общем этапе исключены пары одной ассоциации и допускается до двух соперников от каждой другой.' : ''}</p>
         <div class="euro-pot-grid">${pots.map((pot, i) => `<section class="euro-pot">
             <h3>Корзина ${i + 1}</h3><ul>${pot.map(team => `<li>${crestHtml(team, 'xs')}
-                <span>${escapeHtml(team.name)}</span><small>${escapeHtml(codeOf(team))}</small></li>`).join('')}</ul></section>`).join('')}</div>
+                <span>${escapeHtml(team.name)}</span><small class="euro-pot-association">${teamFlagHtml(team, true)}${escapeHtml(codeOf(team))}</small></li>`).join('')}</ul></section>`).join('')}</div>
         <details class="euro-quota-list"><summary>${strict ? `Квоты общего этапа · ${escapeHtml(season)}` : 'Участники по ассоциациям'}</summary>
             <ul>${sorted.map(([code, count]) => `<li><span>${code === '—' ? 'Прочие' : escapeHtml(code)}</span> <b>${count}</b></li>`).join('')}</ul>
-        </details>${strict && state.teams.some(team => state.rosters?.[team.name]?.[0]?.name.startsWith(`${team.name} №`))
-        ? '<p class="euro-draw-note">Для клубов без заявок в базе используются игровые составы.</p>' : ''}`;
+        </details>`;
 }
 
 const EURO_ROUTE_ROUNDS = ['1/8 финала', '1/4 финала', 'Полуфинал', 'Финал'];

@@ -187,6 +187,8 @@ body.theme-light .pv-bar span:last-child { color: #fff; }
 }
 .euro-pot li + li { border-top: 1px solid var(--line-soft); }
 .euro-pot small { color: var(--text-2); font-size: .67rem; white-space: nowrap; }
+.euro-pot-association { display: inline-flex; gap: 3px; align-items: center; }
+.euro-pot-association .team-flag { width: 14px; height: 10px; object-fit: cover; border-radius: 1px; }
 .euro-quota-list { margin-top: 10px; }
 .euro-quota-list summary { cursor: pointer; color: var(--text-2); }
 .euro-quota-list ul { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 8px; font-size: .8rem; }

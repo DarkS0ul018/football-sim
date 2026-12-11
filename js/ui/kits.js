@@ -1,5 +1,5 @@
 // ===== ЦВЕТА КЛУБОВ, ЭМБЛЕМЫ, ФОРМА НА ПОЛЕ =====
-// Цвета берутся из эмодзи команды (🔴⚪ → красный/белый), поэтому новые команды получают цвета автоматически.
+// Цвета из редактора имеют приоритет. Для новых клубов еврокубков есть палитры эмблем.
 
 const EMOJI_COLORS = {
     '🔴': '#d62839', '⚪': '#f2f2f2', '🔵': '#1e4fd8', '🟢': '#16a34a', '🟡': '#facc15',
@@ -36,7 +36,8 @@ function getTeamColors(team) {
         const [primary, secondary] = NATIONS[team.name].kit;
         return (teamColorCache[key] = { primary, secondary, text: textOn(primary) });
     }
-    const colors = Array.from(team.emoji || '').map(ch => EMOJI_COLORS[ch]).filter(Boolean);
+    const chosen = Array.from(team.emoji || '').map(ch => EMOJI_COLORS[ch]).filter(Boolean);
+    const colors = chosen.length ? chosen : teamIdentity(team.name)?.[2] || [];
     const primary = colors[0] || '#6b7280';
     let secondary = colors[1] || (luminance(primary) > 0.55 ? '#1c1c1c' : '#f2f2f2');
     if (colorDistance(primary, secondary) < 60) secondary = luminance(primary) > 0.55 ? '#1c1c1c' : '#f2f2f2';

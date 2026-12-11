@@ -55,7 +55,7 @@ function autoRole(p, slotY = 50) {
         if ((e.tck || 0) > (e.sho || 0) && (e.tck || 0) > 0) return 'destroyer';
         return 'box';
     }
-    if (detail === 'LW' || detail === 'RW') return 'inverted';
+    if (['LW', 'RW', 'W'].includes(detail)) return 'inverted';
     const e = sk.edge || {};
     const best = ['hea', 'sho', 'pac', 'pas'].sort((a, b) => (e[b] || 0) - (e[a] || 0))[0];
     return { hea: 'target', sho: 'poacher', pac: 'inverted', pas: 'false9' }[best] || 'poacher';

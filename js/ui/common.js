@@ -228,7 +228,7 @@ function openPlayerCard(statId) {
     const p = playerStats[statId];
     if (!p) return;
     const team = getTeamById(p.teamId);
-    const squadP = team && state.squads && state.squads[team.id] ? (state.squads[team.id].players || {})[p.number] : null;
+    const squadP = p.archived ? null : state.squads?.[team?.id]?.players?.[p.number];
     const player = team ? registeredPlayer(team.name, p.name) : null;
     const age = p.age ?? (team ? knownAge(team.name, p.name) : null);
     const detail = p.positionDetail === undefined ? player?.position : p.positionDetail;

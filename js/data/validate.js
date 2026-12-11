@@ -37,6 +37,14 @@ function validateTeamData(name, squad, rating, emoji) {
     return { errors, warnings };
 }
 
+function validRegisteredPlayer(id, name, birth, position, rating, snapshot) {
+    const date = Date.parse(birth);
+    if (!Number.isInteger(id) || id < 1 || typeof name !== 'string' || !name.trim()
+        || !Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== birth) return false;
+    const age = ageOnDate(birth, snapshot);
+    return age >= 15 && age <= 50 && !!position && Number.isInteger(rating) && rating >= 40 && rating <= 99;
+}
+
 // Полнота официальных составов чемпионатов 2026/27 и наличие клубных данных.
 function validateLeagueRosters() {
     const expected = { eng: 20, esp: 20, ita: 20, ger: 18, fra: 18, rpl: 16, fnl: 18 };
@@ -75,10 +83,7 @@ function validateLeagueRosters() {
                 registeredPlayers.set(playerId, name);
                 if (names.has(player)) errors.push(`повтор имени «${player}» в заявке «${name}»`);
                 names.add(player);
-                const date = /^\d{4}-\d{2}-\d{2}$/.test(birth) ? Date.parse(birth) : NaN;
-                const age = Number.isFinite(date) ? ageOnDate(birth, snapshot) : NaN;
-                if (!Number.isInteger(playerId) || playerId < 1 || !Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== birth
-                    || age < 15 || age > 50 || !PLAYER_POSITIONS[position] || !Number.isInteger(value) || value < 40 || value > 99) {
+                if (!validRegisteredPlayer(playerId, player, birth, PLAYER_POSITIONS[position], value, snapshot)) {
                     errors.push(`неверные данные «${player}» в заявке «${name}»`);
                 }
                 if (PLAYER_POSITIONS[position]) lines[PLAYER_POSITIONS[position][0]]++;
@@ -96,9 +101,56 @@ function validateLeagueRosters() {
         if (seen.size !== expected[id]) errors.push(`в лиге ${seen.size} клубов, ожидается ${expected[id]}`);
         return { id, title: league.title, count: seen.size, expected: expected[id], players, errors };
     });
-    const unexpected = Object.keys(REGISTERED_ROSTERS).filter(name => !registeredClubs.has(name));
+    const unexpected = [...Object.keys(TOP5_ROSTERS), ...Object.keys(RUSSIAN_ROSTERS)]
+        .filter(name => !registeredClubs.has(name));
     if (unexpected.length) reports[0].errors.push(`заявки клубов без лиги: ${unexpected.join(', ')}`);
     return reports;
+}
+
+function validateEuroRosters() {
+    const titles = { ucl: 'Лига чемпионов', uel: 'Лига Европы', uecl: 'Лига конференций' };
+    const snapshot = new Date(2026, 11, 11);
+    const clubs = new Set(), playersById = new Map();
+    return Object.entries(EURO_SEASON_POTS).map(([id, pots]) => {
+        const errors = [];
+        let count = 0, players = 0;
+        for (const [entry] of pots.flat()) {
+            const name = registeredClubKey(entry);
+            if (clubs.has(name)) errors.push(`повтор клуба «${name}» в еврокубках`);
+            clubs.add(name);
+            const roster = REGISTERED_ROSTERS[name];
+            if (!roster) { errors.push(`нет заявки «${name}»`); continue; }
+            count++;
+            const [rating, rows] = roster;
+            const [crest, flag] = TEAM_IDENTITIES[name] || [];
+            if (!crest || !flag) errors.push(`нет эмблемы или флага «${name}»`);
+            if (!Number.isInteger(rating) || rating < 40 || rating > 99) errors.push(`неверный рейтинг клуба «${name}»`);
+            const names = new Set(), numbers = new Set();
+            const lines = { goalkeepers: 0, defenders: 0, midfielders: 0, forwards: 0 };
+            for (const [playerId, player, birth, position, number, value] of rows) {
+                if (playersById.has(playerId)) errors.push(`повтор ID ${playerId} у «${player}»: ${playersById.get(playerId)} и ${name}`);
+                playersById.set(playerId, name);
+                if (names.has(player)) errors.push(`повтор имени «${player}» в заявке «${name}»`);
+                names.add(player);
+                const line = PLAYER_POSITIONS[position]?.[0];
+                if (!validRegisteredPlayer(playerId, player, birth, line, value, snapshot)) {
+                    errors.push(`неверные данные «${player}» в заявке «${name}»`);
+                }
+                if (line) lines[line]++;
+                if (number === null && !EURO_ROSTERS[name]) continue;
+                if (!Number.isInteger(number) || number < 1 || number > 99 || numbers.has(number)) {
+                    errors.push(`неверный или повторный номер ${number} у «${player}» в заявке «${name}»`);
+                }
+                numbers.add(number);
+            }
+            if (names.size < 18 || lines.goalkeepers < 2 || Object.values(lines).some(total => total === 0)) {
+                errors.push(`неполная заявка «${name}»`);
+            }
+            players += rows.length;
+        }
+        if (count !== 36) errors.push(`заявок ${count}, ожидается 36`);
+        return { id, title: titles[id], count, expected: 36, players, errors };
+    });
 }
 
 // В заявках лиг личность определяет ID. Для старых составов с тем же именем
@@ -153,5 +205,8 @@ function validateGameData() {
     report.leagues = validateLeagueRosters();
     report.summary.leaguesPassed = report.leagues.filter(l => !l.errors.length).length;
     report.summary.leagueErrors = report.leagues.reduce((s, l) => s + l.errors.length, 0);
+    report.euroCups = validateEuroRosters();
+    report.summary.euroCupsPassed = report.euroCups.filter(cup => !cup.errors.length).length;
+    report.summary.euroErrors = report.euroCups.reduce((s, cup) => s + cup.errors.length, 0);
     return report;
 }

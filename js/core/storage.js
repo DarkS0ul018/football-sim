@@ -178,6 +178,34 @@ function clearSave(id = currentSlotId) {
     else deleteSlot(id);
 }
 
+function upgradeEuroPlaceholderRosters() {
+    if (state.settings.euroDraw !== 'realistic' || !state.rosters) return;
+    for (const team of state.teams) {
+        const source = EURO_ROSTERS[registeredClubKey(team.name)];
+        const roster = state.rosters[team.name];
+        const prefix = `${team.name} №`;
+        if (!source || !roster?.length || !roster.every(p => !p.playerId && p.name.startsWith(prefix)
+            && /^\d+$/.test(p.name.slice(prefix.length)))) continue;
+
+        // Старые протоколы и статистика сыгранных матчей остаются на прежних именах.
+        for (const player of roster) {
+            const key = `${team.id}-${player.number}`;
+            const stats = playerStats[key];
+            if (!stats) continue;
+            if (stats.matches || stats.goals || stats.assists || stats.log?.length) {
+                const id = `euro-archive:${key}`;
+                playerStats[id] = { ...stats, id, archived: true };
+            }
+            delete playerStats[key];
+        }
+        const squad = buildBaseRoster(team.name, teamRatings[team.name] ?? source[0]);
+        state.rosters[team.name] = squad;
+        team.rating = rosterTeamRating(squad);
+        initTeamSquad(team, getSquad(team));
+        initTeamPlayerStats(team);
+    }
+}
+
 function loadGame(id = currentSlotId) {
     const data = readSave(id);
     if (!data) return false;
@@ -227,6 +255,7 @@ function loadGame(id = currentSlotId) {
             seriesProcessed: false, seasonRecorded: false, hallRecorded: false, museumRecorded: false
         });
         playerStats = data.playerStats;
+        upgradeEuroPlaceholderRosters();
         currentSlotId = id;
         return true;
     } catch (error) { return false; }

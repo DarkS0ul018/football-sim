@@ -62,11 +62,11 @@ function lineupPositionBonus(player, [line, x, y]) {
     const flank = y <= 32 ? 'L' : y >= 68 ? 'R' : '';
     const opposite = flank === 'L' ? 'R' : 'L';
     const matchFlank = suffix => detail === flank + suffix ? 5 : detail === opposite + suffix ? -5 : 0;
-    if (line === 'DEF') return flank && x >= 20 ? matchFlank('B') : detail === 'CB' ? 4 : 0;
+    if (line === 'DEF') return flank && x >= 20 ? (detail === 'FB' ? 3 : matchFlank('B')) : detail === 'CB' ? 4 : 0;
     if (line === 'FWD') {
         const central = detail === 'CF' || detail === 'SS';
-        if (flank) return central ? -2 : matchFlank('W');
-        return central ? 5 : detail === 'LW' || detail === 'RW' ? -3 : 0;
+        if (flank) return central ? -2 : detail === 'W' ? 3 : matchFlank('W');
+        return central ? 5 : ['LW', 'RW', 'W'].includes(detail) ? -3 : 0;
     }
     if (line !== 'MID') return 0;
     if (flank && x >= 40) return matchFlank('M') || matchFlank('W');
@@ -206,16 +206,16 @@ function updateFormAndMorale(p, num, report) {
 
 function initSquads() {
     state.squads = {};
-    state.teams.forEach(team => {
-        const players = {};
-        getTeamRoster(team.name, team.rating).forEach(p => {
-            players[p.number] = { fitness: 100, suspended: 0, yellowAcc: 0 };
-        });
-        // Каждый клуб начинает со своей привычной тактики (js/data/tactics.js)
-        const t = getClubTactics(team.name, team.rating);
-        state.squads[team.id] = { formation: t.formation, style: t.style, line: t.line, lineup: [], players };
-        state.squads[team.id].lineup = autoLineup(team);
+    state.teams.forEach(team => initTeamSquad(team));
+}
+
+function initTeamSquad(team, tactic = getClubTactics(team.name, team.rating)) {
+    const players = {};
+    getTeamRoster(team.name, team.rating).forEach(p => {
+        players[p.number] = { fitness: 100, suspended: 0, yellowAcc: 0 };
     });
+    state.squads[team.id] = { formation: tactic.formation, style: tactic.style, line: tactic.line, lineup: [], players };
+    state.squads[team.id].lineup = autoLineup(team);
 }
 
 function getSquad(team) {
