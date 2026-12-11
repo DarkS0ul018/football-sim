@@ -135,7 +135,7 @@ function openNextNationTournament(teamName) {
     const cups = HOME_CUPS.filter(c => c.nations && NATION_CUPS[c.type].names.includes(teamName));
     if (!cups.length) { notify('Эта сборная больше не участвует в турнирах — добавьте её в редакторе'); return; }
     openHomeSheet(`Следующий турнир · ${teamName}`, [
-        ...cups.map(c => ({ icon: c.icon, title: c.title, text: homeCupInfo(c).sub, run: () => startNationCareer(c, teamName) })),
+        ...cups.map(c => ({ icon: c.icon, title: c.title, text: homeCupSubtitle(c), run: () => startNationCareer(c, teamName) })),
         { icon: '🔁', title: 'Сменить сборную', text: 'Выбрать другую команду', minor: true, run: () => openModeSheet('career') }
     ]);
 }

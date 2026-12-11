@@ -2,30 +2,30 @@
 // Плитки турниров (в один клик) и режимов. Подробные настройки — экран «Свой турнир» (setup).
 
 const HOME_CUPS = [
-    { id: 'ucl', icon: '★', title: 'Лига чемпионов', cls: 'tile-ucl', type: 'world', ucl: true, euroCup: 'ucl',
-      sub: 'Новый формат: 36 клубов в общей таблице, 8 соперников, стыки за 1/8 и плей-офф до финала' },
-    { id: 'uel', icon: '🟠', title: 'Лига Европы', cls: 'tile-uel', type: 'mixed', euroCup: 'uel',
-      sub: '36 клубов · текущая или реалистичная жеребьёвка' },
-    { id: 'uecl', icon: '🟢', title: 'Лига конференций', cls: 'tile-uecl', type: 'mixed', euroCup: 'uecl',
-      sub: '36 клубов · 6 матчей общего этапа на команду, затем плей-офф' },
-    { id: 'ruscup', icon: '🏆', title: 'Кубок России', cls: 'tile-ruscup', type: 'rusall', rusCup: true,
-      sub: '16 клубов РПЛ и 16 клубов Первой лиги · один матч, хозяин — клуб из лиги ниже' },
-    { id: 'worldcup', icon: '🌍', title: 'Чемпионат мира', cls: 'tile-wc', type: 'worldcup', nations: true },
-    { id: 'euro', icon: '⭐', title: 'Чемпионат Европы', cls: 'tile-euro', type: 'euro', nations: true },
-    { id: 'copa', icon: '🌎', title: 'Кубок Америки', cls: 'tile-copa', type: 'copa', nations: true },
-    { id: 'clubs', icon: '🏆', title: 'Еврокубок', cls: 'tile-clubs', type: 'world', sub: '32 европейских клуба · группы и плей-офф в два матча',
+    { id: 'ucl', icon: '★', title: 'Лига чемпионов', type: 'world', euroCup: 'ucl',
+      sub: '36 клубов · 8 туров и плей-офф' },
+    { id: 'uel', icon: '🟠', title: 'Лига Европы', type: 'mixed', euroCup: 'uel',
+      sub: '36 клубов · 8 туров и плей-офф' },
+    { id: 'uecl', icon: '🟢', title: 'Лига конференций', type: 'mixed', euroCup: 'uecl',
+      sub: '36 клубов · 6 туров и плей-офф' },
+    { id: 'ruscup', icon: '🏆', title: 'Кубок России', type: 'rusall', rusCup: true,
+      sub: 'Клубы РПЛ и Первой лиги · матчи на вылет' },
+    { id: 'worldcup', icon: '🌍', title: 'Чемпионат мира', type: 'worldcup', nations: true },
+    { id: 'euro', icon: '⭐', title: 'Чемпионат Европы', type: 'euro', nations: true },
+    { id: 'copa', icon: '🌎', title: 'Кубок Америки', type: 'copa', nations: true },
+    { id: 'clubs', icon: '🏆', title: 'Еврокубок', type: 'world', sub: '32 европейских клуба · группы и плей-офф в два матча',
       settings: { mode: 'groups', count: 32, groupLegs: 2, playoffLegs: 2 } },
-    { id: 'clubwc', icon: '🌐', title: 'Клубный чемпионат мира', cls: 'tile-cwc', type: 'clubwc', sub: '32 клуба со всех континентов · Месси, Роналду и Европа',
+    { id: 'clubwc', icon: '🌐', title: 'Клубный чемпионат мира', type: 'clubwc', sub: '32 клуба со всех континентов · группы и плей-офф',
       settings: { mode: 'groups', count: 32, groupLegs: 1, playoffLegs: 1 } },
-    { id: 'rpl', icon: '🏟️', title: 'Российская Премьер-лига', cls: 'tile-rpl', type: 'russia', sub: '16 клубов · два круга',
+    { id: 'rpl', icon: '🏟️', title: 'Российская Премьер-лига', type: 'russia', sub: '16 клубов · два круга',
       settings: { mode: 'league', count: 16, groupLegs: 2, playoffLegs: 1 } },
-    { id: 'superru', icon: '🥇', title: 'Суперкубок России', cls: 'tile-rpl', type: 'russia', superCup: 'ru', sub: 'Чемпион РПЛ против обладателя кубка того же сезона. При дубле играет второе место РПЛ' },
-    { id: 'superuefa', icon: '🌟', title: 'Суперкубок УЕФА', cls: 'tile-ucl', type: 'world', superCup: 'uefa', sub: 'Один матч: победитель Лиги чемпионов против победителя Лиги Европы' },
-    { id: 'leaguecup', icon: '🏅', title: 'Кубок Лиги', cls: 'tile-ruscup', type: 'russia', titled: true, sub: '16 клубов РПЛ · группы по 4 команды и плей-офф в два матча',
+    { id: 'superru', icon: '🥇', title: 'Суперкубок России', type: 'russia', superCup: 'ru', sub: 'Чемпион РПЛ против обладателя кубка того же сезона. При дубле играет второе место РПЛ' },
+    { id: 'superuefa', icon: '🌟', title: 'Суперкубок УЕФА', type: 'world', superCup: 'uefa', sub: 'Один матч: победитель Лиги чемпионов против победителя Лиги Европы' },
+    { id: 'leaguecup', icon: '🏅', title: 'Кубок Лиги', type: 'russia', titled: true, sub: '16 клубов РПЛ · группы по 4 команды и плей-офф в два матча',
       settings: { mode: 'groups', count: 16, groupLegs: 1, playoffLegs: 2 } },
-    { id: 'legends', icon: '🏛️', title: 'Турнир легенд', cls: 'tile-legends', type: 'legends', sub: '16 великих составов разных лет: Милан-89, Барселона-09, МЮ-99, Зенит-08, ЦСКА-05… · группы и плей-офф',
+    { id: 'legends', icon: '🏛️', title: 'Турнир легенд', type: 'legends', sub: '16 легендарных составов · группы и плей-офф',
       settings: { mode: 'groups', count: 16, groupLegs: 1, playoffLegs: 1 } },
-    { id: 'mixed', icon: '⚔️', title: 'Россия против Европы', cls: 'tile-mixed', type: 'mixed', sub: '16 клубов РПЛ и Европы · группы и плей-офф',
+    { id: 'mixed', icon: '⚔️', title: 'Россия против Европы', type: 'mixed', sub: '16 клубов РПЛ и Европы · группы и плей-офф',
       settings: { mode: 'groups', count: 16, groupLegs: 1, playoffLegs: 2 } }
 ];
 
@@ -47,16 +47,23 @@ const HOME_SERIES_SUBS = {
     fra: `${TOP5_LEAGUES.fra.teams.length} клубов · таблица и два круга`
 };
 
-function homeCupInfo(c) {
-    if (c.nations) {
-        const cup = NATION_CUPS[c.type];
-        return { sub: `${cup.count} ${cup.count === 24 || cup.count === 32 ? 'сборные' : 'сборных'} · группы и плей-офф`,
-            teams: [...cup.names].sort((a, b) => (teamRatings[b] ?? 0) - (teamRatings[a] ?? 0)) };
-    }
-    if (c.euroCup) return { sub: c.sub, teams: euroCupParticipants(c.euroCup) };
-    if (c.rusCup) return { sub: c.sub, teams: getTeamsData('russia').names };
-    const data = getTeamsData(c.type);
-    return { sub: c.sub, teams: [...data.names].sort((a, b) => (teamRatings[b] ?? 0) - (teamRatings[a] ?? 0)) };
+const HOME_CUP_GROUPS = { europe: 'Еврокубки', nations: 'Сборные', russia: 'Россия', other: 'Другие турниры' };
+const HOME_SEASON_GROUPS = [
+    { title: 'Национальные лиги', ids: ['eng', 'esp', 'ita', 'ger', 'fra', 'rpl'] },
+    { title: 'Международные турниры', ids: ['euro', 'nations', 'copa'] }
+];
+const HOME_COMPETITION_MARKS = new Set(['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
+    'rpl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra']);
+
+function homeCupSubtitle(c) {
+    if (!c.nations) return c.sub;
+    const { count } = NATION_CUPS[c.type];
+    return `${count} ${[24, 32].includes(count) ? 'сборные' : 'сборных'} · группы и плей-офф`;
+}
+
+function homeCompetitionMark(id) {
+    return HOME_COMPETITION_MARKS.has(id) ? `<img src="assets/competitions/${id}.png" alt="" decoding="async" width="72" height="72">`
+        : icon(id === 'nations' ? 'flag' : 'trophy', 24);
 }
 
 function cupCategory(c) {
@@ -68,15 +75,23 @@ function cupCategory(c) {
 
 function filterHomeCups() {
     const category = $('home-cup-filters').querySelector('[aria-pressed="true"]').dataset.category;
-    $('home-cups').querySelectorAll('[data-cup]').forEach(tile => {
-        tile.hidden = category !== 'all' && tile.dataset.category !== category;
+    $('home-cups').querySelectorAll('[data-cup-group]').forEach(group => {
+        group.hidden = category !== 'all' && group.dataset.cupGroup !== category;
     });
 }
 
-function openHomeCatalog() {
-    const title = $('home-catalog-title');
-    title.focus({ preventScroll: true });
-    title.scrollIntoView({ block: 'start' });
+function showHomeSection(id, jump = false) {
+    for (const button of $('home-section-nav').querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.dataset.homeSection === id));
+    }
+    for (const panel of $('screen-home').querySelectorAll('[data-home-panel]')) {
+        panel.hidden = panel.dataset.homePanel !== id;
+        if (!panel.hidden && jump) {
+            const heading = panel.querySelector('h2');
+            heading.focus({ preventScroll: true });
+            heading.scrollIntoView({ block: 'start' });
+        }
+    }
 }
 
 function initEntryScreen() {
@@ -108,26 +123,18 @@ function initEntryScreen() {
     document.body.classList.add('entry-open');
 }
 
-function homeCrestRow(names) {
-    return names.slice(0, 5).map(name => {
-        const emoji = (worldTeams.names.includes(name) ? worldTeams.emojis[worldTeams.names.indexOf(name)]
-            : russianTeams.emojis[russianTeams.names.indexOf(name)]) || '';
-        return `<span class="ht-crest" title="${escapeHtml(name)}">${crestHtml({ name, emoji }, 'sm')}</span>`;
-    }).join('');
+function homeCompetitionCard(kind, id, brand, title, caption, featured = false) {
+    return `<button type="button" class="competition-card${featured ? ' competition-featured' : ''}" data-${kind}="${id}" data-brand="${brand}">
+        <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(brand)}</span>
+        <span class="competition-copy"><b>${title}</b><small>${caption}</small></span>
+        <span class="competition-arrow" aria-hidden="true">→</span>
+    </button>`;
 }
 
 function renderHome() {
-    // Шапка: сколько всего в игре
-    const nations = typeof NATIONS !== 'undefined' ? Object.keys(NATIONS).length : 0;
-    const clubs = worldTeams.names.length + russianTeams.names.length;
-    const players = ['world', 'russia'].reduce((a, t) => a + Object.values(SQUADS[t] || {}).reduce((s, sq) => s + Object.values(sq).flat().length, 0), 0);
-    $('home-chips').innerHTML = [`${clubs} клубов`, `${nations} сборных`, `${players}+ игроков`].map(t => `<span>${t}</span>`).join('');
-
-    // Продолжить — последнее сохранение; все остальные — в «Моих сохранениях» ниже
-    const slots = readSlotIndex();
-    const last = slots[0];
+    const [last, ...older] = readSlotIndex();
     $('home-hero').classList.toggle('has-resume', !!last);
-    $('home-resume').style.display = last ? '' : 'none';
+    $('home-resume').hidden = !last;
     if (last) {
         setText('home-resume-label', last.series ? 'Продолжить сезон' : 'Продолжить турнир');
         setText('home-resume-title', last.title);
@@ -137,49 +144,39 @@ function renderHome() {
         const d = new Date(t);
         return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
     };
-    $('home-saves').innerHTML = slots.length > 1 ? `<h2 class="home-section-title">Мои сохранения</h2>
-        <div class="home-saves">${slots.map(s => `<div class="hs-save" data-slot="${s.id}">
-            <span class="hss-icon">${s.series ? '🔁' : '🏆'}</span>
+    const savesOpen = $('home-saves').querySelector('details')?.open;
+    $('home-saves').innerHTML = older.length ? `<details class="season-saves"${savesOpen ? ' open' : ''}>
+        <summary>Другие сохранения <span>${older.length}</span></summary>
+        <div class="home-saves">${older.map(s => `<div class="hs-save" data-slot="${escapeHtml(s.id)}">
             <span class="hss-text"><b>${escapeHtml(s.title)}</b><small class="muted">${escapeHtml(s.details || '')} · ${when(s.savedAt)}</small></span>
-            <button type="button" class="btn-primary hss-go" data-act="go">▶</button>
-            <button type="button" class="btn-secondary hss-del" data-act="del" title="Удалить">🗑️</button>
-        </div>`).join('')}</div>` : '';
+            <button type="button" class="btn-primary hss-go" data-act="go" aria-label="Продолжить: ${escapeHtml(s.title)}">▶</button>
+            <button type="button" class="btn-secondary hss-del" data-act="del" aria-label="Удалить: ${escapeHtml(s.title)}">🗑️</button>
+        </div>`).join('')}</div></details>` : '';
 
-    // Турниры
-    $('home-cups').innerHTML = HOME_CUPS.map(c => {
-        const info = homeCupInfo(c);
-        const recent = (() => { try { return localStorage.getItem('footballSimPro.lastTile'); } catch (e) { return null; } })() === c.id;
-        return `<button type="button" class="home-tile ${c.cls}${recent ? ' recent' : ''}" data-cup="${c.id}" data-category="${cupCategory(c)}">
-            <span class="ht-icon">${c.icon}</span>
-            <span class="ht-title">${c.title}</span>
-            <span class="ht-sub">${info.sub}</span>
-            <span class="ht-crests">${homeCrestRow(info.teams)}</span>
-            <span class="ht-go">→</span>
-        </button>`;
-    }).join('');
+    $('home-cups').innerHTML = Object.entries(HOME_CUP_GROUPS).map(([id, title]) =>
+        `<section class="competition-group" data-cup-group="${id}"><h3>${title}</h3>
+            <div class="competition-grid">${HOME_CUPS.filter(c => cupCategory(c) === id)
+                .map(c => homeCompetitionCard('cup', c.id, c.id, c.title, homeCupSubtitle(c), !!c.euroCup)).join('')}</div>
+        </section>`).join('');
     filterHomeCups();
 
-    // Серии
-    $('home-series').innerHTML = Object.entries(SERIES_TYPES).map(([id, t]) => `<button type="button" class="home-tile tile-series-${id}" data-series="${id}">
-        <span class="ht-icon">${t.icon}</span>
-        <span class="ht-title">${t.title}</span>
-        <span class="ht-sub">${HOME_SERIES_SUBS[id] || ''}</span>
-        <span class="ht-go">→</span>
-    </button>`).join('');
+    $('home-series').innerHTML = HOME_SEASON_GROUPS.map(({ title, ids }) =>
+        `<section class="competition-group"><h3>${title}</h3><div class="competition-grid">
+            ${ids.map(id => homeCompetitionCard('series', id, id === 'euro' ? 'ucl' : id,
+                SERIES_TYPES[id].title, HOME_SERIES_SUBS[id])).join('')}
+        </div></section>`).join('');
 
-    // Режимы
     const modes = [
-        { id: 'simulator', icon: icon('play', 30), title: 'Симулятор', sub: 'Выберите соревнование и смотрите матчи' },
-        { id: 'career', icon: icon('briefcase', 30), title: 'Карьера', sub: 'Клуб сезон за сезоном или сборная на ЧМ и ЧЕ' },
-        { id: 'duo', icon: icon('users', 30), title: 'Вдвоём', sub: 'Каждый за свою команду на одном устройстве' },
-        { id: 'custom', icon: icon('sliders', 30), title: 'Свой турнир', sub: 'Любой формат, число команд, свои участники' },
-        { id: 'editor', icon: icon('edit', 30), title: 'Редактор', sub: 'Составы, рейтинги, эмблемы, свои команды и сборные' }
+        { id: 'career', icon: 'briefcase', title: 'Карьера', sub: 'Управлять клубом или сборной' },
+        { id: 'duo', icon: 'users', title: 'Вдвоём', sub: 'Две команды на одном устройстве' },
+        { id: 'custom', icon: 'sliders', title: 'Свой турнир', sub: 'Формат и участники на ваш выбор' },
+        { id: 'editor', icon: 'edit', title: 'Редактор команд', sub: 'Составы, рейтинги и эмблемы' },
+        { id: 'settings', icon: 'gear', title: 'Настройки', sub: 'Тема, звук и резервные копии' }
     ];
-    $('home-modes').innerHTML = modes.map(m => `<button type="button" class="home-tile home-mode" data-mode="${m.id}">
-        <span class="ht-icon">${m.icon}</span>
-        <span class="ht-title">${m.title}</span>
-        <span class="ht-sub">${m.sub}</span>
-        <span class="ht-go">→</span>
+    $('home-modes').innerHTML = modes.map(m => `<button type="button" class="season-tool" data-mode="${m.id}">
+        <span class="season-tool-icon">${icon(m.icon, 20)}</span>
+        <span class="season-tool-copy"><b>${m.title}</b><small>${m.sub}</small></span>
+        <span class="season-tool-arrow" aria-hidden="true">›</span>
     </button>`).join('');
 
     // Зал славы — на главной
@@ -189,13 +186,13 @@ function renderHome() {
 }
 
 // ----- Окно «Как играем?» -----
-function openHomeSheet(title, items) {
+function openHomeSheet(title, items, brand = '') {
     document.querySelector('.home-sheet-overlay')?.remove();
     const el = document.createElement('div');
     el.className = 'confirm-overlay home-sheet-overlay';
     el.innerHTML = `<div class="confirm-box home-sheet" role="dialog" aria-modal="true">
         <button type="button" class="pc-close" title="Закрыть">✕</button>
-        <h3>${title}</h3>
+        <h3>${brand ? `<span class="sheet-competition-mark" data-brand="${brand}" aria-hidden="true">${homeCompetitionMark(brand)}</span>` : ''}${title}</h3>
         <div class="hs-list">${items.map((it, i) => `<button type="button" class="hs-item ${it.minor ? 'hs-minor' : ''}" data-i="${i}">
             <span class="hs-icon">${it.icon}</span>
             <span class="hs-text"><b>${it.title}</b>${it.text ? `<small>${it.text}</small>` : ''}</span>
@@ -243,17 +240,17 @@ function startHomePreset(cup, gameMode) {
 
 function openCupSheet(cup) {
     const modes = ['simulator', 'career', 'duo'];
-    openHomeSheet(`${cup.icon} ${cup.title}`, [
+    openHomeSheet(cup.title, [
         ...modes.map(m => ({ ...HOME_MODES[m], ...(cup.nations && m === 'career' ? { title: 'Играть за сборную', text: 'Выберите сборную: состав, тактика, решения по ходу матча' } : {}), run: () => startHomePreset(cup, m) })),
         ...(cup.euroCup || cup.rusCup || cup.superCup ? [] : [{ icon: '⚙️', title: 'Настроить подробно', text: 'Формат, участники, число матчей', minor: true,
           run: () => { applyHomePreset(cup, 'simulator'); showScreen('setup'); } }])
-    ]);
+    ], cup.id);
 }
 
 function openModeSheet(gameMode) {
     const list = HOME_CUPS;
     openHomeSheet(gameMode === 'career' ? '👔 Где начнём карьеру?' : '👥 Во что играем вдвоём?',
-        list.map(c => ({ icon: c.icon, title: c.title, text: homeCupInfo(c).sub, run: () => startHomePreset(c, gameMode) })));
+        list.map(c => ({ icon: c.icon, title: c.title, text: homeCupSubtitle(c), run: () => startHomePreset(c, gameMode) })));
 }
 
 function goHome() {
@@ -263,6 +260,7 @@ function goHome() {
 
 function openHomeHistory() {
     if (!screens.home.classList.contains('active')) goHome();
+    showHomeSection('archive');
     renderHallTab('recent');
     const hall = $('hall-card');
     hall.open = true;
@@ -289,19 +287,14 @@ function initHome() {
         const t = e.target.closest('[data-mode]');
         if (!t) return;
         const m = t.dataset.mode;
-        if (m === 'simulator') openHomeCatalog();
-        else if (m === 'career' || m === 'duo') openModeSheet(m);
+        if (m === 'career' || m === 'duo') openModeSheet(m);
         else if (m === 'custom') showScreen('setup');
         else if (m === 'editor') { editor.returnTo = 'home'; openEditor(); }
+        else if (m === 'settings') openSettings();
     });
     $('screen-home').addEventListener('click', e => {
-        const b = e.target.closest('[data-home-quick]');
-        if (!b) return;
-        const target = b.dataset.homeQuick;
-        if (target === 'settings') openSettings();
-        else if (target === 'tournaments') openHomeCatalog();
-        else if (target === 'series') $('home-series').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        else if (target === 'history') openHomeHistory();
+        const b = e.target.closest('[data-home-section]');
+        if (b) showHomeSection(b.dataset.homeSection, b.hasAttribute('data-home-jump'));
     });
     $('btn-home-resume').onclick = () => resumeTournament();
     $('btn-home-next').onclick = () => quickNextMatch();
@@ -333,7 +326,7 @@ function openEuroDrawSheet(cup, gameMode) {
         { icon: '🎲', title: 'Текущая', text: 'Привычный состав игры, корзины по рейтингу и прежние правила.', run: () => startEuroCup(cup.euroCup, gameMode, 'classic') },
         { icon: '🏟️', title: `Реалистичная · ${EURO_DRAW_SEASON}`, text: 'Официальные участники и корзины, квоты и ограничения по ассоциациям.', run: () => startEuroCup(cup.euroCup, gameMode, 'realistic') },
         { icon: '←', title: 'Назад к режимам', minor: true, run: () => openCupSheet(cup) }
-    ]);
+    ], cup.id);
 }
 
 function startEuroCup(id, gameMode, euroDraw = 'classic') {

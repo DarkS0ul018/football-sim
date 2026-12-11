@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="css/design.css">
     <link rel="stylesheet" href="css/season-center.css">
     <link rel="stylesheet" href="css/broadcast.css">
+    <link rel="stylesheet" href="css/home-menu.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -56,19 +57,13 @@
     <main class="app-container">
         <!-- ЭКРАН 0: ГЛАВНОЕ МЕНЮ -->
         <section id="screen-home" class="screen active">
-            <div id="home-hero" class="home-hero">
-                <div class="home-pitch" aria-hidden="true">
-                    <span class="hp-line hp-mid"></span><span class="hp-circle"></span>
-                    <span class="hp-box hp-box-l"></span><span class="hp-box hp-box-r"></span>
-                    <span class="hp-ball">⚽</span><span class="hp-sweep"></span>
-                </div>
-                <div class="home-hero-text">
-                    <span class="kicker">Сезон 2026/27</span>
+            <div id="home-hero" class="season-banner">
+                <div class="season-banner-copy">
+                    <p class="season-edition">Football Sim Pro <span>2026/27</span></p>
                     <h1 id="home-title" tabindex="-1">Сезонный центр</h1>
-                    <p class="subtitle" id="home-subtitle">Выберите режим, продолжите сезон или откройте историю своих турниров.</p>
-                    <div class="home-chips" id="home-chips"></div>
+                    <button id="btn-home-new" class="season-new" type="button" data-home-section="tournaments" data-home-jump>Выбрать турнир <span aria-hidden="true">↓</span></button>
                 </div>
-                <div id="home-resume" class="home-resume" style="display:none;">
+                <div id="home-resume" class="season-resume" hidden>
                     <div class="hr-info">
                         <span class="hr-label" id="home-resume-label">Продолжить</span>
                         <b id="home-resume-title"></b>
@@ -76,40 +71,51 @@
                     </div>
                     <div class="hr-actions">
                         <button id="btn-home-resume" class="btn-primary" type="button"><span class="btn-text">▶ Продолжить</span></button>
-                        <button id="btn-home-next" class="btn-secondary" type="button" title="Сразу к следующему матчу"><span class="btn-text">⚽ Следующий матч</span></button>
-                        <button id="btn-home-discard" class="btn-secondary" type="button" title="Удалить сохранённый турнир">🗑️</button>
+                        <button id="btn-home-next" class="btn-secondary" type="button">Следующий матч</button>
+                        <button id="btn-home-discard" class="btn-secondary" type="button" aria-label="Удалить сохранённый турнир" title="Удалить сохранённый турнир">🗑️</button>
                     </div>
                 </div>
-                <nav class="home-quick" aria-label="Быстрые действия">
-                    <button type="button" data-home-quick="tournaments">⚽ <span>Новый турнир</span></button>
-                    <button type="button" data-home-quick="series">🔁 <span>Сезоны</span></button>
-                    <button type="button" data-home-quick="history">📜 <span>История</span></button>
-                    <button type="button" data-home-quick="settings">⚙️ <span>Настройки</span></button>
-                </nav>
             </div>
 
-            <div id="home-saves"></div>
+            <nav class="season-nav" id="home-section-nav" aria-label="Сезонный центр">
+                <button type="button" data-home-section="tournaments" aria-controls="home-catalog" aria-pressed="true">Турниры</button>
+                <button type="button" data-home-section="series" aria-controls="home-series-panel" aria-pressed="false">Сезоны</button>
+                <button type="button" data-home-section="archive" aria-controls="home-archive" aria-pressed="false">Архив</button>
+            </nav>
 
-            <h2 class="home-section-title">Режимы игры</h2>
-            <div id="home-modes" class="home-tiles home-tiles-modes"></div>
-
-            <h2 class="home-section-title">Сезоны с продолжением</h2>
-            <div id="home-series" class="home-tiles home-tiles-series"></div>
-
-            <section id="home-catalog" aria-labelledby="home-catalog-title">
-                <h2 id="home-catalog-title" tabindex="-1" class="home-section-title">Соревнования</h2>
-                <div id="home-cup-filters" class="cup-filters" role="group" aria-label="Виды соревнований">
-                    <button type="button" data-category="all" aria-pressed="true">Все</button>
-                    <button type="button" data-category="europe" aria-pressed="false">Еврокубки</button>
-                    <button type="button" data-category="russia" aria-pressed="false">Россия</button>
-                    <button type="button" data-category="nations" aria-pressed="false">Сборные</button>
-                    <button type="button" data-category="other" aria-pressed="false">Другие</button>
+            <div class="season-layout">
+                <div class="season-main">
+                    <section id="home-catalog" data-home-panel="tournaments" aria-labelledby="home-catalog-title">
+                        <div class="season-heading-row">
+                            <h2 id="home-catalog-title" class="season-heading" tabindex="-1">Выбор турнира</h2>
+                            <div id="home-cup-filters" class="cup-filters" role="group" aria-label="Виды соревнований">
+                                <button type="button" data-category="all" aria-pressed="true">Все</button>
+                                <button type="button" data-category="europe" aria-pressed="false">Еврокубки</button>
+                                <button type="button" data-category="russia" aria-pressed="false">Россия</button>
+                                <button type="button" data-category="nations" aria-pressed="false">Сборные</button>
+                                <button type="button" data-category="other" aria-pressed="false">Другие</button>
+                            </div>
+                        </div>
+                        <div id="home-cups"></div>
+                    </section>
+                    <section id="home-series-panel" data-home-panel="series" aria-labelledby="home-series-title" hidden>
+                        <h2 id="home-series-title" class="season-heading" tabindex="-1">Сезоны с продолжением</h2>
+                        <div id="home-series"></div>
+                    </section>
+                    <section id="home-archive" data-home-panel="archive" aria-labelledby="home-archive-title" hidden>
+                        <h2 id="home-archive-title" class="season-heading" tabindex="-1">Архив игры</h2>
+                        <div id="home-hall-slot"></div>
+                        <div id="home-ach" class="home-ach"></div>
+                    </section>
                 </div>
-                <div id="home-cups" class="home-tiles home-tiles-cups"></div>
-            </section>
-
-            <div id="home-ach" class="home-ach"></div>
-            <div id="home-hall-slot"></div>
+                <aside class="season-rail" aria-label="Быстрые действия">
+                    <div id="home-saves"></div>
+                    <section class="season-tools" aria-labelledby="home-tools-title">
+                        <h2 id="home-tools-title">Быстрый доступ</h2>
+                        <div id="home-modes"></div>
+                    </section>
+                </aside>
+            </div>
         </section>
 
         <!-- ЭКРАН 1: НАСТРОЙКИ -->
@@ -242,7 +248,7 @@
                     </div>
 
                     <details id="hall-card" class="card hall-card">
-                        <summary>🏛️ Зал славы <span id="hall-count" class="muted"></span></summary>
+                        <summary>🏛️ История турниров <span id="hall-count" class="muted"></span></summary>
                         <div id="hall-content"></div>
                     </details>
                 </aside>

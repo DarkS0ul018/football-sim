@@ -1,0 +1,241 @@
+/* Сезонный центр — главное меню */
+.season-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    min-height: 214px;
+    gap: 20px;
+    padding: clamp(24px, 3.8vw, 46px);
+    border: 1px solid #416957;
+    border-radius: 22px;
+    color: #f4faf2;
+    background: linear-gradient(90deg, #0d211a 0%, #0d211af5 30%, #0d211a7d 74%, #0d211a45),
+        var(--stadium-photo) center 52% / cover, #10271e;
+}
+.season-banner.has-resume { grid-template-columns: minmax(0, 1fr) minmax(300px, .75fr); }
+.season-edition { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; color: #d3e2d6; font-size: .79rem; font-weight: 650; }
+.season-edition span { border-inline-start: 1px solid #79a28b; padding-inline-start: 13px; color: #d0f7a4; }
+.season-banner h1 {
+    margin: 8px 0 20px;
+    color: inherit;
+    font: 600 clamp(2.25rem, 5vw, 4.1rem)/1.04 var(--font-display);
+    letter-spacing: -.025em;
+}
+#screen-home :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+.season-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 44px;
+    padding: 9px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: #cef69a;
+    color: #18251b;
+    font: 700 .88rem var(--font-body);
+    cursor: pointer;
+}
+.season-new:hover { background: #e4ffbd; }
+.season-resume {
+    display: grid;
+    gap: 12px;
+    padding: 17px;
+    border: 1px solid #7fa68c;
+    border-radius: 14px;
+    background: #11291fee;
+    min-width: 0;
+}
+.season-resume[hidden] { display: none; }
+.season-resume .hr-info { gap: 4px; overflow-wrap: anywhere; }
+.season-resume .hr-label { color: #d0f7a4; }
+.season-resume .hr-info .muted { color: #d6e5d8; }
+.season-resume .hr-actions { flex-wrap: wrap; }
+.season-resume .hr-actions button { min-height: 40px; padding: 8px 12px; }
+.season-resume .btn-secondary { background: #254136; color: #f3fbf5; border-color: #668879; }
+.season-resume .btn-secondary:hover { background: #345548; }
+
+.season-nav {
+    display: flex;
+    gap: clamp(12px, 2.8vw, 34px);
+    border-block-end: 1px solid var(--line);
+    margin: 10px 0 24px;
+}
+.season-nav button {
+    min-height: 51px;
+    padding: 10px 12px 8px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font: 650 1rem var(--font-body);
+}
+.season-nav button:hover, .season-nav [aria-pressed="true"] { color: var(--text); }
+.season-nav [aria-pressed="true"] { border-color: var(--accent); }
+.season-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(225px, 265px); gap: clamp(16px, 3vw, 36px); align-items: start; }
+.season-main, .season-rail { min-width: 0; }
+.season-rail { display: grid; gap: 12px; }
+.season-heading-row { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-block-end: 18px; }
+.season-heading { margin: 0; color: var(--text); font: 600 clamp(1.42rem, 2.2vw, 2rem)/1.15 var(--font-display); scroll-margin-top: 85px; }
+.season-heading-row .cup-filters { margin: 0; gap: 5px; }
+.season-heading-row .cup-filters button { min-height: 36px; padding: 5px 10px; font-size: .77rem; }
+.season-heading-row .cup-filters [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.competition-group { margin: 0 0 21px; }
+.season-heading + #home-series { margin-top: 20px; }
+.competition-group h3 { margin: 0 0 10px; color: var(--muted); font: 660 .84rem var(--font-body); }
+.competition-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+
+[data-brand="ucl"] { --competition-ink: #315edb; --competition-bg: #142a70; --competition-light: #6b95ff; }
+[data-brand="uel"] { --competition-ink: #da6a32; --competition-bg: #321a15; --competition-light: #fc8142; }
+[data-brand="uecl"] { --competition-ink: #19a869; --competition-bg: #0c362b; --competition-light: #25d996; }
+[data-brand="superuefa"] { --competition-ink: #6554b6; }
+[data-brand="worldcup"] { --competition-ink: #547caf; }
+[data-brand="euro"] { --competition-ink: #a83c83; }
+[data-brand="copa"], [data-brand="esp"], [data-brand="ruscup"] { --competition-ink: #c6404b; }
+[data-brand="rpl"], [data-brand="ger"], [data-brand="superru"] { --competition-ink: #b62d42; }
+[data-brand="eng"] { --competition-ink: #853abc; }
+[data-brand="ita"], [data-brand="fra"] { --competition-ink: #3b6dc6; }
+[data-brand="clubwc"] { --competition-ink: #aa843b; }
+
+.competition-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) 12px;
+    align-items: center;
+    gap: 10px;
+    min-height: 98px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-inline-start: 3px solid var(--competition-ink, var(--line));
+    border-radius: 13px;
+    color: var(--text);
+    background: var(--surface);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.competition-card:hover, .season-tool:hover { border-color: var(--accent); background: var(--surface-2); }
+.competition-card:focus-visible, .season-tool:focus-visible, .season-nav button:focus-visible, .season-new:focus-visible {
+    outline: 2px solid var(--info);
+    outline-offset: 3px;
+}
+.competition-mark, .sheet-competition-mark {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    padding: 6px;
+    border-radius: 9px;
+    color: var(--text-2);
+    background: color-mix(in srgb, var(--competition-ink, var(--accent)) 14%, var(--surface-2));
+}
+.competition-mark img, .sheet-competition-mark img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.competition-mark:has(img), .sheet-competition-mark:has(img) { background: #f4f4f7; }
+.competition-mark img[src$="/copa.png"], .sheet-competition-mark img[src$="/copa.png"] { background: #14244b; padding: 3px; border-radius: 3px; }
+.competition-copy, .season-tool-copy { display: grid; gap: 4px; min-width: 0; }
+.competition-copy b, .season-tool-copy b { font-size: .89rem; line-height: 1.24; overflow-wrap: anywhere; }
+.competition-copy small, .season-tool-copy small { color: var(--muted); font-size: .74rem; line-height: 1.35; }
+.competition-arrow { color: var(--muted); font-weight: 650; }
+.competition-featured {
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    grid-template-rows: 76px auto;
+    min-height: 169px;
+    padding: 15px;
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--competition-light) 70%, var(--competition-bg));
+    border-inline-start-width: 1px;
+    background: radial-gradient(ellipse at 86% 9%, color-mix(in srgb, var(--competition-light) 36%, transparent), transparent 68%), var(--competition-bg);
+    color: #fff;
+}
+.competition-featured:hover { background-color: var(--competition-bg); }
+.competition-featured::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    content: "";
+    pointer-events: none;
+    background: repeating-radial-gradient(ellipse at 110% -10%, transparent 0 17px, #ffffff20 18px 19px, transparent 20px 34px);
+    mask-image: linear-gradient(116deg, transparent 10%, #000);
+}
+.competition-featured[data-brand="uel"]::before {
+    background: repeating-linear-gradient(124deg, transparent 0 21px, #ff935841 22px 24px, transparent 25px 48px);
+}
+.competition-featured[data-brand="uecl"]::before {
+    background: repeating-linear-gradient(148deg, transparent 0 20px, #45edac49 21px 23px, transparent 24px 48px);
+    transform: translateX(13%);
+}
+.competition-featured .competition-mark { width: 82px; height: 70px; padding: 7px; grid-column: 1; border-radius: 9px; }
+.competition-featured .competition-copy { grid-column: 1; align-self: end; }
+.competition-featured .competition-copy b { font: 600 clamp(1rem, 1.7vw, 1.35rem)/1.13 var(--font-display); }
+.competition-featured :is(.competition-copy small, .competition-arrow) { color: #f1f3fc; }
+.competition-featured .competition-arrow { grid-column: 2; align-self: end; font-size: 1.18rem; }
+.home-sheet .sheet-competition-mark { display: inline-grid; margin-inline-end: 10px; vertical-align: middle; }
+
+.season-tools, .season-saves {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+}
+.season-tools h2 { margin: 2px 6px 9px; font: 600 1.24rem var(--font-display); }
+#home-modes { display: grid; gap: 4px; }
+.season-tool {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 10px;
+    gap: 9px;
+    align-items: center;
+    min-height: 57px;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+}
+.season-tool-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); }
+.season-tool-arrow { color: var(--muted); font-size: 1.25rem; }
+.season-saves summary { padding: 4px; cursor: pointer; color: var(--text); font-size: .85rem; font-weight: 700; }
+.season-saves summary span { float: inline-end; color: var(--muted); }
+.season-saves .home-saves { margin: 10px 0 0; }
+.season-saves .hs-save { flex-wrap: wrap; padding: 8px; }
+.season-saves .hss-text { flex-basis: 100%; overflow-wrap: anywhere; }
+.season-saves .hs-save button { min-height: 38px; }
+#home-archive .season-heading { margin-bottom: 16px; }
+#home-hall-slot .hall-card { margin-bottom: 14px; }
+
+@media (max-width: 1060px) {
+    .competition-card:not(.competition-featured) { grid-template-columns: 40px minmax(0, 1fr); gap: 8px; }
+    .competition-card:not(.competition-featured) .competition-mark { width: 40px; height: 40px; }
+    .competition-card:not(.competition-featured) .competition-arrow { display: none; }
+}
+@media (max-width: 825px) {
+    .season-layout { grid-template-columns: minmax(0, 1fr); }
+    .season-rail { grid-row: 1; }
+    #home-modes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .season-tool { grid-template-columns: 1fr; justify-items: center; align-content: start; text-align: center; gap: 5px; }
+    .season-tool-copy small, .season-tool-arrow { display: none; }
+    .season-tools { padding: 8px; }
+    .season-tools h2 { font-size: 1.02rem; margin-bottom: 4px; }
+}
+@media (max-width: 565px) {
+    .season-banner, .season-banner.has-resume { grid-template-columns: minmax(0, 1fr); min-height: 174px; padding: 20px; background-position: center, 61% 50%; }
+    .season-banner h1 { margin-bottom: 15px; }
+    .season-banner.has-resume .season-new { display: none; }
+    .season-nav { justify-content: space-between; margin: 6px 0 14px; gap: 5px; }
+    .season-nav button { min-height: 44px; padding-inline: 8px; }
+    .season-heading-row .cup-filters button { padding-inline: 8px; }
+    .competition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .competition-featured { grid-column: 1 / -1; grid-template-columns: 64px minmax(0, 1fr) 20px; grid-template-rows: auto; min-height: 86px; padding: 10px 13px; }
+    .competition-featured .competition-mark { width: 62px; height: 61px; }
+    .competition-featured .competition-copy { grid-column: 2; align-self: center; }
+    .competition-featured .competition-arrow { grid-column: 3; align-self: center; }
+    .competition-featured .competition-copy b { font-size: 1.23rem; }
+    .competition-card:not(.competition-featured) { padding: 9px; grid-template-columns: 35px minmax(0, 1fr); }
+    .competition-card:not(.competition-featured) .competition-mark { width: 35px; height: 35px; padding: 4px; }
+    .season-tool { padding: 4px 2px; }
+    .season-tool-copy b { font-size: .68rem; }
+}
