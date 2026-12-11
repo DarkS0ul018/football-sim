@@ -21,6 +21,8 @@ function renderDashboard() {
     const natCup = typeof NATION_CUPS !== 'undefined' ? NATION_CUPS[state.settings.teamType] : null;
     setText('dashboard-kicker', state.settings.seriesTitle ? `🔁 ${state.settings.seriesTitle}` : state.settings.title ? state.settings.title : (natCup ? `${natCup.icon} ${natCup.title}` : 'Турнир'));
     renderUserBadge();
+    renderEuroPots($('dashboard-euro-pots'));
+    renderEuroPath();
 
     const isPlayoff = !isRoundRobinStage();
     $('playoff-bracket').style.display = isPlayoff ? 'block' : 'none';

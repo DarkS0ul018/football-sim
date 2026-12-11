@@ -5,7 +5,7 @@ const HOME_CUPS = [
     { id: 'ucl', icon: '★', title: 'Лига чемпионов', cls: 'tile-ucl', type: 'world', ucl: true, euroCup: 'ucl',
       sub: 'Новый формат: 36 клубов в общей таблице, 8 соперников, стыки за 1/8 и плей-офф до финала' },
     { id: 'uel', icon: '🟠', title: 'Лига Европы', cls: 'tile-uel', type: 'mixed', euroCup: 'uel',
-      sub: '36 клубов: сильные клубы Европы и 9 лучших клубов РПЛ · общий этап и плей-офф' },
+      sub: '36 клубов · текущая или реалистичная жеребьёвка' },
     { id: 'uecl', icon: '🟢', title: 'Лига конференций', cls: 'tile-uecl', type: 'mixed', euroCup: 'uecl',
       sub: '36 клубов · 6 матчей общего этапа на команду, затем плей-офф' },
     { id: 'ruscup', icon: '🏆', title: 'Кубок России', cls: 'tile-ruscup', type: 'rusall', rusCup: true,
@@ -233,7 +233,7 @@ function applyHomePreset(cup, gameMode) {
 
 function startHomePreset(cup, gameMode) {
     try { localStorage.setItem('footballSimPro.lastTile', cup.id); } catch (e) { /* ignore */ }
-    if (cup.euroCup) { startEuroCup(cup.euroCup, gameMode); return; }
+    if (cup.euroCup) { openEuroDrawSheet(cup, gameMode); return; }
     if (cup.rusCup) { startRussianCup(gameMode); return; }
     if (cup.superCup) { startSuperCup(cup, gameMode); return; }
     if (cup.titled) { applyHomePreset(cup, gameMode); const settings = { ...readSettings(), title: cup.title }; startNewSlot(); proceedWithPool(settings, pickRandomTeams(settings.teamType, settings.count)); return; }
@@ -328,12 +328,23 @@ function poolOf(names) {
 }
 
 // Еврокубки в формате Лиги чемпионов: формат задан — без экрана настроек
-function startEuroCup(id, gameMode) {
-    const names = euroCupParticipants(id);
-    const settings = { count: UCL_TEAMS, mode: 'ucl', teamType: id === 'ucl' ? 'world' : 'mixed', gameMode, simMode: 'realistic',
-        groupLegs: 1, playoffLegs: 2, playoffSize: 8, teamPick: 'random', euroCup: id, title: EURO_CUPS[id].title };
+function openEuroDrawSheet(cup, gameMode) {
+    openHomeSheet(`${cup.title} · жеребьёвка`, [
+        { icon: '🎲', title: 'Текущая', text: 'Привычный состав игры, корзины по рейтингу и прежние правила.', run: () => startEuroCup(cup.euroCup, gameMode, 'classic') },
+        { icon: '🏟️', title: `Реалистичная · ${EURO_DRAW_SEASON}`, text: 'Официальные участники и корзины, квоты и ограничения по ассоциациям.', run: () => startEuroCup(cup.euroCup, gameMode, 'realistic') },
+        { icon: '←', title: 'Назад к режимам', minor: true, run: () => openCupSheet(cup) }
+    ]);
+}
+
+function startEuroCup(id, gameMode, euroDraw = 'classic') {
+    const names = euroCupParticipants(id, euroDraw);
+    const realistic = euroDraw === 'realistic';
+    const settings = { count: UCL_TEAMS, mode: 'ucl', teamType: realistic || id === 'ucl' ? 'world' : 'mixed', gameMode, simMode: 'realistic',
+        groupLegs: 1, playoffLegs: 2, playoffSize: 8, teamPick: 'random', euroCup: id, euroDraw, title: EURO_CUPS[id].title };
+    const pool = realistic ? names.map(name => ({ name, emoji: teamEmojiOf(name),
+        rating: teamRatings[name] ?? EURO_SEASON_CLUBS.get(originalTeamName(name)).rating })) : poolOf(names);
     startNewSlot();
-    proceedWithPool(settings, poolOf(names));
+    proceedWithPool(settings, pool);
 }
 
 // Кубок России: 16 клубов РПЛ + 16 сильнейших клубов Первой лиги, один матч, хозяин — клуб из лиги ниже

@@ -165,6 +165,7 @@ function showTeamSelect(settings, pool, firstPick = null) {
 
 // ----- Список участников -----
 function renderTeamsList() {
+    renderEuroPots($('entry-euro-pots'));
     const container = $('teams-list-container');
     const sorted = [...state.teams].sort((a, b) => b.rating - a.rating);
     container.innerHTML = sorted.map((team, index) => {

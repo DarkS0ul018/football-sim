@@ -170,6 +170,38 @@ body.theme-light .home-tile .ht-icon, body.theme-light .home-tile .ht-icon .ico 
 body.theme-light .pv-bar span:last-child { color: #fff; }
 .interlude { --text: #f4faf5; --text-2: #d8e7dc; --muted: #b9d1c2; }
 .interlude .il-go { --accent: #c7efa0; --accent-2: #e0ffc3; --accent-ink: #14251b; }
+.euro-draw-card { margin-bottom: 12px; color: var(--text); }
+.euro-draw-card[hidden] { display: none; }
+.euro-draw-card > summary { cursor: pointer; font-weight: 750; padding: 3px 0; }
+.euro-draw-card > summary small { margin-inline-start: 6px; color: var(--text-2); font-weight: 550; }
+.euro-draw-note { margin: 8px 0 12px; color: var(--text-2); font-size: .83rem; }
+.euro-pot-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr)); gap: 8px;
+}
+.euro-pot { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.euro-pot h3 { margin: 0 0 6px; color: var(--text); font: 650 1rem/1.2 var(--font-display); }
+.euro-pot ul, .euro-quota-list ul, .euro-path-bands, .euro-route-result ol { list-style: none; padding: 0; margin: 0; }
+.euro-pot li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    gap: 4px; padding: 4px 0; font-size: .77rem; overflow-wrap: anywhere;
+}
+.euro-pot li + li { border-top: 1px solid var(--line-soft); }
+.euro-pot small { color: var(--text-2); font-size: .67rem; white-space: nowrap; }
+.euro-quota-list { margin-top: 10px; }
+.euro-quota-list summary { cursor: pointer; color: var(--text-2); }
+.euro-quota-list ul { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 8px; font-size: .8rem; }
+.euro-quota-list li b { margin-inline-start: 2px; color: var(--text); font-variant-numeric: tabular-nums; }
+.euro-path-bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 6px; }
+.euro-path-bands li { padding: 8px; border-radius: 6px; background: var(--surface-2); font-size: .82rem; }
+.euro-path-bands span { display: block; font-weight: 750; }
+.euro-path-bands small { display: block; color: var(--text-2); }
+.euro-route-team { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.euro-route-team select { min-width: 0; max-width: 100%; }
+.euro-route-result p { margin: 8px 0 4px; color: var(--text-2); font-size: .8rem; }
+.euro-route-result li { display: grid; grid-template-columns: minmax(82px, 132px) minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 5px 0; font-size: .82rem; }
+.euro-route-result li + li { border-top: 1px solid var(--line-soft); }
+.euro-route-result li > * { overflow-wrap: anywhere; }
+.euro-route-result .btn-secondary { justify-self: start; text-align: left; padding: 5px 8px; }
 .field-container { border: 1px solid var(--line); border-radius: var(--radius); background: #111f19; }
 .fan-band { height: 51px; margin: 0 0 5px; border-radius: 11px 11px 4px 4px; }
 .fan-sec { gap: clamp(4px, 1vw, 13px); padding: 5px clamp(4px, 1.2vw, 14px);
