@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="css/season-center.css">
     <link rel="stylesheet" href="css/broadcast.css">
     <link rel="stylesheet" href="css/home-menu.css">
+    <link rel="stylesheet" href="css/tournament-screen.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -368,11 +369,14 @@
 
         <!-- ЭКРАН: ДАШБОРД ТУРНИРА -->
         <section id="screen-dashboard" class="screen">
-            <header class="dashboard-header">
-                <div>
+            <header class="dashboard-header tournament-banner">
+                <div class="tournament-identity">
+                    <span class="competition-mark" id="dashboard-emblem" aria-hidden="true"></span>
+                    <div class="tournament-title">
                     <span class="kicker" id="dashboard-kicker">Турнир</span>
                     <h2 id="dashboard-title">Групповой этап</h2>
                     <div id="user-team-badge" class="team-badge"></div>
+                    </div>
                 </div>
                 <div class="dashboard-actions">
                     <button id="btn-to-menu" class="btn-secondary" type="button" title="Выйти в меню: турнир сохранится">🏠 Меню</button>
@@ -386,7 +390,11 @@
             <details class="card euro-draw-card" id="dashboard-euro-path" hidden></details>
 
             <div id="playoff-bracket" class="bracket-section">
-                <div class="bracket-wrapper">
+                <div class="tournament-section-heading">
+                    <h3 id="bracket-title">Плей-офф</h3>
+                    <div class="bracket-jumps" id="bracket-jumps"></div>
+                </div>
+                <div class="bracket-wrapper" role="region" aria-labelledby="bracket-title" tabindex="0">
                     <div class="bracket" id="bracket-container"></div>
                 </div>
             </div>

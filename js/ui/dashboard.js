@@ -5,6 +5,13 @@ function openDashboard() {
     renderDashboard();
 }
 
+function tournamentIdentity(settings = state.settings) {
+    let id = competitionOfSettings(settings);
+    if (!id && settings.seriesType === 'rpl') id = settings.seriesPhase === 'cupQual' ? 'ruscup' : 'rpl';
+    const name = settings.seriesTitle || HISTORY_COMPETITIONS[id] || settings.title || 'Свой турнир';
+    return { id: HOME_COMPETITION_MARKS.has(id) ? id : 'custom', name: name.replace(/^[^\p{L}\p{N}]+/u, '') };
+}
+
 function renderDashboard() {
     repairEmptyStage();
     // Кубок (карьера): сыгранный раунд — жеребьёвка следующего; раунды без игрока досчитываются сами
@@ -17,9 +24,11 @@ function renderDashboard() {
     }
     saveGame();
 
+    const { id, name } = tournamentIdentity();
+    $('screen-dashboard').dataset.brand = id;
+    $('dashboard-emblem').innerHTML = homeCompetitionMark(id);
     setText('dashboard-title', getStageTitle());
-    const natCup = typeof NATION_CUPS !== 'undefined' ? NATION_CUPS[state.settings.teamType] : null;
-    setText('dashboard-kicker', state.settings.seriesTitle ? `🔁 ${state.settings.seriesTitle}` : state.settings.title ? state.settings.title : (natCup ? `${natCup.icon} ${natCup.title}` : 'Турнир'));
+    setText('dashboard-kicker', name);
     renderUserBadge();
     renderEuroPots($('dashboard-euro-pots'));
     renderEuroPath();
@@ -31,6 +40,22 @@ function renderDashboard() {
     if (isPlayoff) renderBracket();
     else if (state.settings.mode === 'league') renderLeagueTable();
     else renderGroupTables();
+
+    if (!isPlayoff) {
+        for (const card of $('content-area').querySelectorAll('.table-container')) {
+            const table = card.querySelector('table');
+            const caption = card.querySelector('h4');
+            const scroller = document.createElement('div');
+            scroller.className = 'standings-scroll';
+            scroller.tabIndex = 0;
+            scroller.setAttribute('role', 'region');
+            scroller.setAttribute('aria-label', caption.textContent);
+            table.before(scroller);
+            scroller.appendChild(table);
+            const points = [...table.rows[0].cells].findIndex(cell => cell.textContent === 'О');
+            for (const row of table.rows) row.cells[points]?.classList.add('standings-points');
+        }
+    }
 
     renderNews();
     renderRoundCover();
@@ -200,6 +225,15 @@ function bracketMatchEl(m, idx) {
         ${sub.length ? `<div class="bm-sub">${sub.join(' · ')}</div>` : ''}`;
     if (m.isFinished) { el.dataset.report = reportIndex(m); el.classList.add('clickable'); el.title = 'Протокол матча'; }
     else if (!hasHumans() || isUserMatch(m)) { el.onclick = () => openMatch(m); el.title = 'Сыграть матч'; el.classList.add('playable'); }
+    if (el.title) {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.onkeydown = event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            el.click();
+        };
+    }
     return el;
 }
 
@@ -220,10 +254,12 @@ function renderBracket() {
     const bronze = state.tournamentHistory.flatMap(round => round.matches).find(match => match.isThirdPlace);
     const history = state.tournamentHistory.map(round => ({ ...round, matches: round.matches.filter(match => !match.isThirdPlace) }));
     bracketDiv.querySelector('.tournament-progress')?.remove();
-    bracketDiv.insertAdjacentHTML('afterbegin', `<div class="tournament-progress">${history.map((r, i) =>
+    bracketDiv.querySelector('.tournament-section-heading').insertAdjacentHTML('afterend', `<div class="tournament-progress">${history.map((r, i) =>
         `<div class="progress-step active ${i < history.length - 1 ? 'completed' : ''}">${r.round}</div>`).join('')}</div>`);
 
     container.innerHTML = '';
+    const jumps = $('bracket-jumps');
+    jumps.innerHTML = '';
     bracketDiv.querySelector('.bracket-auto')?.remove();
     bracketDiv.querySelector('.bracket-pre')?.remove();
     bracketDiv.querySelector('.bracket-bronze')?.remove();
@@ -296,6 +332,21 @@ function renderBracket() {
     fc.querySelector('.bracket-round-title').innerHTML = '🏆 Финал';
     container.appendChild(fc);
     [...sides].reverse().forEach(r => container.appendChild(column(r, r.items.slice(r.items.length / 2), 'right')));
+    if (sides.length) {
+        const wrapper = container.parentElement;
+        const jump = (label, target) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn-secondary';
+            button.textContent = label;
+            button.onclick = () => wrapper.scrollLeft += target.getBoundingClientRect().left
+                - wrapper.getBoundingClientRect().left - (wrapper.clientWidth - target.offsetWidth) / 2;
+            jumps.appendChild(button);
+        };
+        jump('Левая часть', container.firstElementChild);
+        jump('К финалу', fc);
+        jump('Правая часть', container.lastElementChild);
+    }
     if (bronze) {
         const box = document.createElement('div');
         box.className = 'bracket-pre bracket-bronze';

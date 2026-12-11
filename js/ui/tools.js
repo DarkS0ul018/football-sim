@@ -62,26 +62,41 @@ function calendarRow(m) {
     const mine = isUserMatch(m);
     const playable = !m.isFinished && (!hasHumans() || mine);
     const score = m.isFinished ? `${a.t1}:${a.t2}${m.penalties && m.penalties.kicks && m.penalties.kicks.length ? '<small> пен.</small>' : ''}` : '— : —';
-    return `<div class="cal-row ${mine ? 'mine' : ''} ${m.isFinished ? 'done' : ''} ${playable ? 'playable' : ''}" data-cal="${state.matches.includes(m) ? 'cur' : 'old'}">
+    const tag = m.isFinished || playable ? 'button' : 'div';
+    return `<${tag}${tag === 'button' ? ' type="button"' : ''} class="cal-row ${mine ? 'mine' : ''} ${m.isFinished ? 'done' : ''} ${playable ? 'playable' : ''}">
         <span class="cal-team">${teamLabel(m.team1)}</span>
         <b class="cal-score">${score}</b>
         <span class="cal-team right">${teamLabel(m.team2)}</span>
-    </div>`;
+    </${tag}>`;
 }
 
 function openCalendar() {
     document.querySelector('.calendar-overlay')?.remove();
     const el = document.createElement('div');
     el.className = 'confirm-overlay calendar-overlay';
+    const { id, name } = tournamentIdentity();
+    el.dataset.brand = id;
+    let activeSection = null;
     const render = () => {
         const sections = calendarSections().map(s => ({ ...s, matches: calendarMine ? s.matches.filter(isUserMatch) : s.matches })).filter(s => s.matches.length);
-        const left = state.settings.mode === 'knockout' || isRoundRobinStage() ? '' : '';
         const rowsRef = [];
-        const html = sections.map(s => `<div class="cal-section"><h4>${escapeHtml(s.title)}</h4>${s.matches.map(m => { rowsRef.push(m); return calendarRow(m); }).join('')}</div>`).join('');
-        el.innerHTML = `<div class="confirm-box calendar-box" role="dialog" aria-modal="true">
+        if (!sections.some(s => s.title === activeSection) && activeSection !== '') {
+            activeSection = (sections.find(s => s.matches.some(m => !m.isFinished)) || sections.at(-1))?.title ?? '';
+        }
+        const html = sections.map(s => `<div class="cal-section"${activeSection && s.title !== activeSection ? ' hidden' : ''}><h4>${escapeHtml(s.title)}</h4>${s.matches.map(m => { rowsRef.push(m); return calendarRow(m); }).join('')}</div>`).join('');
+        el.innerHTML = `<div class="confirm-box calendar-box" role="dialog" aria-modal="true" aria-labelledby="calendar-title">
             <button type="button" class="pc-close" title="Закрыть">✕</button>
-            <h3>📅 Календарь${left}</h3>
-            ${hasHumans() ? `<label class="cal-filter"><input type="checkbox" ${calendarMine ? 'checked' : ''}> Только мои матчи</label>` : ''}
+            <header class="tournament-identity calendar-identity">
+                <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(id)}</span>
+                <div><small>${escapeHtml(name)}</small><h3 id="calendar-title">Календарь</h3></div>
+            </header>
+            <div class="calendar-controls">
+                ${sections.length > 1 ? `<label>Тур или раунд <select class="calendar-round">
+                    <option value="">Все матчи</option>
+                    ${sections.map(s => `<option value="${escapeHtml(s.title)}"${activeSection === s.title ? ' selected' : ''}>${escapeHtml(s.title)}</option>`).join('')}
+                </select></label>` : ''}
+                ${hasHumans() ? `<label class="cal-filter"><input type="checkbox" ${calendarMine ? 'checked' : ''}> Только мои матчи</label>` : ''}
+            </div>
             <div class="cal-list">${html || '<div class="muted">Матчей пока нет</div>'}</div>
             ${!state.champion && state.settings.mode === 'knockout' ? '<div class="muted cal-note">Пары следующих раундов появятся после жеребьёвки.</div>' : ''}
         </div>`;
@@ -90,10 +105,16 @@ function openCalendar() {
             if (m.isFinished) { openMatchReport(m); return; }
             if (!hasHumans() || isUserMatch(m)) { el.remove(); openMatch(m); }
         });
+        const round = el.querySelector('.calendar-round');
+        if (round) round.onchange = () => {
+            activeSection = round.value;
+            el.querySelectorAll('.cal-section').forEach((section, index) => {
+                section.hidden = !!activeSection && sections[index].title !== activeSection;
+            });
+            el.querySelector('.cal-list').scrollTop = 0;
+        };
         const f = el.querySelector('.cal-filter input');
-        if (f) f.onchange = () => { calendarMine = f.checked; render(); };
-        // Прокрутка к первому несыгранному
-        setTimeout(() => el.querySelector('.cal-row:not(.done)')?.scrollIntoView({ block: 'center' }), 50);
+        if (f) f.onchange = () => { calendarMine = f.checked; render(); el.querySelector('.cal-filter input')?.focus(); };
     };
     render();
     document.body.appendChild(el);

@@ -53,7 +53,7 @@ const HOME_SEASON_GROUPS = [
     { title: 'Международные турниры', ids: ['euro', 'nations', 'copa'] }
 ];
 const HOME_COMPETITION_MARKS = new Set(['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
-    'rpl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra']);
+    'rpl', 'fnl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra']);
 
 function homeCupSubtitle(c) {
     if (!c.nations) return c.sub;
@@ -62,7 +62,7 @@ function homeCupSubtitle(c) {
 }
 
 function homeCompetitionMark(id) {
-    return HOME_COMPETITION_MARKS.has(id) ? `<img src="assets/competitions/${id}.png" alt="" decoding="async" width="72" height="72">`
+    return HOME_COMPETITION_MARKS.has(id) ? `<img src="assets/competitions/${id}.${id === 'fnl' ? 'svg' : 'png'}" alt="" decoding="async" width="72" height="72">`
         : icon(id === 'nations' ? 'flag' : 'trophy', 24);
 }
 

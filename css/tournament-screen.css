@@ -1,0 +1,110 @@
+/* Оформление соревнований на экране турнира и в календаре */
+[data-brand="fnl"] { --competition-ink: #168d76; }
+.tournament-banner {
+    gap: 16px;
+    margin-bottom: 14px;
+    border-color: color-mix(in srgb, var(--competition-ink, var(--accent)) 48%, var(--line));
+    border-inline-start: 4px solid var(--competition-ink, var(--accent));
+    background: radial-gradient(ellipse at 9% 0, color-mix(in srgb, var(--competition-ink, var(--accent)) 19%, transparent), transparent 68%), var(--surface);
+}
+.tournament-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tournament-identity .competition-mark { width: 70px; height: 70px; flex: none; }
+.tournament-title { min-width: 0; }
+.tournament-title .kicker { background: transparent; padding: 0; color: var(--text-2); line-height: 1.35; }
+.tournament-title h2 { font-size: clamp(1.55rem, 3.2vw, 2.45rem); line-height: 1.12; margin: 3px 0; }
+.tournament-title :is(.user-absent, .team-badge) { margin-top: 6px; }
+
+#screen-dashboard #content-area .table-container { padding: 0; overflow: hidden; }
+#screen-dashboard #content-area h4, .tournament-section-heading {
+    margin: 0;
+    padding: 12px 15px;
+    border-block-end: 1px solid var(--line);
+    background: color-mix(in srgb, var(--competition-ink, var(--accent)) 12%, var(--surface));
+    color: var(--text);
+}
+.standings-scroll { overflow: auto; }
+.standings-scroll table { min-width: 585px; }
+#screen-dashboard .standings-scroll th { color: var(--text-2); background: var(--surface-2); }
+#screen-dashboard .standings-scroll :is(th, td) { white-space: nowrap; padding: 8px; }
+#screen-dashboard .standings-scroll :is(th, td).standings-points {
+    background: color-mix(in srgb, var(--competition-ink, var(--accent)) 14%, var(--surface));
+    color: var(--text);
+    font-weight: 750;
+}
+
+.tournament-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; border-radius: 12px 12px 0 0; }
+.tournament-section-heading h3 { margin: 0; font: 600 1.28rem var(--font-display); }
+.bracket-jumps { display: flex; flex-wrap: wrap; gap: 5px; }
+.bracket-jumps button { padding: 5px 10px; min-height: 36px; font-size: .75rem; }
+#playoff-bracket { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+#playoff-bracket > .tournament-progress { padding: 0 12px; }
+#playoff-bracket .bracket-wrapper { padding: 8px 12px 12px; }
+#playoff-bracket .bracket-round-title { color: var(--text-2); border-color: color-mix(in srgb, var(--competition-ink, var(--accent)) 65%, var(--line)); }
+#playoff-bracket .bk-col.center .bracket-match { border-color: var(--competition-ink, var(--accent)); box-shadow: none; }
+#playoff-bracket .bk-tree { width: max-content; min-width: 100%; justify-content: center; }
+#playoff-bracket .bk-col .bracket-match { overflow: visible; }
+#playoff-bracket .bracket-team.loser { opacity: 1; color: var(--muted); }
+
+.calendar-overlay .calendar-box { width: min(100%, 790px); max-width: 790px; }
+.calendar-identity {
+    padding: 8px 38px 12px 0;
+    border-block-end: 3px solid var(--competition-ink, var(--accent));
+    margin-bottom: 10px;
+}
+.calendar-identity small { color: var(--text-2); font-weight: 600; }
+.calendar-identity h3 { margin: 2px 0 0; }
+.calendar-identity .competition-mark { width: 56px; height: 56px; }
+.calendar-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; margin-bottom: 8px; }
+.calendar-controls label { display: flex; gap: 8px; align-items: center; color: var(--text-2); font-size: .8rem; }
+.calendar-controls .cal-filter { margin: 0; min-height: 38px; }
+.calendar-round {
+    min-width: 125px;
+    max-width: 100%;
+    min-height: 38px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+}
+.calendar-overlay .cal-section h4 {
+    padding-inline: 8px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--competition-ink, var(--accent)) 10%, var(--surface));
+}
+.calendar-overlay .cal-row {
+    width: 100%;
+    min-height: 44px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-body);
+    text-align: start;
+}
+.calendar-overlay .cal-row:nth-child(even) { background: var(--surface-2); }
+.calendar-overlay .cal-row:is(.done, .playable):hover { border-color: var(--competition-ink, var(--accent)); }
+.calendar-overlay .cal-team .team-label-name { white-space: normal; overflow-wrap: anywhere; }
+.calendar-overlay .cal-team .team-label { max-width: 100%; }
+.calendar-overlay .cal-score { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 620px) {
+    .tournament-identity { gap: 9px; }
+    .tournament-identity .competition-mark { width: 49px; height: 49px; }
+    .tournament-banner .dashboard-actions { justify-content: start; }
+    #screen-dashboard .standings-scroll .team-label-name { white-space: normal; overflow-wrap: anywhere; }
+    #screen-dashboard .standings-scroll :is(th, td):has(.team-label),
+    #screen-dashboard .league-table .standings-scroll th:nth-child(2),
+    #screen-dashboard .standings-scroll .table-container:not(.league-table) th:first-child { width: 135px; }
+    #screen-dashboard .table-container:not(.league-table) .standings-scroll :is(th, td):first-child,
+    #screen-dashboard .league-table .standings-scroll :is(th, td):nth-child(2) {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--surface);
+        box-shadow: inset -1px 0 var(--line);
+    }
+    .calendar-overlay .cal-row { gap: 5px; padding-inline: 4px; font-size: .76rem; }
+    .calendar-controls label { flex-wrap: wrap; }
+}
