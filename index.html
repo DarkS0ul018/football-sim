@@ -501,7 +501,10 @@
                         <div class="broadcast-frame" id="broadcast-frame">
                             <div class="broadcast-scoreboard" aria-label="Табло матча">
                                 <div class="broadcast-meta">
-                                    <span id="match-stage-info"></span>
+                                    <div class="broadcast-brand">
+                                        <span class="competition-mark" data-broadcast-mark aria-hidden="true"></span>
+                                        <div><b id="broadcast-competition"></b><span id="match-stage-info"></span></div>
+                                    </div>
                                     <span class="broadcast-status" id="match-status" data-phase="preview">До матча</span>
                                 </div>
                                 <div class="broadcast-scoreline">
@@ -545,7 +548,9 @@
                                 <div id="field-hud" class="field-hud"></div>
                                 <div class="broadcast-goal" id="goal-ticker" aria-live="polite" hidden></div>
                                 <section class="broadcast-moments" id="broadcast-moments" aria-labelledby="broadcast-moments-title" hidden>
-                                    <header><h3 id="broadcast-moments-title">Моменты матча</h3>
+                                    <header><div class="broadcast-brand">
+                                        <span class="competition-mark" data-broadcast-mark aria-hidden="true"></span>
+                                        <h3 id="broadcast-moments-title">Моменты матча</h3></div>
                                         <button type="button" id="btn-collapse-moments" aria-label="Свернуть моменты">✕</button>
                                     </header>
                                     <p id="broadcast-moments-empty">Здесь появятся ключевые события матча.</p>
@@ -582,7 +587,10 @@
 
                 <div class="match-sidebar">
                     <section class="match-events-container broadcast-feed" aria-labelledby="broadcast-feed-title">
-                        <h3 id="broadcast-feed-title">Лента матча</h3>
+                        <header class="broadcast-brand broadcast-feed-head">
+                            <span class="competition-mark" data-broadcast-mark aria-hidden="true"></span>
+                            <h3 id="broadcast-feed-title">Лента матча</h3>
+                        </header>
                         <div class="broadcast-filters" id="broadcast-filters" role="group" aria-label="Фильтр ленты">
                             <button type="button" data-feed="key" aria-pressed="true">Главное</button>
                             <button type="button" data-feed="all" aria-pressed="false">Все события</button>

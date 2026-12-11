@@ -182,13 +182,19 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch } = {
     const covered = report?.querySelector('.report-box') || $('broadcast-frame');
     const overlay = document.createElement('section');
     overlay.className = `broadcast-replay${report ? ' is-archive' : ''}`;
+    const { id, name } = matchCompetitionIdentity(match);
+    overlay.dataset.brand = id;
     overlay.dataset.angle = 'top';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', 'broadcast-replay-title');
     overlay.innerHTML = `<div class="broadcast-replay-card">
         <header class="broadcast-replay-head">
-            <div><p id="broadcast-replay-title">Повтор</p><p class="broadcast-replay-counter"></p></div>
+            <div class="broadcast-brand">
+                <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(id)}</span>
+                <div><p id="broadcast-replay-title">Повтор</p><p class="broadcast-replay-counter"></p></div>
+                <span class="broadcast-replay-competition">${escapeHtml(name)}</span>
+            </div>
             ${report ? '' : '<button type="button" id="btn-replay-fullscreen" aria-pressed="false">⛶</button>'}
             <button type="button" data-replay="close" aria-label="Закрыть повтор">✕</button>
         </header>

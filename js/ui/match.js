@@ -507,9 +507,21 @@ function prepareLeg(m, leg) {
 }
 
 // ----- Открытие матча -----
+function matchCompetitionIdentity(match) {
+    // У параллельного кубка карьеры собственное оформление, даже если его открыли из лиги.
+    if (match?.cup) return { id: 'custom', name: 'Кубок лиги' };
+    const identity = tournamentIdentity();
+    return { ...identity, name: HISTORY_COMPETITIONS[identity.id] || identity.name };
+}
+
 function openMatchScreen(match) {
     leaveMatchScreen();
     state.activeMatch = match;
+    const { id, name } = matchCompetitionIdentity(match);
+    const screen = $('screen-match');
+    screen.dataset.brand = id;
+    screen.querySelectorAll('[data-broadcast-mark]').forEach(mark => { mark.innerHTML = homeCompetitionMark(id); });
+    setText('broadcast-competition', name);
     $('events-list').innerHTML = '';
     $('broadcast-moments-list').replaceChildren();
     $('broadcast-moments-empty').hidden = false;
