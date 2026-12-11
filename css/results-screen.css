@@ -1,0 +1,113 @@
+/* Итоги и протокол используют палитру соревнования, текст — палитру темы. */
+:is(#screen-results, #screen-match, .report-overlay, .chron-overlay) {
+    --outcome-accent: var(--competition-ink, #397554);
+    --outcome-tint: color-mix(in srgb, var(--outcome-accent) 15%, var(--surface));
+    --outcome-action: color-mix(in srgb, var(--outcome-accent) 63%, #161b24);
+}
+#screen-results .champion-box-v2 {
+    padding: clamp(18px, 3.8vw, 36px);
+    border: 1px solid var(--line);
+    border-block-start: 4px solid var(--outcome-accent);
+    background: radial-gradient(ellipse at 50% 0, var(--outcome-tint), transparent 78%), var(--surface);
+    color: var(--text);
+}
+#screen-results .champion-box-v2::before { display: none; }
+#screen-results .champion-box-v2 h2 { color: var(--text-2); letter-spacing: .03em; margin-top: 12px; }
+#screen-results .champion-name { color: var(--text); overflow-wrap: anywhere; }
+.outcome-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--text-2);
+    font: 680 .84rem/1.3 var(--font-body);
+    overflow-wrap: anywhere;
+}
+.outcome-brand .competition-mark { width: 44px; height: 44px; flex: none; padding: 4px; }
+.match-summary {
+    margin: 0 0 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-block-start: 3px solid var(--outcome-accent);
+    border-radius: var(--radius);
+    background: var(--surface);
+    text-align: center;
+}
+.match-summary[hidden] { display: none; }
+.match-summary h2 { margin: 6px 0; color: var(--text); font: 650 1.35rem var(--font-display); }
+.match-summary p { margin: 6px 0; color: var(--text-2); }
+.match-summary-report { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; }
+.report-overlay .report-box, .chron-overlay .chron-box {
+    border-block-start: 3px solid var(--outcome-accent);
+    background: var(--surface);
+    color: var(--text);
+}
+:is(.report-overlay, .chron-overlay) .outcome-brand { margin: 0 32px 10px 0; justify-content: flex-start; }
+
+.outcome-match {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 10px;
+    width: 100%;
+    min-height: 47px;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    text-align: center;
+    font: inherit;
+}
+button.outcome-match { cursor: pointer; }
+.outcome-match > span:first-child { text-align: end; }
+.outcome-match > span:nth-child(3) { text-align: start; }
+.outcome-match .team-label-name { white-space: normal; overflow-wrap: anywhere; }
+.outcome-match > b { padding: 4px 8px; border-radius: 6px; background: var(--outcome-tint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.outcome-match > small { grid-column: 1 / -1; color: var(--muted); }
+.outcome-match:not(:disabled):hover:is(button) { border-color: var(--outcome-accent); background: var(--surface-2); }
+.outcome-round { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin-block: 8px; padding: 4px; }
+.outcome-round h4 { padding: 9px; margin: -4px -4px 4px; background: var(--outcome-tint); color: var(--text); }
+.outcome-round .outcome-match + .outcome-match { border-block-start-color: var(--line-soft); }
+.outcome-numbers, .award-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 8px 0; }
+.outcome-numbers > div, .award-numbers > div { background: var(--surface-2); padding: 5px; border-radius: 6px; text-align: center; }
+.outcome-numbers dt, .award-numbers dt { color: var(--text-2); font-size: .73rem; }
+.outcome-numbers dd, .award-numbers dd { margin: 2px 0 0; font-weight: 720; font-variant-numeric: tabular-nums; }
+.outcome-numbers dd span { color: var(--muted); }
+.award-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chron-box .ch-heroes .award-numbers > div { padding: 4px; }
+#screen-results :is(.award-card, .sa-card) { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-block-start: 2px solid var(--outcome-accent); }
+#screen-results :is(.award-title, .sa-title) { color: var(--text-2); letter-spacing: 0; }
+#screen-results :is(.award-stat, .sa-card small) { color: var(--muted); }
+#screen-results .award-team:empty { display: none; }
+#screen-results .achievement-card.locked { opacity: 1; filter: none; border-style: dashed; }
+#screen-results .achievement-card.locked .achievement-icon { filter: grayscale(1); }
+
+:is(#screen-results, #screen-match .match-controls-bottom, .chron-box) .btn-primary {
+    background: var(--outcome-action);
+    border-color: var(--outcome-action);
+    color: #fff;
+}
+:is(#screen-results, #screen-match .match-controls-bottom, .chron-box) .btn-primary:hover:not(:disabled) { filter: brightness(1.13); }
+:is(#screen-results, .match-summary, #screen-match .match-controls-bottom, .chron-box, .report-box) :is(.btn-secondary, button.btn-more, .rp-replay) {
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--line);
+}
+:is(#screen-results, .match-summary, #screen-match .match-controls-bottom, .chron-box, .report-box) :is(.btn-secondary, button.btn-more, .rp-replay):hover:not(:disabled) {
+    background: var(--surface-3);
+    border-color: var(--outcome-accent);
+}
+.chron-box .chron-nav button:disabled { opacity: 1; background: var(--surface); color: var(--muted); }
+.chron-box .chron-dots i.on { background: var(--outcome-accent); outline-color: var(--outcome-accent); }
+#screen-results .stats-tabs .stats-tab.active { background: var(--outcome-action); color: #fff; border-color: var(--outcome-action); }
+#screen-results .card:has(> .stats-table) { overflow-x: auto; }
+:is(#screen-results, .match-summary, .report-box, .chron-box) button:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+@media (max-width: 540px) {
+    .outcome-brand .competition-mark { width: 36px; height: 36px; }
+    .outcome-match { gap: 4px 6px; font-size: .79rem; }
+    #screen-results .stats-table :is(th, td) { padding: 5px; }
+    #screen-results .stats-table .team-label-name { white-space: normal; overflow-wrap: anywhere; }
+    .chron-box .outcome-brand { margin-bottom: 6px; }
+}

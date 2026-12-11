@@ -517,6 +517,7 @@ function matchCompetitionIdentity(match) {
 function openMatchScreen(match) {
     leaveMatchScreen();
     state.activeMatch = match;
+    $('match-summary').hidden = true;
     const { id, name } = matchCompetitionIdentity(match);
     const screen = $('screen-match');
     screen.dataset.brand = id;
@@ -813,6 +814,7 @@ function finishMatch(m, winner) {
 
     setBroadcastPhase('finished');
     setMatchInProgress(false);
+    renderMatchOutcome(m);
     $('match-actions').hidden = false;
     setVisible(['btn-close-match', 'btn-share-match'], true);
     lastFinishedMatch = m;

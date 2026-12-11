@@ -70,6 +70,32 @@ function sumMatchChances(match) {
     });
 }
 
+function matchOutcomeNumbers(match) {
+    if (!Object.keys(match.chanceLines || {}).length) return '';
+    const lines = sumMatchChances(match);
+    const rows = [[2, 'Удары'], [3, 'В створ'], [6, 'Ожидаемые голы (xG)']];
+    return `<dl class="outcome-numbers">${rows.map(([index, label]) => {
+        const values = lines.map(team => team.reduce((sum, player) => sum + player[index], 0));
+        if (index === 6) values.forEach((value, i) => { values[i] = value.toFixed(2); });
+        return `<div><dt>${label}</dt><dd>${values[0]} <span>—</span> ${values[1]}</dd></div>`;
+    }).join('')}</dl>`;
+}
+
+function renderMatchOutcome(match) {
+    const box = $('match-summary');
+    const brand = matchCompetitionIdentity(match);
+    const { t1, t2 } = match.aggregateScore;
+    const penalties = match.penalties.kicks.length ? ` · пенальти ${match.penalties.t1}:${match.penalties.t2}` : '';
+    box.innerHTML = `<div class="outcome-brand">${outcomeBrandHtml(brand)}</div>
+        <h2 id="match-summary-title">${match.legs === 2 ? 'Итог двух матчей' : 'Итог матча'}</h2>
+        <div class="outcome-match match-summary-score"><span>${teamLabel(match.team1)}</span><b>${t1}:${t2}</b><span>${teamLabel(match.team2)}</span></div>
+        <p>${match.winner ? 'Победитель · ' + escapeHtml(match.winner.name) : 'Ничья'}${penalties}</p>
+        ${matchOutcomeNumbers(match)}
+        <button type="button" class="btn-secondary match-summary-report">${icon('chart')} Протокол и повторы</button>`;
+    box.querySelector('button').onclick = () => openMatchReport(match);
+    box.hidden = false;
+}
+
 function renderPlayerChances(box, match, lines) {
     if (!box.firstElementChild) box.innerHTML = `<label class="player-chances-team">Команда
         <select data-chance-team><option value="0">${escapeHtml(match.team1.name)}</option><option value="1">${escapeHtml(match.team2.name)}</option></select>

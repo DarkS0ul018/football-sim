@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="css/broadcast.css">
     <link rel="stylesheet" href="css/home-menu.css">
     <link rel="stylesheet" href="css/tournament-screen.css">
+    <link rel="stylesheet" href="css/results-screen.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -575,10 +576,11 @@
                         </div>
                     </div>
 
+                    <section class="match-summary" id="match-summary" aria-labelledby="match-summary-title" hidden></section>
                     <div class="match-controls-bottom" id="match-actions" hidden>
                         <button id="btn-manage-match" class="btn-secondary" style="display:none;"><span class="btn-text">🔄 Замены и тактика</span></button>
                         <button id="btn-next-match" class="btn-primary" style="display:none;"><span class="btn-text">Следующий матч →</span></button>
-                        <button id="btn-close-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📊</span><span class="btn-text">К сетке</span></button>
+                        <button id="btn-close-match" class="btn-secondary" style="display:none;"><span class="btn-text">К турниру</span></button>
                         <button id="btn-share-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📤</span><span class="btn-text">Поделиться</span></button>
                     </div>
                     <div class="match-tactics-links" id="match-tactics-links" hidden></div>
@@ -819,7 +821,7 @@
         <!-- ЭКРАН: РЕЗУЛЬТАТЫ -->
         <section id="screen-results" class="screen">
             <div class="champion-box-v2">
-                <div class="trophy-animation">🏆</div>
+                <div class="outcome-brand" id="tournament-outcome-brand"></div>
                 <h2>Чемпион турнира</h2>
                 <h1 id="champion-name" class="champion-name"></h1>
                 <div id="podium" class="podium"></div>
@@ -856,7 +858,7 @@
                 <h3>Итоговая статистика команд</h3>
                 <table class="stats-table">
                     <thead>
-                        <tr><th>Команда</th><th>И</th><th>В</th><th>О</th><th>Мячи</th></tr>
+                        <tr><th>Команда</th><th>Матчи</th><th>Победы</th><th>Очки</th><th>Мячи</th></tr>
                     </thead>
                     <tbody id="teams-stats"></tbody>
                 </table>

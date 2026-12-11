@@ -91,8 +91,11 @@ function openMatchReport(m) {
 
     const el = document.createElement('div');
     el.className = 'report-overlay';
+    const brand = matchCompetitionIdentity(m);
+    el.dataset.brand = brand.id;
     el.innerHTML = `<div class="report-box" role="dialog" aria-modal="true" aria-label="Протокол матча">
         <button type="button" class="report-close" aria-label="Закрыть протокол">✕</button>
+        <div class="outcome-brand">${outcomeBrandHtml(brand)}</div>
         <div class="rp-round">${escapeHtml(m.roundName)}${m.isFinal ? ' · финал' : ''}</div>
         <div class="rp-score">
             <div class="rp-team">${crestHtml(m.team1, 'lg')}<span>${escapeHtml(m.team1.name)}</span></div>
@@ -100,6 +103,7 @@ function openMatchReport(m) {
             <div class="rp-team">${crestHtml(m.team2, 'lg')}<span>${escapeHtml(m.team2.name)}</span></div>
         </div>
         ${pens}
+        ${matchOutcomeNumbers(m)}
         ${notes ? `<div class="muted rp-notes">${notes}</div>` : ''}
         ${clips.length > 1 ? `<div class="rp-replay-all"><button type="button" class="broadcast-clip-button" data-protocol-replay="all">▶ Все повторы · ${clips.length}</button></div>` : ''}
         <div class="rp-timeline">${timeline}</div>

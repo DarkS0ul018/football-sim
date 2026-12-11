@@ -2,19 +2,15 @@
 
 
 function calculateTournamentAwards() {
-    const players = Object.values(playerStats);
+    const players = Object.values(playerStats).filter(p => p.matches > 0);
     const best = (score, list = players) => [...list].sort((a, b) => score(b) - score(a))[0] || null;
 
-    // Лучший вратарь: меньше всего пропущенных за матч
-    const gaPerMatch = p => { const t = getTeamById(p.teamId); return t.stats.ga / (t.stats.played || 1); };
-    const keepers = players.filter(p => p.position === 'GK' && p.matches > 0);
     const playedTeams = state.teams.filter(t => t.stats.played > 0);
 
     return {
         bestPlayer: best(p => p.goals + p.assists),
-        topScorer: best(p => p.goals),
-        topAssister: best(p => p.assists),
-        bestGoalkeeper: best(p => -gaPerMatch(p) * 100 + p.matches * 0.01, keepers),
+        topScorer: best(p => p.goals, players.filter(p => p.goals > 0)),
+        topAssister: best(p => p.assists, players.filter(p => p.assists > 0)),
         bestAttack: [...playedTeams].sort((a, b) => b.stats.gf - a.stats.gf)[0] || null,
         bestDefense: [...playedTeams].sort((a, b) => a.stats.ga / a.stats.played - b.stats.ga / b.stats.played)[0] || null
     };
@@ -24,7 +20,7 @@ function awardCard(icon, title, name, teamText, stat) {
     return `<div class="award-card">
         <span class="award-icon">${icon}</span>
         <div class="award-title">${title}</div>
-        <div class="award-player">${name || 'N/A'}</div>
+        <div class="award-player">${escapeHtml(name)}</div>
         <div class="award-team">${teamText || ''}</div>
         <div class="award-stat">${stat}</div>
     </div>`;
@@ -33,33 +29,36 @@ function awardCard(icon, title, name, teamText, stat) {
 function renderTournamentAwards() {
     const a = calculateTournamentAwards();
     const playerTeam = p => { const t = p && getTeamById(p.teamId); return t ? teamLabel(t) : ''; };
-    const gkTeam = a.bestGoalkeeper && getTeamById(a.bestGoalkeeper.teamId);
-
     $('tournament-awards').innerHTML = [
-        awardCard('👑', 'ЛУЧШИЙ ИГРОК', a.bestPlayer?.name, playerTeam(a.bestPlayer), `${a.bestPlayer?.goals || 0} голов + ${a.bestPlayer?.assists || 0} ассистов`),
-        awardCard('⚽', 'БОМБАРДИР', a.topScorer?.name, playerTeam(a.topScorer), `${a.topScorer?.goals || 0} голов`),
-        awardCard('🎯', 'ЛУЧШИЙ АССИСТЕНТ', a.topAssister?.name, playerTeam(a.topAssister), `${a.topAssister?.assists || 0} ассистов`),
-        awardCard('🧤', 'ВРАТАРЬ', a.bestGoalkeeper?.name, playerTeam(a.bestGoalkeeper), `${gkTeam ? gkTeam.stats.ga : 0} пропущено`),
-        awardCard('🔥', 'ЛУЧШАЯ АТАКА', a.bestAttack?.name, a.bestAttack && teamLabel(a.bestAttack), `${a.bestAttack?.stats.gf || 0} забито`),
-        awardCard('🛡️', 'ЛУЧШАЯ ЗАЩИТА', a.bestDefense?.name, a.bestDefense && teamLabel(a.bestDefense), `${a.bestDefense?.stats.ga || 0} пропущено`)
-    ].join('');
+        a.bestPlayer && (a.bestPlayer.goals || a.bestPlayer.assists) && awardCard('★', 'Лидер по голам и передачам', a.bestPlayer.name, playerTeam(a.bestPlayer), `Голы ${a.bestPlayer.goals} · передачи ${a.bestPlayer.assists}`),
+        a.topScorer && awardCard('⚽', 'Лучший бомбардир', a.topScorer.name, playerTeam(a.topScorer), `Голы ${a.topScorer.goals}`),
+        a.topAssister && awardCard('🎯', 'Лучший ассистент', a.topAssister.name, playerTeam(a.topAssister), `Голевые передачи ${a.topAssister.assists}`),
+        a.bestAttack && awardCard('🔥', 'Лучшая атака', a.bestAttack.name, '', `Забито ${a.bestAttack.stats.gf} за ${a.bestAttack.stats.played} игр`),
+        a.bestDefense && awardCard('🛡️', 'Лучшая защита', a.bestDefense.name, '', `${(a.bestDefense.stats.ga / a.bestDefense.stats.played).toFixed(2)} пропущено за матч`)
+    ].filter(Boolean).join('');
 }
 
 function renderTournamentPath() {
-    const penDots = m => m.penalties.kicks.map(k =>
-        `<span style="display:inline-block;width:20px;height:20px;border-radius:50%;text-align:center;line-height:20px;margin:1px;font-size:10px;${k.scored ? 'background:#4cc9f0;color:#1a1a2e' : 'background:#e94560;color:white'}">${k.scored ? '⚽' : '❌'}</span>`).join('');
-
     $('tournament-path').innerHTML = state.tournamentHistory.map(r => `
-        <div style="margin:10px 0;padding:10px;background:rgba(26,26,62,0.8);border-radius:5px">
-            <b>${r.round}</b><br>
+        <section class="outcome-round">
+            <h4>${escapeHtml(r.round)}</h4>
             ${r.matches.map(m => {
                 const agg = m.aggregateScore;
-                const info = m.isFinal ? '🏆 ФИНАЛ' : m.isThirdPlace ? '🥉 Матч за третье место'
-                    : (m.legs === 2 ? `(${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2})` : '');
-                const pen = m.penalties.kicks.length ? `<div style="font-size:11px;margin-top:5px">Пенальти: ${m.team1.name} ${m.penalties.t1} - ${m.team2.name} ${m.penalties.t2}<div>${penDots(m)}</div></div>` : '';
-                return `<span class="clickable"${reportAttr(m)}>${teamLabel(m.team1)} ${agg.t1}:${agg.t2} ${teamLabel(m.team2)} ${info}${pen}${m.isAutoSimulated ? ' 🤖' : ''}</span>${scorersMiniHtml(m)}`;
-            }).join('<br>')}
-        </div>`).join('');
+                const info = [
+                    m.isThirdPlace && 'Матч за третье место',
+                    m.legs === 2 && `По матчам ${m.leg1.t1}:${m.leg1.t2}, ${m.leg2.t1}:${m.leg2.t2}`,
+                    m.penalties.kicks.length && `Пенальти ${m.penalties.t1}:${m.penalties.t2}`
+                ].filter(Boolean).join(' · ');
+                return `<button class="outcome-match" type="button"${reportAttr(m)}${m.isFinished ? '' : ' disabled'}>
+                    <span>${teamLabel(m.team1)}</span><b>${agg.t1}:${agg.t2}</b><span>${teamLabel(m.team2)}</span>
+                    ${info ? `<small>${info}</small>` : ''}
+                </button>`;
+            }).join('')}
+        </section>`).join('');
+}
+
+function outcomeBrandHtml({ id, name }) {
+    return `<span class="competition-mark" aria-hidden="true">${homeCompetitionMark(id)}</span><span>${escapeHtml(name)}</span>`;
 }
 
 // ----- «Вдвоём»: итог дуэли -----
@@ -183,7 +182,10 @@ function showResults(champion) {
     if (!state.settings.seriesId) clearSave();
     playSound('whistle-end');
 
-    setHtml('champion-name', crestHtml(champion, 'xl') + ' ' + champion.name);
+    const brand = tournamentIdentity();
+    $('screen-results').dataset.brand = brand.id;
+    $('tournament-outcome-brand').innerHTML = outcomeBrandHtml(brand);
+    setHtml('champion-name', crestHtml(champion, 'xl') + ' ' + escapeHtml(champion.name));
     const isLeague = state.settings.mode === 'league';
     $('tournament-path-card').style.display = isLeague || state.settings.stageOnly ? 'none' : 'block';
     renderTournamentPath();

@@ -10,7 +10,8 @@
 
 ## Эмблемы соревнований
 
-- Лига чемпионов, Лига Европы, Суперкубок УЕФА, чемпионаты мира ФИФА, РПЛ, АПЛ, Ла Лига и Бундеслига используют изображения из [каталога ESPN](https://www.espn.com/soccer/competitions).
+- Лига чемпионов, Лига Европы, Суперкубок УЕФА, чемпионаты мира ФИФА, АПЛ, Ла Лига и Бундеслига используют изображения из [каталога ESPN](https://www.espn.com/soccer/competitions).
 - Лига конференций, Евро-2028, Серия А и Лига 1 используют изображения УЕФА и лиг из [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:UEFA_Conference_League_full_logo_(2024_version).svg) и [Wikipedia](https://en.wikipedia.org/wiki/File:UEFA_Euro_2028_Logo.svg).
 - Кубок и Суперкубок России используют эмблемы со страниц [Кубка России](https://www.rfs.ru/cup) и [Суперкубка России](https://www.rfs.ru/supercup2026), Кубок Америки — эмблему с [сайта КОНМЕБОЛ](https://copaamerica.com/en).
+- Эмблема РПЛ взята с [официального сайта лиги](https://heritage.premierliga.ru/).
 - На экране Первой лиги используется знак [Футбольной национальной лиги](https://fnl.pro/icons/fnl-logo.svg).

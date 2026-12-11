@@ -416,7 +416,7 @@ function seasonAwards() {
     const players = Object.values(playerStats).filter(p => p.rated);
     if (!players.length) return null;
     const maxRated = Math.max(...players.map(p => p.rated));
-    const min = Math.max(2, Math.ceil(maxRated * 0.4));
+    const min = Math.min(maxRated, Math.max(2, Math.ceil(maxRated * 0.4)));
     const pool = players.filter(p => p.rated >= min);
     const score = p => avgRating(p) * 10 + p.goals * 1.2 + p.assists * 0.8 + (p.motm || 0) * 1.5;
     const best = (list, f) => [...list].sort((a, b) => f(b) - f(a))[0] || null;
@@ -427,6 +427,12 @@ function seasonAwards() {
     return { ballon: best(pool, score), young: best(young, score), gk: best(gks, p => avgRating(p)), eleven, ageOf };
 }
 
+function awardPlayerNumbers(player) {
+    const metrics = [['Матчи', player.matches ?? player.rated], ['Голы', player.goals],
+        ['Передачи', player.assists], ['Ср. оценка', avgRating(player).toFixed(2)]];
+    return `<dl class="award-numbers">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+}
+
 function renderSeasonAwards() {
     const host = $('tournament-awards');
     if (!host) return;
@@ -434,14 +440,14 @@ function renderSeasonAwards() {
     const a = seasonAwards();
     if (!a || !a.ballon) return;
     const team = p => { const t = getTeamById(p.teamId); return t ? teamLabel(t) : ''; };
-    const line = p => `ср. ${avgRating(p).toFixed(2)} · ⚽ ${p.goals} · 👟 ${p.assists}`;
+    const age = a.young && a.ageOf(a.young);
     const el = document.createElement('div');
     el.id = 'season-awards';
     el.className = 'season-awards';
     el.innerHTML = `<div class="sa-cards">
-            <div class="sa-card gold" data-player="${a.ballon.teamId}-${a.ballon.number}"><span class="sa-icon">🏅</span><div class="sa-title">Золотой мяч</div><b>${escapeHtml(a.ballon.name)}</b><div class="muted">${team(a.ballon)}</div><small>${line(a.ballon)}</small></div>
-            ${a.young ? `<div class="sa-card" data-player="${a.young.teamId}-${a.young.number}"><span class="sa-icon">🌱</span><div class="sa-title">Лучший молодой</div><b>${escapeHtml(a.young.name)}</b><div class="muted">${team(a.young)} · ${a.ageOf(a.young)} лет</div><small>${line(a.young)} · матчей ${a.young.matches ?? a.young.rated}</small></div>` : ''}
-            ${a.gk ? `<div class="sa-card" data-player="${a.gk.teamId}-${a.gk.number}"><span class="sa-icon">🧤</span><div class="sa-title">Лучший вратарь</div><b>${escapeHtml(a.gk.name)}</b><div class="muted">${team(a.gk)}</div><small>ср. оценка ${avgRating(a.gk).toFixed(2)} · матчей ${a.gk.rated}</small></div>` : ''}
+            <div class="sa-card gold" data-player="${a.ballon.id}"><span class="sa-icon">🏅</span><div class="sa-title">Золотой мяч</div><b>${escapeHtml(a.ballon.name)}</b><div class="muted">${team(a.ballon)}</div>${awardPlayerNumbers(a.ballon)}</div>
+            ${a.young ? `<div class="sa-card" data-player="${a.young.id}"><span class="sa-icon">🌱</span><div class="sa-title">Лучший молодой игрок</div><b>${escapeHtml(a.young.name)}</b><div class="muted">${team(a.young)} · ${age} ${plural(age, 'год', 'года', 'лет')}</div>${awardPlayerNumbers(a.young)}</div>` : ''}
+            ${a.gk ? `<div class="sa-card" data-player="${a.gk.id}"><span class="sa-icon">🧤</span><div class="sa-title">Лучший вратарь</div><b>${escapeHtml(a.gk.name)}</b><div class="muted">${team(a.gk)}</div>${awardPlayerNumbers(a.gk)}</div>` : ''}
         </div>
         <div class="rc-label">Команда сезона · 4-3-3</div>
         ${elevenHtml(a.eleven, x => avgRating(x.p).toFixed(2))}`;
@@ -829,7 +835,7 @@ function chroniclePages(d) {
     if (a && a.ballon) pages.push(`<h3 class="ch-h">⭐ Герои сезона</h3>
         <div class="ch-heroes">
             <div><span>🏅 Золотой мяч</span><b>${escapeHtml(a.ballon.name)}</b><small>ср. ${avgRating(a.ballon).toFixed(2)} · ⚽ ${a.ballon.goals} · 👟 ${a.ballon.assists}</small></div>
-            ${a.young ? `<div><span>🌱 Лучший молодой</span><b>${escapeHtml(a.young.name)}</b><small>${a.ageOf(a.young)} лет · оценка ${avgRating(a.young).toFixed(2)}</small><small>Матчи ${a.young.matches ?? a.young.rated} · голы ${a.young.goals} · передачи ${a.young.assists}</small></div>` : ''}
+            ${a.young ? `<div><span>🌱 Лучший молодой игрок</span><b>${escapeHtml(a.young.name)}</b><small>Возраст · ${a.ageOf(a.young)}</small>${awardPlayerNumbers(a.young)}</div>` : ''}
             ${a.gk ? `<div><span>🧤 Лучший вратарь</span><b>${escapeHtml(a.gk.name)}</b><small>ср. ${avgRating(a.gk).toFixed(2)}</small></div>` : ''}
         </div>
         <div class="rc-label">Команда сезона</div>${elevenHtml(a.eleven, x => avgRating(x.p).toFixed(2))}`);
@@ -864,10 +870,13 @@ function openChronicle() {
     document.querySelector('.chron-overlay')?.remove();
     const el = document.createElement('div');
     el.className = 'confirm-overlay chron-overlay';
+    const brand = tournamentIdentity();
+    el.dataset.brand = brand.id;
     let i = 0;
     const render = () => {
         el.innerHTML = `<div class="confirm-box chron-box" role="dialog" aria-modal="true">
             <button type="button" class="pc-close" title="Закрыть">✕</button>
+            <div class="outcome-brand">${outcomeBrandHtml(brand)}</div>
             <div class="chron-page" style="animation:chPage .35s ease-out">${pages[i]}</div>
             <div class="chron-nav">
                 <button type="button" class="btn-secondary" data-nav="-1" ${i ? '' : 'disabled'}>← Назад</button>
