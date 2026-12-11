@@ -241,6 +241,11 @@ function openPlayerCard(statId) {
     else if (squadP && squadP.yellowAcc) status.push('🟨 ещё одна жёлтая — пропуск матча');
 
     const tile = (val, label, cls = '') => `<div class="pc-tile ${cls}"><b>${val}</b><span>${label}</span></div>`;
+    const chances = p.chances ? `<h4>Моменты за турнир</h4>
+        <div class="pc-tiles">
+            ${tile(p.chances.shots, 'ударов')}${tile(p.chances.onTarget, 'в створ')}${tile(p.chances.created, 'передач под удар')}
+            ${tile(p.chances.xg.toFixed(2), 'xG')}${tile(p.chances.xa.toFixed(2), 'xA')}${tile(p.chances.games, 'матчей учтено')}
+        </div>` : '';
     const rows = log.slice().reverse().map(e => `<tr>
         <td class="pc-stage">${e.cup ? '🏆 ' : ''}${escapeHtml(e.st)}</td>
         <td>${e.home ? '' : '<span class="muted">в гостях · </span>'}${escapeHtml(e.opp)}</td>
@@ -270,6 +275,7 @@ function openPlayerCard(statId) {
             ${tile(p.motm || 0, 'лучший в матче')}
             ${tile(`${p.yellowCards || 0}/${p.redCards || 0}`, 'жёлт./красн.')}
         </div>
+        ${chances}
         ${skillsHtml({ name: p.name, natPos: p.position, rating: p.rating })}
         ${log.length ? `<h4>Матчи</h4><div class="pc-log"><table class="stats-table"><tbody>${rows}</tbody></table></div>`
             : '<p class="muted">Ещё не выходил на поле в этом турнире.</p>'}

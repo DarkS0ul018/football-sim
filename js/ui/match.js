@@ -534,6 +534,17 @@ function openMatchScreen(match) {
 
     setVisible(['btn-sim-match', 'btn-instant-match'], true);
     setVisible(['btn-next-match', 'btn-close-match', 'btn-share-match'], false);
+    const tactics = $('match-tactics-links');
+    tactics.hidden = hasHumans();
+    tactics.replaceChildren();
+    if (!tactics.hidden) for (const team of [match.team1, match.team2]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-secondary';
+        button.textContent = `Тактика · ${team.name}`;
+        button.onclick = () => openTactics(match, team);
+        tactics.append(button);
+    }
     window.confettiColors = null;
     renderMatchPreview(match, currentSim);
     showScreen('match');
@@ -543,6 +554,7 @@ function beginMatch(runner) {
     if (matchInProgress) return;
     restartSlotId = saveGame() ? currentSlotId : null;
     $('btn-press')?.remove(); $('btn-locker')?.remove();
+    $('match-tactics-links').hidden = true;
     hideMatchPreview();
     setVisible(['btn-sim-match', 'btn-instant-match'], false);
     setMatchInProgress(true);
@@ -596,7 +608,7 @@ function startSimulation(m) {
             }
             if (ev.type === 'substitution') later(() => showSubBoard(ev), 50);
         });
-        if (lineupChanged) { renderPlayers(sim); renderSubstitutions(sim); }
+        if (lineupChanged) { renderPlayers(sim); renderSubstitutions(sim); updateLivePlayerChances(sim); }
         if (!sim.isOver && sim.minute % 3 === 0) offerAnalystHint(sim);
         if (!sim.isOver && !sim.plus && [15, 30, 60, 75].includes(sim.minute)) later(() => showStatsPlate(sim), ms * 0.3); // плашка статистики
         const detailPeriod = ms < 250 ? 15 : 5;
@@ -833,6 +845,9 @@ function finishMatch(m, winner) {
 }
 
 function initMatchScreen() {
+    $('live-player-chances').addEventListener('toggle', e => {
+        if (e.currentTarget.open && chanceView) updateLivePlayerChances(chanceView);
+    });
     $('btn-sim-match').onclick = () => beginMatch(startSimulation);
     $('btn-instant-match').onclick = () => beginMatch(instantResult);
     $('btn-close-match').onclick = openDashboard; // «К сетке»

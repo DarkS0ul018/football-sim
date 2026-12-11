@@ -41,6 +41,7 @@ function renderShotMap(sim) {
     svg.dataset.n = shots.length;
     setText('xg-1', sim.stats.xg.team1.toFixed(2));
     setText('xg-2', sim.stats.xg.team2.toFixed(2));
+    updateLivePlayerChances(sim);
 }
 
 function resetShotMap() {
@@ -50,6 +51,55 @@ function resetShotMap() {
     setText('xg-2', '0.00');
     const motm = $('motm');
     if (motm) { motm.style.display = 'none'; motm.innerHTML = ''; }
+    chanceView = null;
+    const chances = $('live-player-chances');
+    chances.hidden = true;
+    chances.querySelector('.player-chances-body').replaceChildren();
+}
+
+// В паре суммируем показатели по номеру игрока внутри его команды.
+function sumMatchChances(match) {
+    const legLines = Object.values(match.chanceLines || {});
+    return [0, 1].map(side => {
+        const totals = new Map();
+        for (const leg of legLines) for (const [number, name, ...values] of leg[side]) {
+            if (!totals.has(number)) totals.set(number, [number, name, ...values]);
+            else values.forEach((value, i) => { totals.get(number)[i + 2] += value; });
+        }
+        return [...totals.values()];
+    });
+}
+
+function renderPlayerChances(box, match, lines) {
+    if (!box.firstElementChild) box.innerHTML = `<label class="player-chances-team">Команда
+        <select data-chance-team><option value="0">${escapeHtml(match.team1.name)}</option><option value="1">${escapeHtml(match.team2.name)}</option></select>
+        </label>
+        <p class="player-chances-note muted">«Создал» — передачи под удар. xG — ожидаемые голы после своих ударов, xA — после передач.</p>
+        <div class="player-chances-scroll" tabindex="0" role="region" aria-label="Статистика моментов игроков"></div>`;
+    const select = box.querySelector('[data-chance-team]');
+    const update = () => {
+        const team = select.options[select.selectedIndex].text;
+        const rows = [...lines[Number(select.value)]].sort((a, b) => b[6] + b[7] - a[6] - a[7] || b[2] - a[2] || a[0] - b[0]);
+        const table = box.querySelector('.player-chances-scroll');
+        table.innerHTML = `<table class="stats-table" aria-label="Моменты · ${escapeHtml(team)}"><thead><tr>
+            <th scope="col">Игрок</th><th scope="col" aria-label="Удары">Уд.</th><th scope="col" aria-label="Удары в створ">В ств.</th>
+            <th scope="col">Голы</th><th scope="col">Создал</th><th scope="col">xG</th><th scope="col">xA</th></tr></thead>
+            <tbody>${rows.map(([number, name, shots, target, goals, created, xg, xa]) => `<tr>
+                <th scope="row"><small>#${number}</small> ${escapeHtml(name)}</th><td>${shots}</td><td>${target}</td>
+                <td>${goals}</td><td>${created}</td><td>${xg.toFixed(2)}</td><td>${xa.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
+    };
+    select.onchange = update;
+    update();
+}
+
+let chanceView = null;
+
+function updateLivePlayerChances(sim) {
+    chanceView = sim;
+    const details = $('live-player-chances');
+    details.hidden = !sim.minute;
+    if (details.open && !details.hidden) renderPlayerChances(details.querySelector('.player-chances-body'), sim.match,
+        sim.combined ? sumMatchChances(sim.match) : sim.chanceLines());
 }
 
 // Цвет оценки — как в спортивных приложениях

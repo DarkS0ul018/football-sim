@@ -351,7 +351,8 @@ function captureUclSeasonStats(s) {
         snapshot[key] = { teamName: team.name, emoji: team.emoji, rating: team.rating, playerRating: p.rating, number: p.number, name: p.name, position: p.position,
             playerId: p.playerId, positionDetail: p.positionDetail, age: p.age,
             goals: p.goals || 0, assists: p.assists || 0, matches: p.matches || 0, yellowCards: p.yellowCards || 0, redCards: p.redCards || 0,
-            motm: p.motm || 0, rated: p.rated || 0, ratingSum: p.ratingSum || 0 };
+            motm: p.motm || 0, rated: p.rated || 0, ratingSum: p.ratingSum || 0,
+            ...(p.chances ? { chances: { ...p.chances } } : {}) };
     });
     s.seasonStats = snapshot;
     s.qualifyingMatches = state.matches.filter(m => m.isFinished).map(match => ({
@@ -388,6 +389,7 @@ function applyUclSeasonStats(s) {
                 teamId: team.id, goals: 0, assists: 0, matches: 0, yellowCards: 0, redCards: 0, ratingSum: 0, rated: 0, motm: 0, log: [] };
         }
         ['goals', 'assists', 'matches', 'yellowCards', 'redCards', 'ratingSum', 'rated', 'motm'].forEach(k => { player[k] = row[k] || 0; });
+        if (row.chances) player.chances = { ...row.chances };
     });
     state.qualifyingMatches = (s.qualifyingMatches || []).map(data => {
         const teamIndex = new Map(data.teams.map(team => [team.id, resolve(team)]));

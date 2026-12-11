@@ -75,17 +75,24 @@ function autoCaptain(players) {
     return ([...list].sort((a, b) => score(b) - score(a))[0] || players[0] || {}).number ?? null;
 }
 
-// Исполнитель стандарта: назначенный (если на поле) или лучший по навыку
+// Навык исполнения стандарта с учётом позиции, свежести и формы.
 const SET_PIECE_SKILL = {
-    corner: p => playerSkills(p).pas,
-    freekick: p => playerSkills(p).sho * 0.6 + playerSkills(p).pas * 0.4,
-    direct: p => playerSkills(p).sho,
-    delivery: p => playerSkills(p).pas,
-    penalty: p => playerSkills(p).sho
+    corner: 'pas', direct: 'sho', delivery: 'pas', penalty: 'sho'
 };
+
+function setPieceAbility(p, kind) {
+    const skill = playerSkills(p)[SET_PIECE_SKILL[kind]] ?? p.rating;
+    return clamp(skill + effectiveRating(p, p.position) - p.rating, 1, 99);
+}
+
+function assignedSetPiece(setPieces, kind) {
+    if (!setPieces) return null;
+    if (Object.hasOwn(setPieces, kind)) return setPieces[kind];
+    return kind === 'direct' || kind === 'delivery' ? setPieces.freekick ?? null : null;
+}
+
 function bestTaker(field, kind) {
-    const f = SET_PIECE_SKILL[kind] || SET_PIECE_SKILL.corner;
-    return [...field].sort((a, b) => f(b) - f(a))[0] || null;
+    return [...field].sort((a, b) => setPieceAbility(b, kind) - setPieceAbility(a, kind))[0] || null;
 }
 
 // Лидерство капитана после матча: его настроение передаётся раздевалке

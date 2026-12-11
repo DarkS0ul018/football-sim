@@ -87,6 +87,7 @@ function openMatchReport(m) {
     const pens = m.penalties.kicks.length ? `<div class="rp-pens">Серия пенальти: <b>${m.penalties.t1}:${m.penalties.t2}</b></div>` : '';
     const notes = [m.extraTime ? 'дополнительное время' : '', m.isAutoSimulated ? 'досчитан автоматически' : ''].filter(Boolean).join(' · ');
     const timeline = legs.map(legBlock).join('');
+    const chanceLegs = Object.keys(m.chanceLines || {});
 
     const el = document.createElement('div');
     el.className = 'report-overlay';
@@ -102,9 +103,16 @@ function openMatchReport(m) {
         ${notes ? `<div class="muted rp-notes">${notes}</div>` : ''}
         ${clips.length > 1 ? `<div class="rp-replay-all"><button type="button" class="broadcast-clip-button" data-protocol-replay="all">▶ Все повторы · ${clips.length}</button></div>` : ''}
         <div class="rp-timeline">${timeline}</div>
+        ${chanceLegs.length ? `<details class="player-chances"><summary>Моменты игроков${m.legs === 2
+            ? chanceLegs.length === 2 ? ' · оба матча' : ` · ${escapeHtml(chanceLegs[0])}-й матч` : ''}</summary><div class="player-chances-body"></div></details>` : ''}
         ${motmHtml}
         ${!(m.goals || []).length && !(m.motms || []).length ? '<div class="muted">Подробностей нет: матч сыгран в старой версии игры.</div>' : ''}
     </div>`;
+    const chanceDetails = el.querySelector('.player-chances');
+    chanceDetails?.addEventListener('toggle', () => {
+        const content = chanceDetails.querySelector('.player-chances-body');
+        if (chanceDetails.open && !content.firstElementChild) renderPlayerChances(content, m, sumMatchChances(m));
+    });
     const close = () => { el.remove(); trigger?.focus({ preventScroll: true }); };
     el.addEventListener('click', e => {
         if (e.target === el || e.target.closest('.report-close')) { close(); return; }
@@ -116,8 +124,9 @@ function openMatchReport(m) {
     el.addEventListener('keydown', e => {
         if (e.key === 'Escape') { e.preventDefault(); close(); }
         if (e.key !== 'Tab') return;
-        const buttons = el.querySelectorAll('.report-box button');
-        const first = buttons[0], last = buttons[buttons.length - 1];
+        const controls = [...el.querySelectorAll('.report-box :is(button, summary, select, [tabindex="0"])')]
+            .filter(control => control.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
         if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
             e.preventDefault();
             (e.shiftKey ? last : first).focus();

@@ -342,6 +342,7 @@ class MatchSimulation {
             team, side, onPitch, bench,
             roles: { ...(squad.roles || {}) },
             setPieces: { ...(squad.setPieces || {}) },
+            attackFocus: { ...(squad.attackFocus || {}) },
             captain,
             style: STYLES[squad.style] ? squad.style : 'balance',
             formation: squad.formation,
@@ -752,10 +753,7 @@ class MatchSimulation {
         const pace = clamp(1 + this.lineSkill(side, 'FWD', 'pac') * 0.05, 0.7, 1.35);
         const counter = turnover && Math.random() < (this.sides[side].style === 'counter' ? 0.6 : 0.2) * pace;
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
-        const pre = this.buildChain(side, counter ? 1 : 2);
-        const carrier = weightedPick(field, p => this.creatorWeight(p));
-        if (!carrier) return;
-        const chain = [...pre, carrier];
+        if (!field.length) return;
         const breakers = isRealistic() ? (this.countRole(opp, 'destroyer') + this.countRole(opp, 'stopper') * 0.5 - 1) * 0.012 : 0;
         const quality = clamp(this.attackQualityEdge(side), -20, 20) * 0.004;
         const roll = Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers - quality;
@@ -766,17 +764,18 @@ class MatchSimulation {
             const kind = cross ? 'cross' : 'open';
             const at = pickShotSpot(kind, counter);
             const header = cross && Math.random() < 0.78;
-            if (!cross && Math.random() < (counter ? 0.29 : 0.22)) {
-                const runner = this.pickShooter(side, kind, at, header, counter);
-                if (runner) this.shot(side, kind, [runner], at, header, counter);
-                return;
-            }
-            const passer = cross ? weightedPick(field, p => this.creatorWeight(p) * (0.25 + Math.abs(p.baseY - 50) / 18)) : carrier;
-            const shooter = this.pickShooter(side, kind, at, header, counter, passer);
-            if (shooter) this.shot(side, kind, [...pre, passer, shooter], at, header, counter);
+            const shooter = this.pickShooter(side, kind, at, header, counter);
+            if (!shooter) return;
+            const solo = !cross && Math.random() < (counter ? 0.29 : 0.22);
+            const passer = solo ? null : weightedPick(field.filter(p => p !== shooter),
+                p => this.creatorWeight(p) * (cross ? 0.25 + Math.abs(p.baseY - 50) / 18 : 1));
+            const chain = passer ? [...this.buildChain(side, counter ? 1 : 2), passer, shooter] : [shooter];
+            this.shot(side, kind, chain, at, header, counter);
             return;
         }
 
+        const carrier = weightedPick(field, p => this.creatorWeight(p));
+        const chain = [...this.buildChain(side, counter ? 1 : 2), carrier];
         const progress = (side === 'team1' ? carrier.baseX : 100 - carrier.baseX) - 48;
         const at = {
             r: Math.round(clamp(69 + progress * 0.34 + (counter ? 4 : 0) + (Math.random() - 0.5) * 30, 44, 96) * 10) / 10,
@@ -810,8 +809,9 @@ class MatchSimulation {
 
     creatorWeight(p) {
         const position = { DEF: 0.9, MID: 3.2, FWD: 2.4 }[p.position];
+        const preferred = this.sides[p.side].attackFocus.creator === p.number ? 3.2 : 1;
         return position * (ROLE_FX.assist[this.roleOf(p)] || 1)
-            * clamp(1 + (effRating(p) - 75) * 0.025 + skillEdge(p, 'pas') * 0.065, 0.35, 2);
+            * clamp(1 + (effRating(p) - 75) * 0.025 + skillEdge(p, 'pas') * 0.075, 0.35, 2.1) * preferred;
     }
 
     pickShooter(side, kind, at, header, counter, exclude = null) {
@@ -829,8 +829,10 @@ class MatchSimulation {
             const run = counter ? clamp(1 + skillEdge(p, 'pac') * 0.045, 0.65, 1.4) : 1;
             const aptitude = skillEdge(p, header ? 'hea' : 'sho');
             const zoneRole = (header ? ROLE_FX.set : long ? ROLE_FX.long : ROLE_FX.open)[role] || 1;
-            return weights[p.position] * lateral * run * zoneRole
-                * Math.pow(effRating(p) / 75, 2.6) * clamp(1 + aptitude * 0.055, 0.60, 1.55);
+            const preferred = !setPiece && this.sides[side].attackFocus.finisher === p.number ? 3.2 : 1;
+            const rating = clamp(Math.pow(Math.max(1, effRating(p)) / 75, 2.35), 0.25, 2);
+            return weights[p.position] * lateral * run * zoneRole * preferred
+                * rating * clamp(1 + aptitude * 0.065, 0.55, 1.65);
         });
     }
 
@@ -846,20 +848,21 @@ class MatchSimulation {
     // Роль игрока в этом матче (заданная или по навыкам); пересчитывается, если игрок сменил позицию
     roleOf(p) {
         if (!isRealistic()) return null;
-        if (p._role && p._rolePos === p.position) return p._role;
+        if (p._role && p._rolePos === p.position && p._roleY === p.baseY) return p._role;
         const s = this.sides[p.side] || this.sides.team1;
         p._role = playerRole(p, s.roles, p.baseY);
         p._rolePos = p.position;
+        p._roleY = p.baseY;
         return p._role;
     }
 
     // Исполнитель стандарта: назначенный в составе (если на поле) или лучший по навыку
-    setPieceTaker(side, kind, skill = kind) {
+    setPieceTaker(side, kind) {
         const s = this.sides[side];
         const field = s.onPitch.filter(p => p.position !== 'GK');
-        const want = s.setPieces && s.setPieces[kind];
+        const want = assignedSetPiece(s.setPieces, kind);
         const assigned = want != null && field.find(p => p.number === want);
-        return assigned || (isRealistic() ? bestTaker(field, skill) : weightedPick(field, p => p.position === 'DEF' ? 0.65 : 1));
+        return assigned || (isRealistic() ? bestTaker(field, kind) : weightedPick(field, p => p.position === 'DEF' ? 0.65 : 1));
     }
 
     countRole(side, role) {
@@ -899,7 +902,7 @@ class MatchSimulation {
         const u = Math.random();
         const result = blocked ? 'blocked' : u < pGoal ? 'goal' : u < pGoal + pSave ? 'save' : 'off';
         const shotInfo = { side, minute: this.minute, r: at.r, y: at.y, xg, result, header, shotType, counter,
-            player: shooter.number, name: shooter.name, keeper: gk.number };
+            player: shooter.number, name: shooter.name, keeper: gk.number, creator: passer?.number ?? null };
         this.shotLog.push(shotInfo);
         play.end = { type: result, shooter: shooter.number, at, xg, header, shotType };
 
@@ -938,6 +941,9 @@ class MatchSimulation {
         // После подачи с углового принимающий игрок не может оказаться в офсайде.
         if (passer && kind !== 'corner' && isRealistic() && Math.random() < 0.055) {
             shotInfo.result = 'cancelled';
+            this.stats.shots[side]--;
+            this.stats.shotsOnTarget[side]--;
+            this.stats.xg[side] = Math.max(0, this.stats.xg[side] - xg);
             const byVar = Math.random() < 0.5;
             const why = byVar ? ['офсайд', 'игра рукой', 'фол в атаке'][Math.floor(Math.random() * 3)] : 'офсайд';
             Object.assign(play.end, { cancelled: byVar ? 'var' : 'offside', reason: why });
@@ -1074,7 +1080,7 @@ class MatchSimulation {
         const { side, location: at } = restart;
         const dangerous = at.r >= 66 && at.y >= 11 && at.y <= 89;
         const direct = dangerous && at.r >= 74 && Math.abs(at.y - 50) <= 23 && Math.random() < 0.65;
-        const taker = this.setPieceTaker(side, 'freekick', direct ? 'direct' : 'delivery');
+        const taker = this.setPieceTaker(side, direct ? 'direct' : 'delivery');
         if (!taker) return;
         this.stats.freeKicks[side]++;
         const mode = direct ? 'direct' : dangerous ? 'cross' : 'short';
@@ -1181,7 +1187,7 @@ class MatchSimulation {
     }
 
     // Матч в карточку каждого сыгравшего: соперник, счёт, оценка, голы, передачи, карточки
-    recordPlayerLogs(ratings, motm) {
+    recordPlayerLogs(ratings, motm, chances) {
         const m = this.match;
         const stage = (m.roundName || '') + (m.legs === 2 ? ` · ${this.leg}-й матч` : '');
         const count = (side, key) => {
@@ -1200,7 +1206,7 @@ class MatchSimulation {
                 g: goals.get(r.number) || 0, a: assists.get(r.number) || 0,
                 y: s.yellowed.has(r.number) ? 1 : 0, r: reds.has(r.number),
                 motm: !!(motm && motm.side === side && motm.number === r.number), cup: !!m.cup
-            }));
+            }, chances[side].get(r.number) || {}));
         });
     }
 
@@ -1210,9 +1216,44 @@ class MatchSimulation {
         else addPlayerStat(teamId, number, field);
     }
 
+    // Учитываем состоявшиеся удары и последний пас перед каждым из них.
+    playerChances() {
+        const chances = { team1: new Map(), team2: new Map() };
+        const entry = (side, number) => {
+            const players = chances[side];
+            if (!players.has(number)) players.set(number, { shots: 0, onTarget: 0, goals: 0, created: 0, xg: 0, xa: 0 });
+            return players.get(number);
+        };
+        for (const shot of this.shotLog) {
+            if (shot.result === 'cancelled') continue;
+            const shooter = entry(shot.side, shot.player);
+            const goal = shot.result === 'goal' || shot.result === 'pen-goal';
+            shooter.shots++;
+            shooter.onTarget += Number(goal || shot.result === 'save' || shot.outcome === 'save');
+            shooter.goals += Number(goal);
+            shooter.xg += shot.xg;
+            if (shot.creator == null) continue;
+            const creator = entry(shot.side, shot.creator);
+            creator.created++;
+            creator.xa += shot.xg;
+        }
+        return chances;
+    }
+
+    chanceLines(chances = this.playerChances()) {
+        return ['team1', 'team2'].map(side => {
+            const s = this.sides[side];
+            return [...s.onPitch, ...s.subbedOff, ...s.sentOff].map(p => {
+                const row = chances[side].get(p.number);
+                // Номер, имя и поля PLAYER_CHANCE_FIELDS в фиксированном порядке.
+                return [p.number, p.name, ...PLAYER_CHANCE_FIELDS.map(k => Math.round((row?.[k] || 0) * 10000) / 10000)];
+            });
+        });
+    }
+
     // ----- Оценки игроков за матч (3–10), как в спортивных приложениях -----
     // Голы, передачи, качество ударов (xG), сейвы, пропущенные, «сухарь», карточки, результат команды
-    playerRatings() {
+    playerRatings(chances = this.playerChances()) {
         const out = [];
         ['team1', 'team2'].forEach(side => {
             const s = this.sides[side], opp = otherSide(side);
@@ -1225,26 +1266,23 @@ class MatchSimulation {
                 const mine = e => e.side === side && e.player && e.player.number === p.number;
                 let r = 6.3 + result;
                 this.events.forEach(e => {
-                    if (e.type === 'goal' && mine(e)) r += String(e.text).includes('пенальти') ? 0.6 : 1.0;
+                    if (e.type === 'goal' && mine(e)) r += e.shotType === 'penalty' ? 0.6 : 1.0;
                     if (e.type === 'goal' && e.side === side && e.assister && e.assister.number === p.number) r += 0.6;
                     if (e.type === 'card-yellow' && mine(e)) r -= 0.3;
                     if (e.type === 'card-red' && mine(e)) r -= 1.5;
                 });
-                let shots = 0;
+                const row = chances[side].get(p.number);
+                if (row) r += row.xg * 1.2 + (row.onTarget - row.goals) * 0.08 + Math.min(0.7, row.created * 0.08 + row.xa * 0.45);
                 this.shotLog.forEach(sh => {
-                    if (sh.side === side && sh.player === p.number) {
-                        shots++;
-                        r += sh.xg * 1.2 + (sh.result === 'save' ? 0.08 : 0);
-                    }
                     if (sh.side === opp && sh.keeper === p.number && p.position === 'GK') {
-                        if (sh.result === 'save') r += 0.3;
+                        if (sh.result === 'save' || sh.outcome === 'save') r += 0.3;
                         if (sh.result === 'goal' || sh.result === 'pen-goal') r -= 0.4;
                     }
                 });
                 if (p.position === 'GK' && their === 0) r += 0.6;
                 if (p.position === 'DEF') r += their === 0 ? 0.4 : -0.2 * their;
                 if (p.position === 'MID' && their === 0) r += 0.1;
-                if (p.position === 'FWD' && shots === 0) r -= 0.2;
+                if (p.position === 'FWD' && !row?.shots && !row?.created) r -= 0.2;
                 r += ((p.number * 37 + (side === 'team1' ? 11 : 23)) % 9 - 4) * 0.05; // небольшой разброс «по игре»
                 out.push({ side, number: p.number, name: p.name, position: p.position, rating: Math.round(clamp(r, 3, 10) * 10) / 10 });
             });
@@ -1253,10 +1291,10 @@ class MatchSimulation {
     }
 
     // Лучший игрок матча: высшая оценка, при равенстве — из победившей команды
-    manOfTheMatch() {
+    manOfTheMatch(ratings = this.playerRatings()) {
         const { t1, t2 } = this.score;
         const winner = t1 > t2 ? 'team1' : (t2 > t1 ? 'team2' : null);
-        return this.playerRatings().sort((a, b) => b.rating - a.rating || (b.side === winner) - (a.side === winner))[0] || null;
+        return [...ratings].sort((a, b) => b.rating - a.rating || (b.side === winner) - (a.side === winner))[0] || null;
     }
 
     sendOff(side, player, text) {
@@ -1379,10 +1417,12 @@ class MatchSimulation {
         this.phase = 'over';
         setLegScore(this.match, this.leg, this.score);
         // Оценки за матч — в форму игроков; результат — в мораль
-        const ratings = this.playerRatings();
-        const motm = this.manOfTheMatch();
+        const chances = this.playerChances();
+        const ratings = this.playerRatings(chances);
+        const motm = this.manOfTheMatch(ratings);
+        (this.match.chanceLines ||= {})[this.leg] = this.chanceLines(chances);
         this.recordProtocol(motm);
-        this.recordPlayerLogs(ratings, motm);
+        this.recordPlayerLogs(ratings, motm, chances);
         const strengths = { team1: this.strength('team1'), team2: this.strength('team2') };
         ['team1', 'team2'].forEach(side => {
             const s = this.sides[side];
@@ -1461,7 +1501,10 @@ class Shootout {
         const onPitchOf = side => sim ? sim.sides[side].onPitch : [];
         const takersFor = side => {
             const onPitch = onPitchOf(side);
-            const field = onPitch.filter(p => p.position !== 'GK').sort((a, b) => effRating(b) - effRating(a));
+            const first = assignedSetPiece(sim?.sides[side].setPieces, 'penalty');
+            const field = onPitch.filter(p => p.position !== 'GK').sort((a, b) =>
+                Number(b.number === first) - Number(a.number === first)
+                || (isRealistic() ? setPieceAbility(b, 'penalty') - setPieceAbility(a, 'penalty') : 0));
             return [...field, ...onPitch.filter(p => p.position === 'GK')];
         };
         this.takers = { team1: takersFor('team1'), team2: takersFor('team2') };
@@ -1492,7 +1535,8 @@ class Shootout {
         const side = this.nextSide();
         const taker = this.nextTaker();
         const gk = this.nextKeeper();
-        const skill = isRealistic() ? (effRating(taker) - effRating(gk)) * 0.005 : 0;
+        const skill = isRealistic() ? (effRating(taker) - effRating(gk)) * 0.005
+            + (skillEdge(taker, 'sho') - skillEdge(gk, 'ref')) * 0.003 : 0;
 
         let scored, note;
         if (Math.random() < 0.05) { scored = false; note = 'мимо ворот'; }

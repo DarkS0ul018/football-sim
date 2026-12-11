@@ -448,7 +448,7 @@
             <div class="tactics-help">Нажмите на игрока в старте, затем на игрока из запаса (или другого из старта) — они поменяются местами.</div>
 
             <details class="card tactics-roles" id="tactics-roles-card">
-                <summary><b>🎖️ Капитан, стандарты и роли</b> <span class="muted" id="tactics-roles-peek"></span></summary>
+                <summary><b>Стандарты и роли в атаке</b> <span class="muted" id="tactics-roles-peek"></span></summary>
                 <div id="tactics-roles"></div>
             </details>
 
@@ -559,6 +559,7 @@
                         <button id="btn-close-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📊</span><span class="btn-text">К сетке</span></button>
                         <button id="btn-share-match" class="btn-secondary" style="display:none;"><span class="btn-icon">📤</span><span class="btn-text">Поделиться</span></button>
                     </div>
+                    <div class="match-tactics-links" id="match-tactics-links" hidden></div>
                     <div id="match-preview" class="card match-preview" style="display:none"></div>
                 </div>
 
@@ -623,6 +624,10 @@
                             </div>
                             <svg id="shot-map" viewBox="-2 -2 109 72" role="img" aria-label="Карта ударов"></svg>
                         </div>
+                        <details class="player-chances" id="live-player-chances" hidden>
+                            <summary>Моменты игроков</summary>
+                            <div class="player-chances-body"></div>
+                        </details>
 <div class="shotmap passmap" id="passmap-box" style="display:none">                            <div class="shotmap-head">                                <span class="pm-tabs"><button type="button" class="pm-tab active" data-pm="net">Сеть передач</button><button type="button" class="pm-tab" data-pm="heat">Тепловая карта</button></span>                                <span class="pm-controls"><button type="button" class="pm-team" data-side="team1" id="pm-team1"></button><button type="button" class="pm-team" data-side="team2" id="pm-team2"></button></span>                            </div>                            <select id="pm-player" class="pm-player" style="display:none"></select>                            <svg id="pass-map" viewBox="-2 -2 109 72" role="img" aria-label="Сеть передач"></svg>                            <div class="muted pm-note" id="pm-note"></div>                        </div>
                         <div class="motm" id="motm" style="display:none"></div>
                     </div>

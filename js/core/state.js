@@ -213,7 +213,9 @@ function addPlayerStat(teamId, playerNumber, field) {
 
 // Матч игрока для его карточки: соперник, счёт, оценка, голы, передачи, карточки.
 // Средняя оценка и «лучший игрок матча» считаются только по матчам турнира (кубок — отдельно).
-function recordPlayerMatch(teamId, playerNumber, entry) {
+const PLAYER_CHANCE_FIELDS = ['shots', 'onTarget', 'goals', 'created', 'xg', 'xa'];
+
+function recordPlayerMatch(teamId, playerNumber, entry, chances) {
     const p = playerStats[`${teamId}-${playerNumber}`];
     if (!p) return;
     (p.log || (p.log = [])).push(entry);
@@ -221,6 +223,11 @@ function recordPlayerMatch(teamId, playerNumber, entry) {
     p.ratingSum = (p.ratingSum || 0) + entry.rt;
     p.rated = (p.rated || 0) + 1;
     if (entry.motm) p.motm = (p.motm || 0) + 1;
+    if (chances) {
+        const total = p.chances ||= { games: 0 };
+        total.games++;
+        for (const key of PLAYER_CHANCE_FIELDS) total[key] = (total[key] || 0) + (chances[key] || 0);
+    }
 }
 
 function avgRating(p) {

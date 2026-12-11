@@ -50,6 +50,7 @@ function openTactics(match, team = humanTeams().find(t => match.involves(t))) {
     else setHtml('tactics-opp-strength', `${teamLabel(opp)} ${lineupStrength(opp).toFixed(1)} · ${os.formation} · ${(STYLES[os.style] || STYLES.balance).label}`);
 
     $('tactics-formation').innerHTML = Object.keys(FORMATIONS).map(f => `<option value="${f}">${f}</option>`).join('');
+    $('tactics-roles-card').open = !hasHumans();
     renderTactics();
     showScreen('tactics');
 }
@@ -93,7 +94,7 @@ function renderTactics() {
         .map(p => playerRowHtml(p, { key: `r${p.number}`, selected: sel && sel.key === `r${p.number}` })).join('');
 
     document.querySelectorAll('#screen-tactics .tactics-player').forEach(el => el.onclick = () => onTacticsClick(el.dataset.key));
-    renderRolesCard(team, squad, byNum, slots);
+    renderRolesCard(squad, byNum, slots);
 }
 
 function onTacticsClick(key) {
@@ -117,7 +118,11 @@ function onTacticsClick(key) {
         const reserve = byNum[val(isL(a) ? b : a)];
         if (!isAvailable(reserve)) { notify(`${reserve.name} пропускает этот матч: ${absenceText(reserve)}`); renderTactics(); return; }
         squad.lineup[slotIdx] = reserve.number;
+    } else {
+        renderTactics();
+        return;
     }
+    if (!hasHumans()) squad.manualLineup = true;
     renderTactics();
 }
 
@@ -128,7 +133,9 @@ function initTacticsScreen() {
         renderTactics();
     });
     $('btn-auto-lineup').onclick = () => {
-        getSquad(tacticsTeam).lineup = autoLineup(tacticsTeam);
+        const squad = getSquad(tacticsTeam);
+        squad.lineup = autoLineup(tacticsTeam);
+        delete squad.manualLineup;
         tacticsSelection = null;
         renderTactics();
     };
@@ -188,36 +195,56 @@ function teamMoodHtml(team, opp) {
 }
 
 // ----- Капитан, исполнители стандартов и роли игроков стартового состава -----
-function renderRolesCard(team, squad, byNum, slots) {
+function renderRolesCard(squad, byNum, slots) {
     const box = $('tactics-roles');
     if (!box) return;
     const xi = squad.lineup.map((num, i) => byNum[num] ? { ...byNum[num], position: slots[i][0], slotY: slots[i][2] } : null).filter(Boolean);
     if (!xi.length) { box.innerHTML = '<div class="muted">Сначала соберите стартовый состав.</div>'; return; }
     squad.roles = squad.roles || {};
     squad.setPieces = squad.setPieces || {};
+    squad.attackFocus = squad.attackFocus || {};
     const field = xi.filter(p => p.position !== 'GK');
     const capNum = squad.captain != null && xi.some(p => p.number === squad.captain) ? squad.captain : autoCaptain(xi);
     const capAuto = squad.captain == null || !xi.some(p => p.number === squad.captain);
     const opt = (p, sel, extra = '') => `<option value="${p.number}" ${sel ? 'selected' : ''}>${escapeHtml(p.name)}${extra}</option>`;
-    const sk = (p, k) => playerSkills({ ...p, natPos: p.natPos || p.position })[k];
-    const takerSelect = (kind, label, skillLabel, f) => {
-        const auto = bestTaker(field.map(p => ({ ...p, natPos: p.natPos || p.position })), kind);
-        const cur = squad.setPieces[kind];
-        return `<label class="tr-field"><span>${label}</span><select data-sp="${kind}">
-            <option value="">Авто — ${auto ? escapeHtml(auto.name) : '—'}</option>
-            ${[...field].sort((a, b) => f(b) - f(a)).map(p => opt(p, cur === p.number, ` · ${skillLabel} ${Math.round(f(p))}`)).join('')}
+    const playerSelect = (attr, key, label, current, auto, sorted, describe) => {
+        const off = byNum[current];
+        const inactive = off && !field.some(p => p.number === off.number) ? opt(off, true, ' · вне старта') : '';
+        return `<label class="tr-field"><span>${label}</span><select ${attr}="${key}">
+            <option value="">${auto}</option>${inactive}
+            ${sorted.map(p => opt(p, current === p.number, describe(p))).join('')}
         </select></label>`;
+    };
+    const takerSelect = (kind, label, skillLabel) => {
+        const score = p => setPieceAbility(p, kind);
+        const candidates = [...field].sort((a, b) => score(b) - score(a));
+        const auto = isRealistic() && candidates.length ? `Авто · ${escapeHtml(candidates[0].name)}` : 'Авто';
+        return playerSelect('data-sp', kind, label, assignedSetPiece(squad.setPieces, kind), auto, candidates,
+            p => ` · ${skillLabel} ${Math.round(score(p))}`);
+    };
+    const attackSelect = (key, label, skill) => {
+        const score = p => setPieceAbility(p, skill);
+        return playerSelect('data-attack-focus', key, label, squad.attackFocus[key], 'Авто · по позиции и навыкам',
+            [...field].sort((a, b) => score(b) - score(a)), p => ` · ${skill === 'delivery' ? 'пас' : 'удар'} ${Math.round(score(p))}`);
     };
     box.innerHTML = `<div class="tr-grid">
             <label class="tr-field"><span>©️ Капитан</span><select data-captain>
                 <option value="" ${capAuto ? 'selected' : ''}>Авто — ${escapeHtml((xi.find(p => p.number === capNum) || {}).name || '—')}</option>
                 ${xi.map(p => opt(p, !capAuto && p.number === capNum, p.age ? ` · ${p.age} лет` : '')).join('')}
             </select></label>
-            ${takerSelect('corner', '⛳ Угловые', 'пас', p => sk(p, 'pas'))}
-            ${takerSelect('freekick', '🎯 Штрафные', 'удар', p => sk(p, 'sho') * 0.6 + sk(p, 'pas') * 0.4)}
-            ${takerSelect('penalty', '⚪ Пенальти', 'удар', p => sk(p, 'sho'))}
+            ${takerSelect('corner', 'Угловые', 'пас')}
+            ${takerSelect('direct', 'Штрафные · прямой удар', 'удар')}
+            ${takerSelect('delivery', 'Штрафные · подача и розыгрыш', 'пас')}
+            ${takerSelect('penalty', 'Пенальти', 'удар')}
         </div>
-        <div class="tr-note muted">Капитан поднимает команду, когда она проигрывает, а его настроение передаётся раздевалке.</div>
+        <p class="tr-note muted">Если исполнителя нет на поле, игра подберёт замену. Назначенный пенальтист начинает серию, если остался на поле.</p>
+        <h3 class="tr-subheading">Игра в атаке</h3>
+        <div class="tr-grid">
+            ${attackSelect('creator', 'Чаще создаёт моменты', 'delivery')}
+            ${attackSelect('finisher', 'Чаще завершает атаки с игры', 'direct')}
+        </div>
+        <p class="tr-note muted">Приоритет влияет на выбор игрока для паса или удара. В каждой атаке учитываются его позиция и действия партнёров.</p>
+        <h3 class="tr-subheading">Роли в схеме</h3>
         <div class="tr-roles">${xi.map(p => {
             const roles = rolesFor(p.position);
             const cur = squad.roles[p.number] && roles[squad.roles[p.number]] ? squad.roles[p.number] : '';
@@ -233,8 +260,11 @@ function renderRolesCard(team, squad, byNum, slots) {
     setText('tactics-roles-peek', capName ? `· капитан ${capName}` : '');
     box.querySelector('[data-captain]').onchange = e => { squad.captain = e.target.value ? Number(e.target.value) : null; renderTactics(); };
     box.querySelectorAll('[data-sp]').forEach(s => s.onchange = () => {
-        if (s.value) squad.setPieces[s.dataset.sp] = Number(s.value); else delete squad.setPieces[s.dataset.sp];
-        renderTactics();
+        squad.setPieces[s.dataset.sp] = s.value ? Number(s.value) : null;
+    });
+    box.querySelectorAll('[data-attack-focus]').forEach(s => s.onchange = () => {
+        if (s.value) squad.attackFocus[s.dataset.attackFocus] = Number(s.value);
+        else delete squad.attackFocus[s.dataset.attackFocus];
     });
     box.querySelectorAll('[data-role]').forEach(s => s.onchange = () => {
         if (s.value) squad.roles[s.dataset.role] = s.value; else delete squad.roles[s.dataset.role];

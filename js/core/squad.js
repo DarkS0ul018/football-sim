@@ -318,7 +318,7 @@ function setFormation(team, formation) {
 
 // Перед матчем ИИ выбирает лучший состав (с учётом усталости — получается ротация)
 function prepareTeamForMatch(team) {
-    if (isHuman(team)) validateLineup(team);
+    if (isHuman(team) || getSquad(team).manualLineup) validateLineup(team);
     else getSquad(team).lineup = autoLineup(team);
 }
 
