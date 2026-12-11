@@ -95,7 +95,8 @@ function serializeMatch(m) {
         leg1: m.leg1, leg2: m.leg2, currentLeg: m.currentLeg,
         score1: m.score1, score2: m.score2, penalties: m.penalties,
         winner: m.winner ? m.winner.id : null, isAutoSimulated: m.isAutoSimulated, extraTime: m.extraTime, matchday: m.matchday || null,
-        goals: m.goals || [], reds: m.reds || [], motms: m.motms || [], weather: m.weather || null
+        goals: m.goals || [], reds: m.reds || [], motms: m.motms || [], weather: m.weather || null,
+        ...(m.replayMoments?.length ? { replayMoments: m.replayMoments } : {})
     };
 }
 
@@ -107,7 +108,8 @@ function deserializeMatch(d, teamById) {
         score1: d.score1, score2: d.score2, penalties: d.penalties,
         winner: d.winner == null ? null : teamById(d.winner),
         isAutoSimulated: d.isAutoSimulated, extraTime: !!d.extraTime, matchday: d.matchday || undefined,
-        goals: d.goals || [], reds: d.reds || [], motms: d.motms || [], weather: d.weather || null
+        goals: d.goals || [], reds: d.reds || [], motms: d.motms || [], weather: d.weather || null,
+        replayMoments: Array.isArray(d.replayMoments) ? d.replayMoments : []
     });
     return m;
 }

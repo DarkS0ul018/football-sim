@@ -1,13 +1,14 @@
 // ===== ПОВТОРЫ ТРАНСЛЯЦИИ =====
 // Во время живого матча каждая голевая атака записывается покадрово (pitch.js → recordHighlight).
-// Для «Быстрого результата» атака восстанавливается по данным движка: цепочка передач, точка удара.
+// Для «Быстрого результата» и автоматических матчей атака восстанавливается по точкам розыгрыша.
 
-const highlights = { goals: [], sims: [] }; // sims — игры этого матча (для двухматчевых пар их две)
+const highlights = { goals: [], moments: [], sims: [] }; // sims — игры этого матча (для двухматчевых пар их две)
 let matchReplay = null;
 
 function resetHighlights() {
     closeMatchReplay(false);
     highlights.goals = [];
+    highlights.moments = [];
     highlights.sims = [];
     const btn = $('btn-highlights');
     if (btn) btn.style.display = 'none';
@@ -43,7 +44,7 @@ function replayForGoal(ev) {
         if (event.type === 'goal') score[event.side === 'team1' ? 't1' : 't2']++;
         if (event === ev) break;
     }
-    return addGoalClip(sim, ev, synthGoalFrames(sim, ev), score, true);
+    return addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side), score, true);
 }
 
 function showHighlightsButton() {
@@ -53,48 +54,39 @@ function showHighlightsButton() {
     btn.querySelector('.btn-text').textContent = `Обзор голов · ${highlights.goals.length}`;
 }
 
-// ----- Восстановление атаки по данным движка (для быстрого результата) -----
-function synthGoalFrames(sim, ev) {
-    const side = ev.side, opp = otherSide(side);
-    const shot = sim.shotLog.find(s => s.side === side && s.minute === ev.minute && ev.player && s.player === ev.player.number && /goal/.test(s.result))
-        || { r: 88, y: 50 };
-    const rnd = (a, b) => a + Math.random() * (b - a);
-    const mine = sim.sides[side].onPitch, theirs = sim.sides[opp].onPitch;
-    const byNum = n => mine.find(p => p.number === n) || null;
-    const scorer = ev.player ? byNum(ev.player.number) : null;
-    const assister = ev.assister ? byNum(ev.assister.number) : null;
-    const pick = pos => { const list = mine.filter(p => p.position === pos && p !== scorer && p !== assister); return list[Math.floor(Math.random() * list.length)] || null; };
+// Старые протоколы хранят тип удара, но ещё не хранят точки розыгрыша.
+function legacyGoalPath(type, assisted) {
+    if (type === 'penalty') return [['У', 89.5, 50]];
+    if (type === 'direct-freekick') return [['У', 77, 42]];
+    const start = type?.startsWith('corner') ? [99, 2] : type?.startsWith('freekick') ? [73, 24] : [72, 33];
+    const shot = type === 'long-range' ? [76, 51] : [89, 49];
+    return assisted ? [['П', ...start], ['У', ...shot]] : [['У', ...shot]];
+}
 
-    // Точки мяча (в координатах «от своих ворот») и кто с мячом
-    const steps = shot.penalty
-        ? [{ r: 89.5, y: 50, who: scorer }]
-        : [
-            { r: rnd(30, 42), y: rnd(25, 75), who: pick('DEF') },
-            { r: rnd(52, 64), y: rnd(20, 80), who: pick('MID') },
-            assister ? { r: rnd(74, 84), y: shot.y < 50 ? rnd(62, 85) : rnd(15, 38), who: assister } : null,
-            { r: shot.r, y: shot.y, who: scorer }
-        ].filter(Boolean);
-    steps.push({ r: 99.6, y: rnd(46, 54), who: null, goal: true });
-
-    const frameAt = st => {
-        const ballR = Math.min(st.r, 97);
-        const players = [];
-        // Атакующие поднимаются за мячом, обороняющиеся отходят к своим воротам
-        mine.forEach(p => {
-            let r = rel(side, p.baseX), y = p.baseY;
-            if (p.position !== 'GK') { r = Math.max(4, Math.min(93, r + (ballR - 45) * 0.55)); y = y * 0.8 + st.y * 0.2; }
-            if (p === st.who) { r = st.r; y = st.y; }
-            players.push(clipPlayer(p, abs(side, r), y));
+function reconstructGoalFrames(path, type, assisted, side) {
+    const steps = Array.isArray(path) ? path.slice(0, 10).filter(point => Array.isArray(point) && point.length === 3
+        && Number.isInteger(point[0]) && point.slice(1).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) : [];
+    if (!steps.length) steps.push(...legacyGoalPath(type, assisted));
+    const opp = otherSide(side);
+    const setup = FORMATIONS['4-3-3'];
+    const actors = [...new Set(steps.map(([number]) => number))];
+    const actorSlots = [...setup.keys()].slice(-actors.length);
+    const scene = [...steps, [null, 100, 50]];
+    if (steps.length === 1) scene.unshift(steps[0]);
+    return scene.map(([holder, r, y], frame) => {
+        const players = setup.flatMap(([pos, bx, by], i) => {
+            const number = actors[actorSlots.indexOf(i)];
+            const actor = number === holder ? [holder, r, y] : number != null ? steps.find(point => point[0] === number) : null;
+            const x1 = actor ? actor[1] : pos === 'GK' ? bx : clamp(bx + (r - 50) * 0.45, 5, 94);
+            const y1 = actor ? actor[2] : by * 0.85 + y * 0.15;
+            const x2 = pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
+            return [
+                { id: `attack-${i}`, s: side, n: number ?? '', gk: pos === 'GK', x: abs(side, x1), y: y1 },
+                { id: `defend-${i}`, s: opp, n: '', gk: pos === 'GK', x: abs(opp, x2), y: pos === 'GK' && frame === scene.length - 1 ? 46 : by }
+            ];
         });
-        theirs.forEach(p => {
-            let r = rel(opp, p.baseX), y = p.baseY;
-            if (p.position !== 'GK') { r = Math.max(4, Math.min(60, r * 0.55 + (100 - ballR) * 0.3)); y = y * 0.65 + st.y * 0.35; }
-            players.push(clipPlayer(p, abs(opp, r), y));
-        });
-        return { ball: { x: abs(side, st.r), y: st.y }, holder: st.who ? { teamId: st.who.teamId, number: st.who.number } : null, players };
-    };
-    // Стартовый кадр — розыгрыш в глубине
-    return [frameAt({ r: steps[0].r - 8, y: steps[0].y, who: steps[0].who }), ...steps.map(frameAt)];
+        return { ball: { x: abs(side, r), y }, players };
+    });
 }
 
 // Для быстрого результата: восстановить голы, которых нет в записи
@@ -104,7 +96,7 @@ function buildHighlightsFromSims(sims) {
         sim.events.filter(e => e.type === 'goal').forEach(ev => {
             if (ev.side === 'team1') t1++; else t2++;
             if (highlights.goals.some(g => g.ev === ev)) return;
-            addGoalClip(sim, ev, synthGoalFrames(sim, ev), { t1, t2 }, true);
+            addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side), { t1, t2 }, true);
         });
     });
     highlights.goals.sort((a, b) => (a.leg - b.leg) || (a.ev.minute - b.ev.minute));
@@ -115,11 +107,81 @@ function clipPlayer(p, x, y) {
     return { id: playerElId(p), x, y, s: p.side, n: p.number, nm: p.name.split(' ').slice(-1)[0], gk: p.position === 'GK' };
 }
 
-function openMatchReplay(clips) {
+// В сохранение идут только состав кадра и целые координаты (байт на координату).
+const SAVED_REPLAY_FRAMES = 16;
+const SAVED_REPLAY_MOMENTS = 8;
+
+function packReplayFrames(frames) {
+    if (frames.length < 2) return null;
+    const roster = frames[0].players;
+    const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
+    const bytes = [];
+    for (let i = 0; i < size; i++) {
+        const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
+        if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
+        for (const { x, y } of [frame.ball, ...frame.players]) {
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+            bytes.push(Math.round(clamp(x, 0, 100)), Math.round(clamp(y, 0, 100)));
+        }
+    }
+    return [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk)]), btoa(String.fromCharCode(...bytes))];
+}
+
+function unpackReplayFrames(data) {
+    if (!Array.isArray(data)) return null;
+    const [roster, coords] = data;
+    if (!Array.isArray(roster) || !roster.length || roster.length > 22 || typeof coords !== 'string') return null;
+    if (!roster.every(p => Array.isArray(p) && (p[0] === 1 || p[0] === 2) && Number.isInteger(p[1]))) return null;
+    const stride = 2 * (roster.length + 1);
+    if (coords.length > Math.ceil(stride * SAVED_REPLAY_FRAMES / 3) * 4) return null;
+    let bytes;
+    try { bytes = atob(coords); } catch { return null; }
+    const length = bytes.length / stride;
+    if (!Number.isInteger(length) || length < 2 || length > SAVED_REPLAY_FRAMES || /[^\x00-\x64]/.test(bytes)) return null;
+    const point = offset => ({ x: bytes.charCodeAt(offset), y: bytes.charCodeAt(offset + 1) });
+    return Array.from({ length }, (_, i) => ({
+        ball: point(i * stride),
+        players: roster.map(([side, n, gk], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk, ...point(i * stride + (j + 1) * 2) }))
+    }));
+}
+
+function archiveMatchHighlights(match) {
+    for (const clip of highlights.goals) {
+        if (clip.synthetic || !clip.ev.protocolGoal) continue;
+        const frames = packReplayFrames(clip.frames);
+        if (frames) clip.ev.protocolGoal.replay = frames;
+    }
+    match.replayMoments = highlights.moments.flatMap(clip => {
+        const replay = packReplayFrames(clip.frames);
+        return replay ? [{ leg: clip.leg, min: clip.min, plus: clip.plus, s: clip.side === 'team1' ? 1 : 2,
+            p: clip.player, label: clip.label, replay }] : [];
+    });
+}
+
+function protocolReplay(match, entry, score) {
+    const frames = unpackReplayFrames(entry.replay);
+    if (!frames && !score) return null;
+    const side = entry.s === 2 ? 'team2' : 'team1';
+    return {
+        frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
+        score, synthetic: !frames, leg: entry.leg, side, team: match[side],
+        minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
+        label: entry.label || (entry.pen ? 'Гол с пенальти' : 'Гол'), player: entry.p,
+        assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''
+    };
+}
+
+function canPlayLiveReplay() {
+    return !interludeOn && (!matchInProgress || !!simStep);
+}
+
+function openMatchReplay(clips, { report = null, match = state.activeMatch } = {}) {
     const playable = clips.filter(clip => clip?.frames?.length > 1);
-    if (!playable.length || matchReplay || interludeOn || (matchInProgress && !simStep)) return;
+    if (!playable.length || matchReplay || (!report && !canPlayLiveReplay())) return;
+    const host = report || fieldBox();
+    const covered = report?.querySelector('.report-box') || $('broadcast-frame');
     const overlay = document.createElement('section');
-    overlay.className = 'broadcast-replay';
+    overlay.className = `broadcast-replay${report ? ' is-archive' : ''}`;
     overlay.dataset.angle = 'top';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
@@ -127,7 +189,7 @@ function openMatchReplay(clips) {
     overlay.innerHTML = `<div class="broadcast-replay-card">
         <header class="broadcast-replay-head">
             <div><p id="broadcast-replay-title">Повтор</p><p class="broadcast-replay-counter"></p></div>
-            <button type="button" id="btn-replay-fullscreen" aria-pressed="false">⛶</button>
+            ${report ? '' : '<button type="button" id="btn-replay-fullscreen" aria-pressed="false">⛶</button>'}
             <button type="button" data-replay="close" aria-label="Закрыть повтор">✕</button>
         </header>
         <div class="broadcast-replay-caption"></div>
@@ -146,7 +208,8 @@ function openMatchReplay(clips) {
         </div>
     </div>`;
     const trigger = document.activeElement;
-    const resume = pauseForReplay();
+    const resume = !report && pauseForReplay();
+    if (report) setMatchKitColors(overlay, match);
     const field = overlay.querySelector('.broadcast-replay-pitch');
     for (const mark of $('football-field').querySelectorAll('.field-markings, .pitch-line, .pitch-spot, .goal')) {
         const copy = mark.cloneNode(false);
@@ -156,11 +219,13 @@ function openMatchReplay(clips) {
     const ball = document.createElement('div');
     ball.className = 'ball';
     field.append(ball);
-    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, resume, angle: 'top', raf: null, playing: false };
-    $('broadcast-frame').inert = true;
-    fieldBox().append(overlay);
-    updateFullscreenControls();
-    if (!isFieldFullscreen()) fieldBox().scrollIntoView({ block: 'nearest' });
+    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, covered, resume, match, angle: 'top', raf: null, playing: false };
+    covered.inert = true;
+    host.append(overlay);
+    if (!report) {
+        updateFullscreenControls();
+        if (!isFieldFullscreen()) host.scrollIntoView({ block: 'nearest' });
+    }
     overlay.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button) return;
@@ -186,6 +251,7 @@ function handleReplayKey(event) {
     if (!matchReplay) return;
     if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         closeMatchReplay();
         return;
     }
@@ -200,14 +266,14 @@ function handleReplayKey(event) {
 
 function closeMatchReplay(restore = true) {
     if (!matchReplay) return;
-    const { raf, overlay, resume, trigger } = matchReplay;
+    const { raf, overlay, resume, trigger, covered } = matchReplay;
     cancelAnimationFrame(raf);
     overlay.remove();
     matchReplay = null;
-    $('broadcast-frame').inert = false;
+    covered.inert = false;
     document.removeEventListener('keydown', handleReplayKey, true);
     if (restore && resume) resumeAfterReplay();
-    if (restore) (trigger?.isConnected && trigger.getClientRects().length ? trigger : $('btn-fullscreen'))?.focus({ preventScroll: isFieldFullscreen() });
+    if (restore) (trigger?.isConnected && trigger.getClientRects().length ? trigger : $('btn-fullscreen'))?.focus({ preventScroll: true });
 }
 
 function showReplayClip(index) {
@@ -224,7 +290,7 @@ function showReplayClip(index) {
         ${crestHtml(clip.team, 'sm')} <div><strong>${escapeHtml(clip.minute)} · ${escapeHtml(clip.label)}${clip.player ? ' · ' + escapeHtml(clip.player) : ''}</strong>
         ${clip.assist ? `<small>${escapeHtml(clip.assist)}</small>` : ''}</div></div>
         <div class="broadcast-replay-context">${clip.score ? `<b>${clip.score.t1} : ${clip.score.t2}</b>` : ''}
-        ${state.activeMatch?.legs === 2 ? `<small>${clip.leg}-й матч</small>` : ''}
+        ${run.match?.legs === 2 ? `<small>${clip.leg}-й матч</small>` : ''}
         ${clip.synthetic ? '<small>Реконструкция</small>' : ''}</div>`;
     run.overlay.querySelector('[data-replay="prev"]').disabled = index === 0;
     run.overlay.querySelector('[data-replay="next"]').disabled = index === run.clips.length - 1;

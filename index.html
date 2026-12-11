@@ -519,6 +519,7 @@
                                 <button type="button" id="btn-hl-mode" title="Ускорить спокойные минуты">Хайлайты</button>
                                 <button type="button" id="btn-camera" title="Переключить камеру (C)"></button>
                                 <button type="button" id="btn-fullscreen" aria-pressed="false" aria-label="На весь экран" title="На весь экран (F)">⛶</button>
+                                <button type="button" id="btn-broadcast-moments" aria-expanded="false" aria-controls="broadcast-moments" hidden>Моменты</button>
                                 <button id="btn-highlights" class="broadcast-review" type="button" style="display:none;"><span class="btn-text">Обзор голов</span></button>
                             </div>
                             <div id="fan-band" class="fan-band" aria-hidden="true"></div>
@@ -526,6 +527,13 @@
                                 <div id="interlude" class="interlude" style="display:none"></div>
                                 <div id="field-hud" class="field-hud"></div>
                                 <div class="broadcast-goal" id="goal-ticker" aria-live="polite" hidden></div>
+                                <section class="broadcast-moments" id="broadcast-moments" aria-labelledby="broadcast-moments-title" hidden>
+                                    <header><h3 id="broadcast-moments-title">Моменты матча</h3>
+                                        <button type="button" id="btn-collapse-moments" aria-label="Свернуть моменты">✕</button>
+                                    </header>
+                                    <p id="broadcast-moments-empty">Здесь появятся ключевые события матча.</p>
+                                    <ol id="broadcast-moments-list"></ol>
+                                </section>
                                 <div class="stadium" id="stadium">
                                     <div class="football-field" id="football-field">
                                         <div class="field-markings"></div>

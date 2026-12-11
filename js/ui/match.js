@@ -273,6 +273,8 @@ function setMatchInProgress(inProgress) {
     const back = document.querySelector('#screen-match .btn-back');
     back.disabled = inProgress && (!isPaused || interludeOn || replayPaused);
     $('btn-pause-match').disabled = !!(interludeOn || replayPaused);
+    const replayDisabled = !canPlayLiveReplay();
+    screens.match.querySelectorAll('.broadcast-clip-button').forEach(button => { button.disabled = replayDisabled; });
     renderBroadcastPhase();
 }
 
@@ -306,6 +308,37 @@ const BROADCAST_KEY_EVENTS = new Set([
     'goal', 'half', 'finish', 'card-yellow', 'card-red', 'injury', 'substitution',
     'penalties', 'penalty-awarded', 'penalty-goal', 'penalty-miss', 'var', 'moment'
 ]);
+const BROADCAST_MOMENT_EVENTS = new Set(['half', 'finish', 'card-red', 'injury', 'penalty-awarded', 'penalty-goal', 'penalty-miss', 'var']);
+const BROADCAST_MOMENT_LIMIT = 12;
+
+function setBroadcastMoments(open) {
+    $('broadcast-moments').hidden = !open;
+    $('btn-broadcast-moments').setAttribute('aria-expanded', String(open));
+}
+
+function addBroadcastMoment(match, order, time, type, text, clip, leg) {
+    if (!clip && !BROADCAST_MOMENT_EVENTS.has(type)) return;
+    const list = $('broadcast-moments-list');
+    const row = document.createElement('li');
+    row.dataset.order = order;
+    row.innerHTML = `<span class="broadcast-moment-time">${escapeHtml(time)}${match.legs === 2 ? `<small>${leg}-й матч</small>` : ''}</span>
+        <div>${escapeHtml(text)}${clip ? '<button type="button" class="broadcast-clip-button">▶ Повтор</button>' : ''}</div>`;
+    if (clip) {
+        const button = row.querySelector('button');
+        button.disabled = !canPlayLiveReplay();
+        button.setAttribute('aria-label', `Повтор · ${time} · ${clip.player || clip.label}`);
+        button.onclick = () => openMatchReplay([clip]);
+    }
+    let before = list.firstElementChild;
+    while (before && Number(before.dataset.order) > order) before = before.nextElementSibling;
+    list.insertBefore(row, before);
+    if (list.children.length > BROADCAST_MOMENT_LIMIT) {
+        const oldest = list.lastElementChild;
+        if (oldest.contains(document.activeElement)) $('btn-collapse-moments').focus({ preventScroll: true });
+        oldest.remove();
+    }
+    $('broadcast-moments-empty').hidden = true;
+}
 
 function addMatchEvent(match, minute, type, text, team = null, extraCls = '', clip = null, eventLeg = null) {
     const list = $('events-list');
@@ -319,7 +352,11 @@ function addMatchEvent(match, minute, type, text, team = null, extraCls = '', cl
     const icon = team && EVENT_ICONS[type] && type !== 'comment' ? `<span aria-hidden="true">${EVENT_ICONS[type]}</span> ` : '';
     el.innerHTML = `<span class="event-time">${escapeHtml(timeLabel)}</span><span class="event-team">${emblem}</span>
         <div class="event-text">${icon}${escapeHtml(text)}${clip ? '<button type="button" class="broadcast-clip-button">▶ Повтор</button>' : ''}</div>`;
-    if (clip) el.querySelector('button').onclick = () => openMatchReplay([clip]);
+    if (clip) {
+        const button = el.querySelector('button');
+        button.disabled = !canPlayLiveReplay();
+        button.onclick = () => openMatchReplay([clip]);
+    }
     const time = timeLabel.match(/^(\d+)(?:\+(\d+))?/);
     const eventMinute = time ? Number(time[1]) + Number(time[2] || 0) / 100 : currentSim?.minute || 0;
     const leg = eventLeg ?? clip?.leg ?? (match.legs === 2 ? currentSim?.leg || 1 : 1);
@@ -334,6 +371,7 @@ function addMatchEvent(match, minute, type, text, team = null, extraCls = '', cl
         (oldest || list.lastElementChild).remove();
     }
     updateMatchFeedEmpty();
+    addBroadcastMoment(match, order, timeLabel, type, text, clip, leg);
 }
 
 function updateMatchFeedEmpty() {
@@ -473,6 +511,9 @@ function openMatchScreen(match) {
     leaveMatchScreen();
     state.activeMatch = match;
     $('events-list').innerHTML = '';
+    $('broadcast-moments-list').replaceChildren();
+    $('broadcast-moments-empty').hidden = false;
+    setBroadcastMoments(false);
     setMatchFeed('key');
     resetCommentary();
     resetHighlights();
@@ -594,7 +635,10 @@ function startSimulation(m) {
             }, Math.min(1500, ms * 1.2));
         }
         // Перерыв и доп. время — заставка со счётом и статистикой
-        if (brk && !hasPenalty) later(() => showBreak(brk, sim), ms * span * 0.9);
+        if (brk && !hasPenalty) {
+            holdMatch();
+            later(() => showBreak(brk, sim), ms * span * 0.9);
+        }
         commentMinute(m, sim, events, plan, ms, span); // остальное в ленте — словами комментатора
         crowdIntensity(sim);
         crowdAtmosphere(sim);
@@ -615,7 +659,6 @@ function startSimulation(m) {
     }
 
     function showBreak(event, playedSim) {
-        holdMatch();
         setBroadcastPhase('break');
         playSound('whistle-long');
         showInterlude(/^Перерыв/.test(event.text) ? halftimeHtml(m, playedSim) : extraTimeHtml(m, playedSim), 6000, () => {
@@ -739,6 +782,7 @@ function finishMatch(m, winner) {
     }
     updateScoreboard(m);
     buildHighlightsFromSims(highlights.sims); // страховка: незаписанные голы восстанавливаются
+    archiveMatchHighlights(m);
     showHighlightsButton();
     if (!m.cup) humanTeams().filter(t => m.involves(t) && isEliminated(t)).forEach(t =>
         addMatchEvent(m, '', 'finish', isDuo() ? `😔 «${t.name}» (${humanLabel(t)}) выбывает из турнира` : '😔 Ваша команда выбыла из турнира', null));
@@ -800,6 +844,11 @@ function initMatchScreen() {
     $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;
     $('btn-highlights').onclick = () => openMatchReplay(highlights.goals);
+    $('btn-broadcast-moments').onclick = () => setBroadcastMoments($('broadcast-moments').hidden);
+    $('btn-collapse-moments').onclick = () => {
+        setBroadcastMoments(false);
+        $('btn-broadcast-moments').focus();
+    };
     document.addEventListener('keydown', e => { if (e.code === 'Space' && simStep && screens.match.classList.contains('active') && !e.target.closest('input, textarea, select, button')) { e.preventDefault(); togglePause(); } });
     $('btn-manage-sub').onclick = doManualSub;
     $('btn-manage-resume').onclick = resumeMatch;
@@ -1019,6 +1068,8 @@ function updateFullscreenControls() {
     const box = fieldBox();
     box?.classList.toggle('fs-on', on);
     document.body.classList.toggle('fs-lock', box?.classList.contains('pseudo-fs') || false);
+    $('btn-broadcast-moments').hidden = !on;
+    if (!on) setBroadcastMoments(false);
     const label = on ? 'Выйти из полноэкранного режима' : 'На весь экран';
     for (const button of [$('btn-fullscreen'), $('btn-replay-fullscreen')].filter(Boolean)) {
         button.textContent = on ? '⤢' : '⛶';

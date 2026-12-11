@@ -898,7 +898,11 @@ function showGoalBanner(ev) {
     ticker.innerHTML = `${crestHtml(ev.team, 'sm')}<div><span class="broadcast-goal-label">${label} · ${minute}</span>
         <strong>${escapeHtml(player)}</strong>${note ? `<small>${escapeHtml(note)}</small>` : ''}</div>
         ${clip ? '<button type="button" class="broadcast-clip-button">▶ Повтор</button>' : ''}`;
-    if (clip) ticker.querySelector('button').onclick = () => openMatchReplay([clip]);
+    if (clip) {
+        const button = ticker.querySelector('button');
+        button.disabled = !canPlayLiveReplay();
+        button.onclick = () => openMatchReplay([clip]);
+    }
     ticker.hidden = false;
     clearTimeout(goalTickerTimer);
     goalTickerTimer = setTimeout(hideGoalTicker, 4500);
@@ -1021,7 +1025,9 @@ function addMoment(sim, end, side, frames) {
     const shooter = sim.sides[side].onPitch.concat(sim.sides[side].subbedOff || []).find(p => p.number === (end.shooter ?? end.taker));
     const kind = end.type === 'save' ? 'Сейв' : (String(end.type) === 'penalty-miss' ? 'Нереализованный пенальти' : 'Опасный момент');
     const minute = sim.minuteLabel ? sim.minuteLabel() : sim.minute;
-    const clip = { frames, side, team, label: kind, minute: `${minute}′`, player: shooter?.name, leg: sim.leg };
+    const clip = { frames, side, team, label: kind, minute: `${minute}′`, player: shooter?.name, leg: sim.leg, min: sim.minute, plus: sim.plus };
+    highlights.moments.push(clip);
+    if (highlights.moments.length > SAVED_REPLAY_MOMENTS) highlights.moments.shift();
     const detail = `${kind}${shooter ? ' · ' + shooter.name : ''}${end.xg ? ' · xG ' + end.xg.toFixed(2) : ''}`;
     addMatchEvent(sim.match, `${minute}′`, 'moment', detail, team, '', clip);
 }

@@ -705,9 +705,9 @@ class MatchSimulation {
     recordTouches(side, nums, endAt) {
         const s = this.sides[side], n = nums.length;
         const T = this.touches[side], P = this.passes[side];
-        nums.forEach((num, i) => {
+        return nums.map((num, i) => {
             const p = s.onPitch.find(x => x.number === num);
-            if (!p) return;
+            if (!p) return null;
             const bx = side === 'team2' ? 100 - p.baseX : p.baseX;
             const prog = n > 1 ? i / (n - 1) : 0.5;
             const x = clamp(bx + 4 + prog * 16 + (Math.random() - 0.5) * 14, 2, 98);
@@ -716,6 +716,7 @@ class MatchSimulation {
             (T[num] || (T[num] = [])).push([Math.round(point.r), Math.round(point.y)]);
             if (T[num].length > 160) T[num].shift();
             if (i < n - 1) { const k = num + '>' + nums[i + 1]; P[k] = (P[k] || 0) + 1; }
+            return point;
         });
     }
     // ----- Описание розыгрыша (для показа на поле) -----
@@ -726,7 +727,7 @@ class MatchSimulation {
             side, kind, end: null,
             chain: nums.filter((n, i) => n !== nums[i - 1])
         };
-        this.recordTouches(side, this.play.chain, endAt);
+        this.play.points = this.recordTouches(side, this.play.chain, endAt);
         return this.play;
     }
 
@@ -1019,7 +1020,12 @@ class MatchSimulation {
         if (counter && shotType === 'open-header') parts.push('после контратаки');
         if (assister) parts.push(`${delivery || 'пас'}: ${assister.name}`);
         if (note && !delivery) parts.push(note);
-        this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: delivery ? note : null, shotType, counter });
+        const play = this.play;
+        const path = play.chain.flatMap((number, i) => {
+            const point = i === 0 && play.chain.length > 1 ? (play.restart?.location || play.points[i]) : play.points[i];
+            return point ? [[number, Math.round(point.r * 10) / 10, Math.round(point.y * 10) / 10]] : [];
+        });
+        this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: delivery ? note : null, shotType, counter, path });
     }
 
     foul(victimSide, victim, at) {
@@ -1162,8 +1168,14 @@ class MatchSimulation {
         m.reds = (m.reds || []).filter(r => r.leg !== leg);
         m.motms = (m.motms || []).filter(x => x.leg !== leg);
         this.events.forEach(e => {
-            if (e.type === 'goal') m.goals.push({ leg, min: e.minute, s: side(e.side), p: e.player ? e.player.name : '', a: e.assister ? e.assister.name : null, pen: e.shotType === 'penalty', sp: e.setPiece || null, type: e.shotType || null, counter: !!e.counter, xg: e.xg != null ? Math.round(e.xg * 100) / 100 : null });
-            if (e.type === 'card-red') m.reds.push({ leg, min: e.minute, s: side(e.side), p: e.player ? e.player.name : '' });
+            if (e.type === 'goal') {
+                e.protocolGoal = { leg, min: e.minute, s: side(e.side), p: e.player?.name || '', a: e.assister?.name || null,
+                    pen: e.shotType === 'penalty', sp: e.setPiece || null, type: e.shotType || null,
+                    counter: !!e.counter, xg: e.xg != null ? Math.round(e.xg * 100) / 100 : null,
+                    ...(e.plus ? { plus: e.plus } : {}), path: e.path };
+                m.goals.push(e.protocolGoal);
+            }
+            if (e.type === 'card-red') m.reds.push({ leg, min: e.minute, s: side(e.side), p: e.player?.name || '', ...(e.plus ? { plus: e.plus } : {}) });
         });
         if (motm) m.motms.push({ leg, s: side(motm.side), p: motm.name, r: motm.rating });
     }

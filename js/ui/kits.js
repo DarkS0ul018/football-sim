@@ -64,15 +64,18 @@ function getMatchKits(m) {
 }
 
 // Применяет форму к игрокам на поле, табло и легенде
-function applyMatchKits(m) {
+function setMatchKitColors(root, m) {
     const kits = getMatchKits(m);
-    const root = $('screen-match');
     root.style.setProperty('--kit1', kits.team1.primary);
     root.style.setProperty('--kit1b', kits.team1.secondary);
     root.style.setProperty('--kit1t', kits.team1.text);
     root.style.setProperty('--kit2', kits.team2.primary);
     root.style.setProperty('--kit2b', kits.team2.secondary);
     root.style.setProperty('--kit2t', kits.team2.text);
+}
+
+function applyMatchKits(m) {
+    setMatchKitColors($('screen-match'), m);
     $('team-1-logo').innerHTML = crestHtml(m.team1, 'lg');
     $('team-2-logo').innerHTML = crestHtml(m.team2, 'lg');
 }
