@@ -28,6 +28,19 @@ function competitionOfSettings(settings) {
     return historyCompetition({ format: formatLabel(settings) });
 }
 
+function archiveSeason(entry) {
+    const format = String(entry.format || '');
+    const range = `${format} ${entry.editionSeason || ''}`.match(/\b((?:19|20)\d{2}\/\d{2}(?:\d{2})?)\b/)?.[1];
+    const year = Number(entry.editionYear) || Number(format.match(/\b((?:19|20)\d{2})\b/)?.[1]);
+    const number = Number(entry.seasonNumber) || Number(format.match(/сезон\s+(\d{1,3})(?!\d)/iu)?.[1]);
+    if (number > 0 && !year) return { key: `series:${number}`, label: `Сезон ${number}`, order: number };
+    if (range) return { key: `edition:${range}`, label: range, order: Number(range.slice(0, 4)) };
+    if (year >= 1900) return { key: `edition:${year}`, label: String(year), order: year };
+    const completed = Number(String(entry.date || '').match(/\b((?:19|20)\d{2})\b/)?.[1]);
+    return completed ? { key: `completed:${completed}`, label: `Завершены в ${completed}`, order: completed }
+        : { key: 'unknown', label: 'Без сезона и даты', order: 0 };
+}
+
 function readHall() {
     try {
         const data = JSON.parse(localStorage.getItem(HALL_KEY));
@@ -75,6 +88,7 @@ function recordTournamentInHall(champion) {
         seriesId: state.settings.seriesId || null,
         seasonNumber: state.settings.seasonNumber || null,
         editionYear: state.settings.editionYear || null,
+        editionSeason: state.settings.euroDrawData?.season || null,
         qualifyingMatches: (state.qualifyingMatches || []).length,
         champion: teamRef(champion),
         runnerUp: teamRef(runnerUp),

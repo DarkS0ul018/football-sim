@@ -726,19 +726,10 @@ function openGoalReplay(info) {
 }
 
 // ---------- Трофейная комната: кубки на полках, по нажатию — история победы ----------
-function trophyKind(format) {
-    const f = String(format || '');
-    if (/Лига чемпионов/.test(f)) return 'ucl';
-    if (/Лига Европы/.test(f)) return 'uel';
-    if (/конференций/i.test(f)) return 'uecl';
-    if (/Чемпионат мира|Клубный чемпионат мира/.test(f)) return 'wc';
-    if (/Чемпионат Европы/.test(f)) return 'euro';
-    if (/Кубок Америки/.test(f)) return 'copa';
-    if (/Суперкубок/.test(f)) return 'super';
-    if (/Кубок/.test(f)) return 'cup';
-    if (/РПЛ|Лига|Первая лига/.test(f)) return 'league';
-    return 'cup';
-}
+const TROPHY_SHAPES = {
+    worldcup: 'wc', clubwc: 'wc', superru: 'super', superuefa: 'super',
+    rpl: 'league', fnl: 'league', eng: 'league', esp: 'league', ita: 'league', ger: 'league', fra: 'league'
+};
 
 function trophyHtml(kind) {
     if (kind === 'league') return `<div class="t-cup t-${kind}"><div class="t-plate"></div><div class="t-base"></div></div>`;
@@ -746,41 +737,46 @@ function trophyHtml(kind) {
 }
 
 function openTrophyRoom(mode = 'mine') {
-    const hall = typeof readHall === 'function' ? readHall() : { tournaments: [] };
-    const all = hall.tournaments.filter(t => t.champion);
-    const mine = all.filter(t => t.userTeam && t.champion && t.userTeam.name === t.champion.name);
-    const list = mode === 'mine' ? mine : all;
+    const all = readHall().tournaments.map(archiveRecord).filter(r => r.entry.champion);
+    const mine = all.filter(({ entry }) => entry.userTeam?.name === entry.champion.name);
     document.querySelector('.trophy-overlay')?.remove();
     const el = document.createElement('div');
     el.className = 'confirm-overlay trophy-overlay';
-    const shelves = [];
-    for (let i = 0; i < list.length; i += 5) shelves.push(list.slice(i, i + 5));
-    el.innerHTML = `<div class="confirm-box trophy-box" role="dialog" aria-modal="true">
-        <button type="button" class="pc-close" title="Закрыть">✕</button>
-        <h3>🏆 Трофейная комната</h3>
-        <div class="mu-tabs"><button type="button" data-tmode="mine" class="${mode === 'mine' ? 'active' : ''}">Ваши трофеи (${mine.length})</button><button type="button" data-tmode="all" class="${mode === 'all' ? 'active' : ''}">Все чемпионы (${all.length})</button></div>
-        ${list.length ? shelves.map(row => `<div class="t-shelf">${row.map((t, k) => {
-            const idx = all.indexOf(t);
-            return `<button type="button" class="t-item" data-t="${idx}" style="--i:${k}">${trophyHtml(trophyKind(t.format))}<span>${escapeHtml(String(t.format || '').split(',')[0])}</span><small>${escapeHtml(t.champion.name)} · ${escapeHtml(t.date || '')}</small></button>`;
-        }).join('')}</div>`).join('')
-        : `<p class="muted">${mode === 'mine' ? 'Пока пусто. Выиграйте турнир в режиме «Играть за команду» — кубок появится на полке.' : 'Ещё не сыграно ни одного турнира.'}</p>`}
-        <div class="t-story" id="t-story"></div>
-    </div>`;
+    const selection = { tournament: '', season: '' };
+    const trigger = document.activeElement;
+    const render = () => {
+        const { shown, filters } = filterArchive(mode === 'mine' ? mine : all, selection);
+        el.innerHTML = `<div class="confirm-box trophy-box archive-trophy-box" role="dialog" aria-modal="true" aria-labelledby="archive-trophy-title">
+            <button type="button" class="pc-close" aria-label="Закрыть трофейную комнату">✕</button>
+            <h3 id="archive-trophy-title">Трофейная комната</h3>
+            <div class="mu-tabs">
+                ${[['mine', `Ваши трофеи (${mine.length})`], ['all', `Все чемпионы (${all.length})`]].map(([key, title]) =>
+                    `<button type="button" data-tmode="${key}" aria-pressed="${mode === key}" class="${mode === key ? 'active' : ''}">${title}</button>`).join('')}
+            </div>
+            ${filters}
+            ${shown.length ? `<div class="archive-trophies">${shown.map(record => `<details class="archive-entry archive-trophy" data-brand="${record.brand}">
+                <summary>${trophyHtml(TROPHY_SHAPES[record.brand] || record.brand)}
+                    <span class="archive-trophy-title">${archiveRecordHeading(record)}</span>
+                    <span class="archive-winner">${archiveTeamLabel(record.entry.champion)}</span>
+                </summary>
+                ${archiveRecordDetails(record)}
+            </details>`).join('')}</div>`
+            : `<p class="archive-empty">${mode === 'mine' && !mine.length ? 'Здесь появятся турниры, которые вы выиграли за свою команду.' : 'Трофеев по этим фильтрам пока нет.'}</p>`}
+        </div>`;
+        bindArchiveFilters(el, selection, render);
+    };
+    render();
     document.body.appendChild(el);
+    el.querySelector('.pc-close').focus({ preventScroll: true });
+    const close = () => { el.remove(); trigger?.focus({ preventScroll: true }); };
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
     el.addEventListener('click', e => {
-        if (e.target === el || e.target.closest('.pc-close')) { el.remove(); return; }
+        if (e.target === el || e.target.closest('.pc-close')) { close(); return; }
         const tab = e.target.closest('[data-tmode]');
-        if (tab) { openTrophyRoom(tab.dataset.tmode); return; }
-        const it = e.target.closest('[data-t]');
-        if (!it) return;
-        const t = all[Number(it.dataset.t)];
-        el.querySelectorAll('.t-item').forEach(x => x.classList.toggle('active', x === it));
-        const story = el.querySelector('#t-story');
-        story.innerHTML = `<div class="ts-head">${trophyHtml(trophyKind(t.format))}<div><b>${escapeHtml(t.format || '')}</b><div class="muted">${escapeHtml(t.date || '')}</div></div></div>
-            <p>🏆 Чемпион — <b>${escapeHtml(t.champion.name)}</b>${t.runnerUp ? `, ${/Лига|РПЛ/.test(t.format || '') && !/чемпионов|Европы|конференций/.test(t.format || '') ? 'второе место' : 'в финале обыгран'} — ${escapeHtml(t.runnerUp.name)}` : ''}.</p>
-            ${t.topScorer ? `<p>⚽ Лучший бомбардир: <b>${escapeHtml(t.topScorer.name)}</b> (${escapeHtml(t.topScorer.team)}) — ${t.topScorer.goals} ${plural5(t.topScorer.goals)}.</p>` : ''}
-            ${t.userTeam ? `<p>👔 Вы играли за «${escapeHtml(t.userTeam.name)}»${t.userTeam.name === t.champion.name ? ' — и выиграли!' : '.'}</p>` : ''}`;
-        story.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (!tab || tab.dataset.tmode === mode) return;
+        mode = tab.dataset.tmode;
+        render();
+        el.querySelector(`[data-tmode="${mode}"]`)?.focus({ preventScroll: true });
     });
 }
 

@@ -189,9 +189,8 @@ function renderHall() {
     const hall = readHall();
     const card = $('hall-card');
     setText('hall-count', `· турниров: ${hall.tournaments.length}`);
-    const crest = (t) => t ? `${crestHtml(t)} ${t.name}` : '—';
-    const titles = Object.entries(hall.titles).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const r = hall.records;
+    const titles = Object.entries(hall.titles || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const r = hall.records || {};
     const tab = hallTab;
     const row = (left, right) => `<div class="hall-row"><span>${left}</span><b>${right}</b></div>`;
     const people = (by, label) => {
@@ -201,17 +200,10 @@ function renderHall() {
     };
     const top5 = (list, unit) => (list || []).length ? list.map((x, i) => row(`${i + 1}. ${escapeHtml(x.text)} <small class="muted">${escapeHtml(x.where || '')}</small>`, `${x.value} ${unit}`)).join('')
         : '<div class="muted">Пока нет</div>';
-    const historyKinds = [
-        ['all', 'Все'], ['ucl', 'Лига чемпионов'], ['uel', 'Лига Европы'], ['uecl', 'Лига конференций'],
-        ['euro', 'ЧЕ'], ['worldcup', 'ЧМ'], ['copa', 'Кубок Америки'], ['clubwc', 'Клубный ЧМ'],
-        ['rpl', 'РПЛ'], ['fnl', 'Первая лига'], ['ruscup', 'Кубок России'],
-        ['superru', 'Суперкубок России'], ['superuefa', 'Суперкубок УЕФА'],
-        ...Object.keys(TOP5_LEAGUES).map(id => [id, HISTORY_COMPETITIONS[id]])
-    ];
-    const recent = hall.tournaments.filter(t => hallHistoryFilter === 'all' || historyCompetition(t) === hallHistoryFilter);
-    const tabs = { titles: '🏆 Титулы', scorers: '⚽ Бомбардиры', assists: '👟 Ассистенты', matches: '📈 Рекорды', recent: '📜 История турниров' };
+    const tabs = { recent: 'История турниров', titles: 'Титулы', scorers: 'Бомбардиры', assists: 'Ассистенты', matches: 'Рекорды' };
+    const recent = tab === 'recent' ? filterArchive(hall.tournaments.map(archiveRecord), hallHistoryFilters) : null;
     const body = {
-        titles: `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${crest({ name, emoji: (hall.emojis || {})[name] || '' })}`, n)).join('')}
+        titles: `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${archiveTeamLabel({ name, emoji: (hall.emojis || {})[name] || '' })}`, n)).join('')}
             ${titles.length ? '' : '<div class="muted">Титулы появятся после первого завершённого турнира.</div>'}
             ${Object.keys(hall.byCompetition || {}).length ? `<h4>По турнирам</h4>${Object.entries(hall.byCompetition).map(([comp, teams]) => {
                 const best = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${escapeHtml(n)} ${c}`).join(', ');
@@ -223,23 +215,21 @@ function renderHall() {
             <h4>Самые результативные матчи</h4>${top5(hall.highScoring, 'гол.')}
             <h4>Больше всего голов за турнир</h4>${top5(hall.bestSeasons, 'гол.')}
             ${!hall.bigWins && r.biggestWin ? `<h4>Ранее</h4>${row('Крупнейшая победа', r.biggestWin.text)}${r.mostGoals ? row('Самый результативный матч', r.mostGoals.text) : ''}${r.topScorer ? row('Бомбардир турнира', r.topScorer.text) : ''}` : ''}`,
-        recent: `<div class="hall-history-filters">${historyKinds.map(([k, label]) => `<button type="button" class="hall-filter ${hallHistoryFilter === k ? 'active' : ''}" data-history-filter="${k}">${label}</button>`).join('')}</div>
-            ${recent.length ? `<div class="hall-list">${recent.map(t => `
-                <div class="hall-row">
-                    <span class="muted">${escapeHtml(t.date || '')} · ${escapeHtml(t.format || '')}</span>
-                    <span>🥇 ${crest(t.champion)}${t.runnerUp ? ` <span class="muted">· 🥈 ${escapeHtml(t.runnerUp.name)}</span>` : ''}
-                    ${t.bronze ? ` <span class="muted">· 🥉 ${escapeHtml(t.bronze.name)}</span>` : ''}</span>
-                </div>`).join('')}</div>` : '<div class="muted">В этом разделе пока нет завершённых турниров.</div>'}`
+        recent: recent && `${recent.filters}
+            ${recent.shown.length ? `<div class="archive-list">${recent.shown.map(record => `
+                <details class="archive-entry" data-brand="${record.brand}">
+                    <summary>${archiveRecordHeading(record)}
+                        <span class="archive-winner">${record.entry.champion ? archiveTeamLabel(record.entry.champion) : '—'}</span>
+                    </summary>
+                    ${archiveRecordDetails(record)}
+                </details>`).join('')}</div>` : '<p class="archive-empty">Завершённых турниров по этим фильтрам пока нет.</p>'}`
     };
     $('hall-content').innerHTML = `
-        <div class="stats-tabs hall-tabs">${Object.entries(tabs).map(([k, l]) => `<button type="button" class="stats-tab ${k === tab ? 'active' : ''}" data-hall="${k}">${l}</button>`).join('')}</div>
+        <div class="stats-tabs hall-tabs">${Object.entries(tabs).map(([k, l]) => `<button type="button" class="stats-tab ${k === tab ? 'active' : ''}" aria-pressed="${k === tab}" data-hall="${k}">${l}</button>`).join('')}</div>
         <div class="hall-body">${body[tab]}</div>
         ${hall.tournaments.length ? '<button id="btn-clear-hall" class="btn-secondary hall-clear">🗑️ Очистить зал славы</button>' : ''}`;
     $('hall-content').querySelectorAll('[data-hall]').forEach(b => b.onclick = () => renderHallTab(b.dataset.hall));
-    $('hall-content').querySelectorAll('[data-history-filter]').forEach(b => b.onclick = () => {
-        hallHistoryFilter = b.dataset.historyFilter;
-        renderHall();
-    });
+    if (recent) bindArchiveFilters($('hall-content'), hallHistoryFilters, renderHall);
     $('btn-clear-hall')?.addEventListener('click', async () => {
         if (!(await askConfirm('Очистить зал славы и историю карьеры?', { ok: 'Очистить', danger: true }))) return;
         clearHall();
@@ -248,8 +238,8 @@ function renderHall() {
     });
 }
 
-let hallTab = 'titles';
-let hallHistoryFilter = 'all';
+let hallTab = 'recent';
+const hallHistoryFilters = { tournament: '', season: '' };
 function renderHallTab(tab) {
     hallTab = tab;
     renderHall();
