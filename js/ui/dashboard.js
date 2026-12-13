@@ -30,6 +30,8 @@ function renderDashboard() {
     setText('dashboard-title', getStageTitle());
     setText('dashboard-kicker', name);
     renderUserBadge();
+    $('btn-club-career').hidden = !isCareer() || !state.userTeam;
+    $('btn-club-career').onclick = () => openClubCareer(state.userTeam, true);
     renderEuroPots($('dashboard-euro-pots'));
     renderEuroPath();
 

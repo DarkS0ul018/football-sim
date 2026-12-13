@@ -76,6 +76,8 @@ function openSeries() {
     setText('series-kicker', `${t.icon} Серия`);
     setText('series-title', t.title);
     setText('series-subtitle', s.userTeam ? `Ваша команда: ${s.userTeam}` : 'Вы смотрите серию');
+    $('btn-series-career').hidden = !s.userTeam;
+    $('btn-series-career').onclick = () => openClubCareer({ name: s.userTeam, emoji: seriesTeamEmoji(s.userTeam) }, false, s.id);
     setText('series-next-label', seriesStageLabel(s));
     const st = seriesStage(s);
     setText('series-next-hint', st.user ? `«${st.user}» играет на этом этапе — ваши матчи вживую` :

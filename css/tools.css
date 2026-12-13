@@ -446,24 +446,9 @@
 
 /* Музей клуба */
 .home-ach { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.museum-box { max-width: 760px; max-height: 88vh; overflow: auto; text-align: left; }
 .mu-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .mu-tabs button { padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.3); background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 0.8rem; }
 .mu-tabs button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.mu-head { display: flex; align-items: center; gap: 14px; margin: 10px 0; padding: 12px; border-radius: 12px; background: linear-gradient(120deg, rgba(245, 200, 75, 0.18), transparent 70%); }
-.mu-name { font-family: 'Oswald', sans-serif; font-size: 1.6rem; line-height: 1.1; }
-.mu-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); margin: 14px 0 6px; }
-.mu-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-.mu-cup { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 6px; border-radius: 10px;
-    background: linear-gradient(180deg, rgba(245, 200, 75, 0.22), rgba(127, 127, 127, 0.06)); border: 1px solid rgba(245, 200, 75, 0.4); }
-.mu-cup span { font-size: 1.8rem; }
-.mu-cup b { font-size: 0.76rem; line-height: 1.25; }
-.mu-cup small { font-size: 0.68rem; color: var(--text-2); }
-.mu-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
-.mu-records div { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 127, 0.08); font-size: 0.82rem; }
-.mu-records span { font-size: 0.7rem; color: var(--text-2); }
-.mu-seasons td, .mu-legends td { font-size: 0.8rem; }
-.mu-shelf > .muted { grid-column: 1 / -1; }
 .more-toggle td { text-align: center; padding: 8px !important; } .btn-more { border: 1px solid rgba(127,127,127,0.3); background: transparent; color: var(--accent); border-radius: 999px; padding: 5px 14px; font: 600 0.8rem/1.3 "Inter", sans-serif; cursor: pointer; } .btn-more:hover { border-color: var(--accent); }
 
 /* ===== Судейские эпизоды ===== */

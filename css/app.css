@@ -598,9 +598,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 @keyframes trophyFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .champion-name { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 12px; font-size: clamp(2rem, 6vw, 3.4rem); text-transform: uppercase; }
 .career-card { border-color: rgba(184, 242, 74, 0.35); }
-.career-team { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.1rem; }
-.career-outcome { font-family: var(--font-display); font-size: 1.8rem; text-transform: uppercase; color: var(--accent); margin: 6px 0; }
-.career-outcome.trophy { color: var(--gold); }
 .career-result { margin-bottom: 14px; }
 #tournament-path > div { background: var(--bg-2) !important; border-radius: var(--radius-sm) !important; line-height: 1.9; }
 
@@ -859,8 +856,6 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .cup-panel, .cup-btn, #matches-list > .muted { grid-column: 1 / -1; }
 .cup-btn { width: 100%; background: linear-gradient(135deg, #f5c84b, #e0a92a); color: #1a1300; }
 .cup-btn:hover { filter: brightness(1.06); }
-.career-double { font-family: var(--font-display); font-size: 1.2rem; color: var(--gold); letter-spacing: 0.04em; margin: 6px 0; text-shadow: 0 0 14px rgba(245, 197, 66, 0.45); }
-.career-cup { font-size: 1rem; }
 
 /* ----- Лента новостей ----- */
 .news-section { margin-top: 20px; }

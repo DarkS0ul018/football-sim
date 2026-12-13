@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="css/tournament-screen.css">
     <link rel="stylesheet" href="css/results-screen.css">
     <link rel="stylesheet" href="css/archive.css">
+    <link rel="stylesheet" href="css/club.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -381,6 +382,7 @@
                     </div>
                 </div>
                 <div class="dashboard-actions">
+                    <button id="btn-club-career" class="btn-secondary" type="button" hidden>Моя карьера</button>
                     <button id="btn-to-menu" class="btn-secondary" type="button" title="Выйти в меню: турнир сохранится">🏠 Меню</button>
                     <button id="btn-next-round" class="btn-secondary" style="display:none;">
                         <span>Следующий раунд →</span>
@@ -802,6 +804,7 @@
                 <span class="kicker" id="series-kicker">Серия</span>
                 <h1 id="series-title">Серия</h1>
                 <p class="subtitle" id="series-subtitle"></p>
+                <button type="button" class="btn-secondary" id="btn-series-career" hidden>Моя карьера</button>
             </div>
             <div class="card series-next">
                 <div>
@@ -834,12 +837,6 @@
             <div id="career-card" class="card career-card" style="display:none;">
                 <h3>Ваша карьера</h3>
                 <div class="career-result" id="career-result"></div>
-                <table class="stats-table">
-                    <thead>
-                        <tr><th>Сезон</th><th>Формат</th><th>Результат</th><th>В-Н-П</th><th>Мячи</th><th>Бомбардир</th></tr>
-                    </thead>
-                    <tbody id="career-history"></tbody>
-                </table>
                 <button id="btn-next-season" class="btn-primary" style="margin-top:16px; width:100%;">
                     <span class="btn-text">Следующий сезон →</span>
                 </button>
@@ -928,6 +925,7 @@
     <script src="js/core/roles.js"></script>
     <script src="js/core/derby.js"></script>
     <script src="js/core/career.js"></script>
+    <script src="js/core/club-history.js"></script>
     <script src="js/core/halloffame.js"></script>
     <script src="js/data/validate.js"></script>
     <script src="js/core/customdata.js"></script>
@@ -948,6 +946,7 @@
     <script src="js/ui/setup.js"></script>
     <script src="js/ui/home.js"></script>
     <script src="js/ui/archive.js"></script>
+    <script src="js/ui/club.js"></script>
     <script src="js/ui/series.js"></script>
     <script src="js/ui/picker.js"></script>
     <script src="js/ui/dashboard.js"></script>

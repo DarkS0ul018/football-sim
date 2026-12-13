@@ -251,19 +251,17 @@ function recordCareerSeason() {
     if (typeof career.budget !== 'number') career.budget = Math.max(20, (team.rating - 60) * 3);
     career.teamName = team.name;
     career.teamEmoji = team.emoji;
-    const goals = Object.values(playerStats).filter(p => p.teamId === team.id);
-    const top = [...goals].sort((a, b) => b.goals - a.goals)[0];
+    const snapshot = clubSnapshot(team);
     career.seasons.push({
+        ...snapshot,
         season: career.seasons.length + 1,
         format: formatLabel(state.settings),
         result: result.text,
         trophy: result.trophy,
         champion: state.champion ? `${state.champion.emoji} ${state.champion.name}` : '',
-        record: `${team.stats.won}-${team.stats.drawn}-${team.stats.lost}`,
-        goals: `${team.stats.gf}:${team.stats.ga}`,
-        topScorer: top && top.goals ? `${top.name} (${top.goals})` : '—',
-        cup: cupRes ? cupRes.text : null,
-        cupTrophy: !!(cupRes && cupRes.trophy)
+        record: `${snapshot.w}-${snapshot.d}-${snapshot.l}`,
+        goals: `${snapshot.gf}:${snapshot.ga}`,
+        topScorer: snapshot.top || '—'
     });
     // Развитие игроков и доход за сезон
     career.lastDevelopment = developPlayers(career);
@@ -330,18 +328,18 @@ function recordNationTournament() {
     const team = state.userTeam;
     const cup = NATION_CUPS[state.settings.teamType];
     const result = getUserResult();
-    const top = Object.values(playerStats).filter(p => p.teamId === team.id).sort((a, b) => b.goals - a.goals)[0];
+    const snapshot = clubSnapshot(team);
     const d = readNationCareer();
     d.tournaments.push({
+        ...snapshot,
         n: d.tournaments.length + 1,
         cup: cup.title, cupKey: state.settings.teamType, icon: cup.icon,
         team: team.name,
         result: result.text, trophy: result.trophy,
         champion: state.champion ? state.champion.name : '',
-        record: `${team.stats.won}-${team.stats.drawn}-${team.stats.lost}`,
-        goals: `${team.stats.gf}:${team.stats.ga}`,
-        topScorer: top && top.goals ? `${top.name} (${top.goals})` : '—',
-        date: new Date().toLocaleDateString('ru-RU')
+        record: `${snapshot.w}-${snapshot.d}-${snapshot.l}`,
+        goals: `${snapshot.gf}:${snapshot.ga}`,
+        topScorer: snapshot.top || '—'
     });
     writeNationCareer(d);
     state.seasonRecorded = true;

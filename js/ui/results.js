@@ -99,36 +99,11 @@ function renderDuoCard() {
             const g = m.aggregateScore;
             return `<div>${teamLabel(m.team1)} ${g.t1}:${g.t2}${m.penalties.kicks.length ? ` (пен. ${m.penalties.t1}:${m.penalties.t2})` : ''} ${teamLabel(m.team2)} <small class="muted">${m.roundName}</small></div>`;
         }).join('') : '<div class="muted">Команды не встретились</div>'}</div>`;
-    card.querySelector('table').style.display = 'none';
     $('btn-next-season').style.display = 'none';
     card.style.display = 'block';
 }
 
 // ----- Карьера за сборную: история всех турниров сборных и следующий турнир -----
-function renderNationCareerCard(card) {
-    recordCareerSeason();
-    const team = state.userTeam;
-    const result = getUserResult();
-    const d = readNationCareer();
-    const mine = d.tournaments.filter(t => t.team === team.name);
-    const titles = mine.filter(t => t.trophy).length;
-    card.querySelector('h3').textContent = 'Карьера сборной';
-    card.querySelector('thead tr').innerHTML = '<th>№</th><th>Турнир</th><th>Результат</th><th>В-Н-П</th><th>Мячи</th><th>Бомбардир</th>';
-    $('career-result').innerHTML = `
-        <div class="career-team">${teamLabel(team)}</div>
-        <div class="career-outcome ${result.trophy ? 'trophy' : ''}">${result.trophy ? `🏆 ${NATION_CUPS[state.settings.teamType].title} — ваш!` : result.text}</div>
-        <div class="muted">Турниров за «${escapeHtml(team.name)}»: ${mine.length} · титулов: ${titles} ${'🏆'.repeat(Math.min(titles, 10))}</div>`;
-    $('career-history').innerHTML = [...d.tournaments].reverse().slice(0, 20).map(t => `
-        <tr class="${t.trophy ? 'qualify-third' : ''}">
-            <td>${t.n}</td><td>${t.icon} ${t.cup}<br><small class="muted">${escapeHtml(t.team)} · ${t.date}</small></td>
-            <td><b>${t.result}</b></td><td>${t.record}</td><td>${t.goals}</td><td>${t.topScorer}</td>
-        </tr>`).join('');
-    const btn = $('btn-next-season');
-    btn.innerHTML = `<span class="btn-text">▶ Следующий турнир за «${escapeHtml(team.name)}»</span>`;
-    btn.onclick = () => openNextNationTournament(team.name);
-    card.style.display = 'block';
-}
-
 // Выбор следующего турнира: только те, где играет эта сборная
 function openNextNationTournament(teamName) {
     const cups = HOME_CUPS.filter(c => c.nations && NATION_CUPS[c.type].names.includes(teamName));
@@ -150,30 +125,15 @@ function startNationCareer(cup, teamName) {
 function renderCareerCard() {
     const card = $('career-card');
     if (isDuo()) { renderDuoCard(); return; }
-    card.querySelector('h3').textContent = 'Ваша карьера';
-    card.querySelector('table').style.display = '';
-    card.querySelector('thead tr').innerHTML = '<th>Сезон</th><th>Формат</th><th>Результат</th><th>В-Н-П</th><th>Мячи</th><th>Бомбардир</th>';
-    $('btn-next-season').style.display = '';
-    $('btn-next-season').innerHTML = '<span class="btn-text">Следующий сезон →</span>';
-    $('btn-next-season').onclick = openTransferWindow;
-    if (!isCareer() || !state.userTeam || state.settings.seriesId) { card.style.display = 'none'; return; }
-    if (isNationCareer()) { renderNationCareerCard(card); return; }
-    recordCareerSeason();
-    const result = getUserResult();
-    const career = readCareer();
-    const trophies = career.seasons.reduce((a, s) => a + (s.trophy ? 1 : 0) + (s.cupTrophy ? 1 : 0), 0);
-    const cup = userCupResult();
-    const double = result.trophy && cup && cup.trophy;
-    $('career-result').innerHTML = `
-        <div class="career-team">${teamLabel(state.userTeam)}</div>
-        ${double ? '<div class="career-double">🏆🏆 ЗОЛОТОЙ ДУБЛЬ: лига и кубок!</div>' : ''}
-        <div class="career-outcome ${result.trophy ? 'trophy' : ''}">${result.text}</div>
-        ${cup ? `<div class="career-outcome career-cup ${cup.trophy ? 'trophy' : ''}">${cup.text}${state.cup && state.cup.winner && !cup.trophy ? ` <small class="muted">· кубок взял ${state.cup.winner.name}</small>` : ''}</div>` : ''}
-        <div class="muted">Сезонов: ${career.seasons.length} · трофеев: ${trophies} ${'🏆'.repeat(Math.min(trophies, 10))}</div>`;
-    $('career-history').innerHTML = [...career.seasons].reverse().map(s => `
-        <tr class="${s.trophy || s.cupTrophy ? 'qualify-third' : ''}">
-            <td>${s.season}</td><td>${s.format}</td><td><b>${s.result}</b>${s.cup ? `<br><small>${s.cup}</small>` : ''}</td><td>${s.record}</td><td>${s.goals}</td><td>${s.topScorer}</td>
-        </tr>`).join('');
+    if (!isCareer() || !state.userTeam || state.settings.stageOnly) { card.style.display = 'none'; return; }
+    const team = state.userTeam;
+    const nation = isNationCareer();
+    card.querySelector('h3').textContent = nation ? 'Карьера сборной' : 'Моя карьера';
+    renderClubPanel($('career-result'), [careerProfile(team, false, state.settings.seriesId)]);
+    const btn = $('btn-next-season');
+    btn.style.display = state.settings.seriesId ? 'none' : '';
+    btn.querySelector('.btn-text').textContent = nation ? 'Следующий турнир за «' + team.name + '» →' : 'Следующий сезон →';
+    btn.onclick = nation ? () => openNextNationTournament(team.name) : openTransferWindow;
     card.style.display = 'block';
 }
 
@@ -189,7 +149,6 @@ function showResults(champion) {
     const isLeague = state.settings.mode === 'league';
     $('tournament-path-card').style.display = isLeague || state.settings.stageOnly ? 'none' : 'block';
     renderTournamentPath();
-    renderCareerCard();
     const seriesSaved = renderSeriesResult();
     if (seriesSaved && !state.settings.stageOnly) recordTournamentInHall(champion);
     renderPodium(champion);
@@ -207,8 +166,10 @@ function showResults(champion) {
         renderTournamentAwards();
         renderSeasonAwards();
         achOnTournament(champion);
-        museumRecord(champion);
+        recordCareerSeason();
+        museumRecord();
     }
+    renderCareerCard();
     renderWhatsNext();
     renderChronicleButton();
     renderAchievements();
