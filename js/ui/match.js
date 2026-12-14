@@ -302,7 +302,7 @@ const EVENT_ICONS = {
     'goal': '⚽', 'shot': '🧤', 'shot-off': '💨', 'corner': '🚩', 'block': '🧱', 'foul': '⚠️', 'moment': '🎬',
     'delivery': '🚩', 'clearance': '🥾', 'throw-in': '↪️', 'goal-kick': '🥾',
     'card-yellow': '🟨', 'card-red': '🟥', 'substitution': '🔄', 'injury': '🚑',
-    'half': '⏱️', 'weather': '🌤️', 'freekick': '🎯', 'penalty-awarded': '⚪', 'tactic': '📋', 'penalties': '🎲', 'penalty-goal': '✅', 'penalty-miss': '❌', 'finish': '🏁', 'comment': '🎙️', 'stoppage': '⏱️', 'offside': '🚩', 'var': '📺', 'post': '🥅'
+    'half': '⏱️', 'weather': '🌤️', 'freekick': '🎯', 'penalty-awarded': '⚪', 'tactic': '📋', 'penalties': '🎲', 'penalty-goal': '✅', 'penalty-miss': '❌', 'finish': '🏁', 'comment': '🎙️', 'stoppage': '⏱️', 'offside': '🚩', 'counterpress': '🔄', 'var': '📺', 'post': '🥅'
 };
 const BROADCAST_KEY_EVENTS = new Set([
     'goal', 'half', 'finish', 'card-yellow', 'card-red', 'injury', 'substitution',
@@ -417,7 +417,7 @@ function renderLineups(sim) {
         const s = sim.sides[side];
         const color = side === 'team1' ? 'var(--accent-primary)' : 'var(--highlight)';
         const home = sim.homeSide === side ? ' 🏠' : '';
-        const tactic = `<div class="lineup-tactic">${s.formation} · ${(STYLES[s.style] || STYLES.balance).label}${s.plan ? ' · ' + s.plan : ''}</div>`;
+        const tactic = `<div class="lineup-tactic">${sim.shapeLabel(sd)} · ${STYLES[s.style].label} · ${LINES[s.line].label} линия${s.plan ? ' · ' + s.plan : ''}</div>`;
         const off = [...s.sentOff.map(p => row({ ...p, name: p.name + ' 🟥' }, 'off')), ...s.subbedOff.map(p => row({ ...p, name: p.name + (s.injured && s.injured.has(p.number) ? ' 🚑' : ' ↩') }, 'off'))];
         return `<div>
             <div class="lineup-team-name" style="color:${color}">${teamLabel(s.team)}${home}</div>
@@ -439,10 +439,13 @@ function updateStatsDisplay(sim) {
     $('possession-bar-2').style.width = (100 - p1) + '%';
     setText('possession-1', p1 + '%');
     setText('possession-2', (100 - p1) + '%');
-    [['shots', 'shots'], ['shots-on-target', 'shotsOnTarget'], ['corners', 'corners'], ['fouls', 'fouls']].forEach(([id, key]) => {
+    [['shots', 'shots'], ['shots-on-target', 'shotsOnTarget'], ['corners', 'corners'], ['fouls', 'fouls'], ['offsides', 'offsides'], ['traps', 'traps']].forEach(([id, key]) => {
         setText(`${id}-1`, s[key].team1);
         setText(`${id}-2`, s[key].team2);
     });
+    for (const [id, side] of [[1, 'team1'], [2, 'team2']]) {
+        setText('recoveries-' + id, s.recoveries[side] + '/' + s.counterpresses[side]);
+    }
     setText('yellow-1', `🟨 ${s.yellowCards.team1}`);
     setText('red-1', `🟥 ${s.redCards.team1}`);
     setText('yellow-2', `🟨 ${s.yellowCards.team2}`);
@@ -605,6 +608,7 @@ function startSimulation(m) {
             if (sim.play.move.type === 'rebound') span = 1;
             else if (ms >= 250) span = Math.max(span, sim.play.move.route.length >= 4 ? 3 : 2);
         }
+        if (ms >= 250 && !sim.isOver && !prefs.hlMode && (sim.play?.press || sim.play?.run)) span = Math.max(span, 2);
         // Стандарты «подробно»: штрафной и угловой показываются дольше — успевает и расстановка, и камера
         const setPiece = sim.play && (sim.play.kind === 'corner' || (sim.play.kind === 'freekick' && sim.play.restart?.mode !== 'short'));
         // Стандарт: время на расстановку (пауза перед подачей) + сама подача и удар

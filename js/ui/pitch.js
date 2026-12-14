@@ -140,28 +140,19 @@ const ROLE = {
     ST: { push: 14, max: 93, wa: 1.0,  wd: 0.8 }
 };
 
-const LINE_HEIGHT = { high: 30, mid: 22, low: 14 }; // где стоит линия защиты в обороне (от своих ворот)
-
 function clampv(v, a, b) { return Math.max(a, Math.min(b, v)); }
-
-// Линия обороны команды side (в её координатах)
-function defensiveLine(side) {
-    const s = pitch.sim.sides[side];
-    const base = LINE_HEIGHT[s.line] ?? 22;
-    const ballRel = rel(side, pitch.focus.x);
-    return clampv(base + (ballRel - 50) * 0.35, 7, base + 14);
-}
 
 // Целевые точки всех игроков на текущий кадр
 function computeTargets() {
     const sim = pitch.sim;
     if (!sim) return;
     const f = pitch.focus;
+    const defense = sim.defensiveBlock(otherSide(pitch.possession), rel(pitch.possession, f.x), f.y,
+        sim.play?.kind === 'counter' && sim.play.side === pitch.possession);
     ['team1', 'team2'].forEach(side => {
         const s = sim.sides[side];
         const attacking = pitch.possession === side;
         const ballRel = rel(side, f.x);
-        const oppSide = otherSide(side);
 
         if (pitch.kickoff) {
             // Своя половина: расстановку сжимаем пропорционально, а не «прижимаем» к центру —
@@ -177,7 +168,7 @@ function computeTargets() {
 
         if (attacking) {
             const shift = clampv((ballRel - 40) * 0.55, -10, 30);
-            const oppLine = 100 - defensiveLine(oppSide); // линия защиты соперника в наших координатах
+            const oppLine = defense.line; // линия защиты соперника в наших координатах
             s.onPitch.forEach(p => {
                 const role = roleOf(p, side); // роль заново: схема могла смениться
                 const bx = rel(side, p.baseX);
@@ -205,32 +196,24 @@ function computeTargets() {
                 p.ty = clampv(y + (p.jy || 0), 4, 96);
             });
         } else {
-            const line = defensiveLine(side);
-            s.onPitch.forEach(p => {
-                const role = roleOf(p, side); // роль заново: схема могла смениться
-                const bx = rel(side, p.baseX);
-                if (role === 'GK') {
-                    p.tx = abs(side, 4 + (s.line === 'high' && ballRel > 50 ? 4 : 0));
-                    p.ty = clampv(50 + (f.y - 50) * 0.35, 40, 60);
-                    return;
+            for (const [p, q] of defense.block) {
+                p.tx = abs(side, 100 - q.r);
+                p.ty = q.y;
+            }
+            // Полузащитник встречает мяч, второй страхует передачу внутрь.
+            // Центральные защитники держат створ, пока мяч перед блоком.
+            const distance = p => Math.hypot(p.tx - f.x, (p.ty - f.y) * 0.66);
+            const [close, cover] = s.onPitch.filter(p => p.position !== 'GK' &&
+                (p.position !== 'DEF' || 100 - ballRel > defense.line - 6))
+                .sort((a, b) => distance(a) - distance(b));
+            if (close && distance(close) < (s.style === 'pressing' ? 26 : 15)) {
+                close.tx = abs(side, clampv(ballRel - 2, 3, 96));
+                close.ty = f.y;
+                if (cover && cover.position !== 'DEF' && (s.style === 'pressing' || s.line === 'high')) {
+                    cover.tx = abs(side, clampv(ballRel - 7, 4, 95));
+                    cover.ty = f.y + (f.y < 50 ? 7 : -7);
                 }
-                const r = ROLE[role];
-                const pr = sim.roleOf ? sim.roleOf(p) : null;
-                const x = line + (bx - 19) * 0.62 + (pr === 'stopper' ? 3 : 0) + (pr === 'destroyer' ? -2 : 0);
-                const y = 50 + (p.baseY - 50) * r.wd + (f.y - 50) * 0.42;
-                p.tx = abs(side, clampv(x + (p.jx || 0) * 0.5, 3, 96));
-                p.ty = clampv(y + (p.jy || 0) * 0.5, 4, 96);
-            });
-            // Прессинг: ближайшие к мячу идут в отбор (при стиле «прессинг» или высокой линии — двое)
-            const pressers = (s.style === 'pressing' || s.line === 'high') ? 2 : 1;
-            [...s.onPitch].filter(p => p.position !== 'GK')
-                .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))
-                .slice(0, pressers)
-                .forEach((p, i) => {
-                    const back = side === 'team1' ? -2.5 : 2.5;     // встаёт между мячом и своими воротами
-                    p.tx = clampv(f.x + back * (i + 1), 2, 98);
-                    p.ty = clampv(f.y + (i ? 5 : 0) * (p.y > f.y ? 1 : -1), 3, 97);
-                });
+            }
         }
     });
     // Персональные задания на эту минуту (из розыгрыша): бьющий бежит в зону удара,
@@ -750,10 +733,36 @@ function animateMinute(sim, events, ms, span = 1) {
             wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
         }
     }
-    // Офсайд: пас за спину — мяч к нападающему, помощник поднимает флажок
-    if (end && end.type === 'offside') {
-        const runner = byNum(team, end.player);
-        if (runner) wps.push({ x: abs(side, clampv(rel(side, runner.x) + 6, 50, 92)), y: runner.y, offside: true });
+    // Снимок на замахе пасующего. Согласованный шаг вперёд или
+    // запоздавший защитник видны до вылета мяча, в том числе при ускорении.
+    const run = play.run || play.move?.run;
+    if (run) {
+        const runner = byNum(team, end?.player ?? play.move?.runner);
+        const passIndex = play.run ? wps.length - 1
+            : play.move.route.findLastIndex(p => p.n !== play.move.runner);
+        const kick = wps[passIndex];
+        if (kick && runner) {
+            Object.assign(kick, spot(run.ball.r, run.ball.y), { fixed: true, planned: true });
+            const lineUp = run.backs.map(p => meetBall(byNum(foes, p.n), spot(p.r, p.y)));
+            const open = meetBall(runner, spot(run.r, run.y));
+            kick.shape = k => {
+                for (const step of lineUp) step?.(k);
+                open(k);
+            };
+            if (run.offside) wps.push({ ...spot(run.r + 2, run.y), planned: true, fixed: true, player: runner, offside: true });
+        }
+    }
+    if (play.press) {
+        const press = play.press;
+        const first = byNum(team, press.first), help = byNum(team, press.cover);
+        const holder = byNum(foes, end.defender);
+        const point = spot(press.r, press.y);
+        const challenge = meetBall(first, spot(press.r + (press.won ? 0 : 3.5), press.y));
+        const cover = meetBall(help, spot(press.r - 3, press.y + (press.y < 50 ? 6 : -6)));
+        const escape = meetBall(holder, spot(press.r + (press.won ? 1.5 : 0), press.y + (press.won ? 1 : 0)));
+        wps.push({ ...point, fixed: true, carry: true, loft: 0, player: holder, press,
+            motion: k => { challenge?.(k); cover?.(k); escape?.(k); },
+            receiver: press.won ? first : holder, receivingSide: press.won ? side : opp });
     }
 
     // Финал эпизода
@@ -841,6 +850,7 @@ function animateMinute(sim, events, ms, span = 1) {
             const beat = w.beaten ? meetBall(w.beaten, { x: w.x - direction * 2.8, y: w.y + 5 }) : null;
             w.motion = k => {
                 arrive?.(k);
+                w.shape?.(k);
                 w.support?.(k);
                 w.mark?.(k);
                 beat?.(k);
@@ -900,7 +910,11 @@ function animateMinute(sim, events, ms, span = 1) {
             }
             if (w.beaten) playerAction(w.beaten, 'stumble', 420, -direction);
             if (w.receiver) {
-                if (w.interception && !fast) showBallTag('перехват');
+                if (w.press && !fast) {
+                    if (w.press.won) playerAction(w.receiver, 'tackle', 330, direction);
+                    showBallTag(w.press.won ? 'возврат мяча' : 'выход из прессинга');
+                }
+                if (w.interception && !fast && !play.press) showBallTag('перехват');
                 pitch.holder = w.receiver;
                 pitch.possession = w.receivingSide;
                 highlightPlayer(w.receiver);
@@ -922,7 +936,7 @@ function animateMinute(sim, events, ms, span = 1) {
                 pitch.holder = w.tackle; pitch.possession = opp; highlightPlayer(w.tackle);
                 return;
             }
-            if (w.offside) { pitch.holder = null; highlightPlayer(null); if (!fast) showOffsideFlag(); return; }
+            if (w.offside) { pitch.holder = null; highlightPlayer(null); pitch.possession = opp; if (!fast) showOffsideFlag(run?.caught ? 'ЛОВУШКА · ОФСАЙД' : 'ОФСАЙД'); return; }
             if (w.runUp) {
                 if (w.whistle && !fast) playSound('whistle-short');
                 pitch.holder = null;

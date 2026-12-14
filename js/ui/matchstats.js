@@ -211,6 +211,7 @@ function combinedView(sims) {
     const pos1 = Math.round(sims.reduce((a, s) => a + s.stats.possession.team1, 0) / sims.length);
     const stats = {
         possession: { team1: pos1, team2: 100 - pos1 },
+        offsides: sum('offsides'), traps: sum('traps'), counterpresses: sum('counterpresses'), recoveries: sum('recoveries'),
         shots: sum('shots'), shotsOnTarget: sum('shotsOnTarget'), corners: sum('corners'), fouls: sum('fouls'),
         yellowCards: sum('yellowCards'), redCards: sum('redCards'), xg: sum('xg'),
         substitutions: { team1: sims.flatMap(s => s.stats.substitutions.team1), team2: sims.flatMap(s => s.stats.substitutions.team2) }
@@ -228,7 +229,7 @@ function combinedView(sims) {
     };
     const agg = m.aggregateScore;
     return {
-        combined: true, legs: sims.length, match: m, sides: last.sides, leg: last.leg, homeSide: last.homeSide,
+        combined: true, legs: sims.length, match: m, shapeLabel: side => last.shapeLabel(side), sides: last.sides, leg: last.leg, homeSide: last.homeSide,
         minute: sims.reduce((a, s) => a + s.minute, 0),
         score: { t1: agg.t1, t2: agg.t2 },
         events: sims.flatMap(s => s.events.map(e => ({ ...e, leg: s.leg }))),

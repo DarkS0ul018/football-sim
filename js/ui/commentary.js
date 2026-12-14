@@ -206,7 +206,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
     const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
-    if (play?.move?.lost) {
+    if (play?.move?.lost && !play.press) {
         const marker = cmPlayer(sim, otherSide(side), play.move.marker);
         const text = end.intercepted ? 'читает передачу и перехватывает мяч' : 'останавливает обводку чистым отбором';
         cmSay(m, minute, `${marker?.name || 'Защитник'} ${text}.`, {
@@ -245,7 +245,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
             const delay = (plan.finishAt ?? plan.total ?? 0) + (ev.type === 'foul' ? 0 : 20);
             cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay });
             said = true;
-        } else if (ev.type === 'clearance') {
+        } else if (['clearance', 'offside', 'counterpress'].includes(ev.type)) {
             cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.total ?? 0 });
             said = true;
         } else if (ev.type === 'penalty-miss') {

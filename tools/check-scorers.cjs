@@ -37,6 +37,18 @@ MatchSimulation.prototype.step = function () {
             recovered++;
         }
     }
+    if (end?.type === 'offside') {
+        const { run } = this.play;
+        assert.ok(run.r > Math.max(50, run.line, run.ball.r));
+        assert.equal(this.shotLog.length, before);
+        assert.equal(this.nextPossession, otherSide(side));
+        assert.ok(!this.play.press && !this.pendingRestart);
+    }
+    if (this.play?.press) {
+        assert.equal(end.type, 'tackle');
+        assert.ok(!this.play.out);
+        assert.equal(this.nextPossession, this.play.press.won ? side : otherSide(side));
+    }
     if (!move) return events;
     const { type, route, lost } = move;
     if (move.switched) {
@@ -53,7 +65,7 @@ MatchSimulation.prototype.step = function () {
     }
     if (lost) {
         assert.equal(this.shotLog.length, before);
-        assert.equal(this.nextPossession, otherSide(side));
+        assert.equal(this.nextPossession, this.play.press?.won ? side : otherSide(side));
         row.stopped++;
         return events;
     }
@@ -88,6 +100,7 @@ MatchSimulation.prototype.step = function () {
     }
     return events;
 };
+const tactical = { offsides: 0, traps: 0, counterpresses: 0, recoveries: 0 };
 let games = 0, goals = 0, subs = 0, expected = 0;
 const original = MatchSimulation.prototype.goal;
 MatchSimulation.prototype.goal = function (side, p, a, ...args) {
@@ -100,6 +113,7 @@ function play(a, b) {
     const sim = new MatchSimulation(new Match(++games, a, b));
     const xi = Object.values(sim.sides).flatMap(s => s.onPitch);
     sim.runToEnd();
+    for (const key of Object.keys(tactical)) tactical[key] += sim.stats[key].team1 + sim.stats[key].team2;
     for (const passes of Object.values(sim.passes)) {
         for (const pair of Object.keys(passes)) {
             const [a, b] = pair.split('>');
@@ -163,6 +177,8 @@ for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'r
 assert.ok(recovered > 0);
 assert.equal(secondChances, moves.rebound.shots);
 console.table(moves);
+console.log(tactical);
+assert.ok(Object.values(tactical).every(n => n > 0));
 assert.ok(switches > 0 && switchedGoals > 0);
 console.log({ recovered, secondChances, switches, switchedGoals });
 assert.ok(goals / games > 1.8 && goals / games < 3.6);
