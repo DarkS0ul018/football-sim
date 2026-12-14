@@ -684,6 +684,7 @@ function animateMinute(sim, events, ms, span = 1) {
         const { type, route, runner, lane, line, lost, marker } = play.move;
         const defender = byNum(foes, marker);
         const receiver = byNum(team, runner);
+        const shadow = byNum(foes, play.move.shadow);
         const support = play.move.support;
         const partner = support && byNum(team, support.n);
         if (partner) pitch.overrides.set(partner, spot(Math.min(line - 2, support.r), support.y));
@@ -692,9 +693,10 @@ function animateMinute(sim, events, ms, span = 1) {
             pitch.overrides.set(receiver, spot(Math.min(line - 1, route.at(-1).r - 5), lane));
         }
         if (defender) {
-            const gate = type === 'cutback' ? route.at(lost ? -1 : -2).y : lane;
+            const gate = type === 'cutback' && !shadow ? route.at(lost ? -1 : -2).y : lane;
             pitch.overrides.set(defender, spot(line, gate));
         }
+        if (shadow) pitch.overrides.set(shadow, spot(line, play.move.switched ? support.y : lane));
         if (type === 'one-on-one' && !lost) {
             // Защита догоняет со спины. Между нападающим и воротами остаётся вратарь.
             for (const p of foes) {
@@ -709,8 +711,12 @@ function animateMinute(sim, events, ms, span = 1) {
             if (i === 1 && type === 'one-two' && receiver) {
                 p.run = () => pitch.overrides.set(receiver, spot(Math.min(line - 1, node.r + 6), lane));
             }
-            if (i === route.length - 1 && partner && !lost) {
-                p.support = () => pitch.overrides.set(partner, spot(support.r, support.y));
+            if (final && !lost) {
+                if (partner) p.support = meetBall(partner, spot(support.r, support.y));
+                if (shadow) {
+                    const followed = play.move.switched ? support : node;
+                    p.mark = meetBall(shadow, spot(followed.r - 1.8, followed.y + 2.4));
+                }
             }
             if (node.carry || (type === 'cutback' && final) || type === 'one-two' || type === 'rebound') p.loft = 0;
             if (node.carry && type === 'dribble' && i === 1) {
@@ -835,6 +841,8 @@ function animateMinute(sim, events, ms, span = 1) {
             const beat = w.beaten ? meetBall(w.beaten, { x: w.x - direction * 2.8, y: w.y + 5 }) : null;
             w.motion = k => {
                 arrive?.(k);
+                w.support?.(k);
+                w.mark?.(k);
                 beat?.(k);
                 w.closeDown?.(k);
             };
@@ -868,7 +876,6 @@ function animateMinute(sim, events, ms, span = 1) {
         onStart: () => {
             if (w.wait) return;
             w.run?.();
-            w.support?.();
             if (play.move && !play.move.lost && !fast && i === strike - 1) {
                 showBallTag(ATTACK_NAMES[play.move.type], Math.min(780, durations[i] + 240));
             }

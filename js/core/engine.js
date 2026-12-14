@@ -836,30 +836,62 @@ class MatchSimulation {
                 if (duel) touch(runner, line + 2, lane);
             }
         }
+        // При простреле и пасе вразрез опекун может пойти за первым
+        // открыванием. Пасующий сравнивает два варианта в момент передачи.
+        const candidates = field.filter(p => p !== passer && p.position !== 'DEF'
+            && !route.some(t => t.n === p.number));
+        const otherLane = 50 - flank * 12;
+        const fit = p => Math.abs(p.baseY - otherLane) - edge(p, 'pac') * 1.5;
+        const alternative = candidates.sort((a, b) => fit(a) - fit(b))[0];
+        let support = alternative ? { n: alternative.number, r: target.r - 3, y: otherLane } : null;
+        let receiver = runner, pressure = mark, shadow = null;
+        let gap = room(line, gate), runLane = lane;
+        if (alternative && (cut || type === 'through') && Math.abs(otherLane - target.y) >= 8) {
+            const nearest = (list, y) => list.reduce((best, p) =>
+                !best || distance(p, line, y) < distance(best, line, y) ? p : best, null);
+            const guard = nearest(markers, lane);
+            const coverPlayer = nearest(markers.filter(p => p !== guard), otherLane);
+            const openSpace = coverPlayer ? distance(coverPlayer, line, otherLane) : 14;
+            const urgency = defense.style === 'pressing' ? 0.1 : 0;
+            const follows = distance(guard, line, lane) < 8 &&
+                Math.random() < clamp(0.55 + urgency + edge(guard, 'tck') * 0.02, 0.3, 0.9);
+            if (follows) {
+                shadow = guard.number;
+                const focus = attack.attackFocus.finisher;
+                const quality = p => edge(p, 'sho') + edge(p, 'pac') * 0.4 + (p.number === focus ? 8 : 0);
+                const advantage = Math.min(12, openSpace) - distance(guard, line, lane)
+                    + (quality(alternative) - quality(runner)) * 0.55;
+                const vision = clamp(0.48 + edge(passer, 'pas') * 0.035, 0.18, 0.9);
+                if (advantage > 1 && Math.random() < vision) {
+                    support = { n: runner.number, ...target };
+                    receiver = alternative;
+                    pressure = coverPlayer || guard;
+                    gap = openSpace;
+                    runLane = otherLane;
+                    target.y = 50 - flank * 8;
+                } else pressure = guard;
+            }
+        }
         // Защитник может прочитать передачу или отобрать мяч ещё до удара.
-        const execution = solo ? speed : edge(passer, 'pas') * 0.7 + speed * 0.3;
-        const risk = (solo ? 0.24 : cut ? 0.19 : 0.13) + (edge(mark, 'tck') - execution) * 0.009
-            - Math.min(7, room(line, gate)) * 0.009;
+        const execution = solo ? speed : edge(passer, 'pas') * 0.7 + edge(receiver, 'pac') * 0.3;
+        const risk = (solo ? 0.24 : cut ? 0.19 : 0.13) + (edge(pressure, 'tck') - execution) * 0.009
+            - Math.min(7, gap) * 0.009;
         const lost = Math.random() < clamp(risk, 0.04, 0.38);
-        // Второй рывок уводит опекуна и даёт вариант на дальней штанге.
-        const alternative = field.filter(p => p !== passer && p.position !== 'DEF')
-            .sort((a, b) => (a.baseY - b.baseY) * flank || edge(b, 'pac') - edge(a, 'pac'))[0];
-        const support = alternative && !route.some(t => t.n === alternative.number)
-            ? { n: alternative.number, r: target.r - 3, y: 50 - flank * 13 } : null;
-        const move = { type, route, support, marker: mark.number, runner: runner.number, line, lane, lost };
+        const move = { type, route, support, marker: pressure.number, runner: receiver.number, line,
+            lane: runLane, lost, shadow, switched: receiver !== runner };
         if (lost) {
             if (duel) route.pop();
             const location = solo ? route.at(-1) : {
                 r: cut ? 91 : Math.min(line, target.r - 3),
-                y: cut ? 50 + flank * 16 : lane
+                y: cut ? 50 + flank * 16 : runLane
             };
             const play = this.startPlay(side, counter ? 'counter' : 'attack', [], location, move);
-            play.end = { type: 'tackle', defender: mark.number, at: location, intercepted: !solo };
+            play.end = { type: 'tackle', defender: pressure.number, at: location, intercepted: !solo };
             this.nextPossession = otherSide(side);
             return move;
         }
-        touch(runner, target.r, target.y);
-        return { ...move, target, passer };
+        touch(receiver, target.r, target.y);
+        return { ...move, target, passer, receiver };
     }
 
     // Вратарь отбил перед собой. За отскок борются ближайшие игроки, а не случайный автор удара.
@@ -869,9 +901,19 @@ class MatchSimulation {
         const y = 50 + (end.at.y < 50 ? -1 : 1) * (3 + Math.random() * 10);
         const reach = p => {
             const attack = p.side === side;
-            const depth = p === shooter ? end.at.r : attack ? (p.position === 'FWD' ? 86 : 78)
-                : (p.position === 'DEF' ? 87 : 77);
-            const lane = p === shooter ? end.at.y : 50 + (p.baseY - 50) * 0.52;
+            // К мячу ближе тот, кто уже сделал рывок в штрафную. Пасующий
+            // остаётся на фланге, а опекун следует за своим игроком.
+            const move = play.move;
+            const support = move?.support;
+            let position = p === shooter ? end.at : null;
+            if (attack && move && !position) {
+                position = support?.n === p.number ? support : move.route.findLast(t => t.n === p.number);
+            } else if (!attack && move?.shadow === p.number) {
+                position = move.switched ? support : end.at;
+            }
+            const depth = position?.r ?? (attack ? (p.position === 'FWD' ? 86 : 78)
+                : (p.position === 'DEF' ? 87 : 77));
+            const lane = position?.y ?? (50 + (p.baseY - 50) * 0.52);
             const ability = (effRating(p) - 75) * 0.13 + skillEdge(p, 'pac') * 0.25;
             return Math.hypot(depth - r, (lane - y) * 0.66) - ability + Math.random() * 7;
         };
@@ -909,8 +951,8 @@ class MatchSimulation {
             const plan = !cross && this.planAttack(side, shooter, at, counter);
             if (plan) {
                 if (plan.lost) return;
-                const { target, passer, ...move } = plan;
-                this.shot(side, kind, passer ? [passer, shooter] : [shooter], target, false, counter, null, move);
+                const { target, passer, receiver, ...move } = plan;
+                this.shot(side, kind, passer ? [passer, receiver] : [receiver], target, false, counter, null, move);
                 return;
             }
             const solo = !cross && Math.random() < (counter ? 0.29 : 0.22);
@@ -1547,8 +1589,8 @@ class MatchSimulation {
         const play = this.play;
         if (!play) return false;
         if (play.loose?.side === p.side && play.loose.player === p.number) return true;
-        if (p.side === play.side) return play.chain.includes(p.number) || play.move?.runner === p.number;
-        return [play.move?.marker, play.end?.defender, play.end?.blocker, play.end?.offender].includes(p.number);
+        if (p.side === play.side) return play.chain.includes(p.number) || play.move?.runner === p.number || play.move?.support?.n === p.number;
+        return [play.move?.marker, play.move?.shadow, play.end?.defender, play.end?.blocker, play.end?.offender].includes(p.number);
     }
 
     injury(side) {

@@ -18,7 +18,7 @@ for (const [, file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?
 state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', teamType: 'world' };
 const stats = {}, types = {};
 const moves = {};
-let recovered = 0, secondChances = 0;
+let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
 const step = MatchSimulation.prototype.step;
 MatchSimulation.prototype.step = function () {
     const previous = this.play;
@@ -39,6 +39,12 @@ MatchSimulation.prototype.step = function () {
     }
     if (!move) return events;
     const { type, route, lost } = move;
+    if (move.switched) {
+        assert.ok(['through', 'cutback'].includes(type));
+        assert.notEqual(move.runner, move.support.n);
+        assert.ok(move.shadow != null);
+        switches++;
+    }
     const row = moves[type] ??= { attempts: 0, stopped: 0, shots: 0, goals: 0 };
     row.attempts++;
     for (const [i, point] of route.entries()) {
@@ -54,6 +60,11 @@ MatchSimulation.prototype.step = function () {
     const shot = this.shotLog.at(-1);
     assert.equal(this.shotLog.length, before + 1);
     assert.equal(shot.player, route.at(-1).n);
+    if (move.switched) {
+        assert.equal(shot.player, move.runner);
+        assert.notEqual(shot.creator, move.support.n);
+        if (shot.result === 'goal') switchedGoals++;
+    }
     assert.equal(shot.shotType, type);
     assert.notEqual(shot.player, shot.creator);
     if (type === 'one-two') assert.equal(route[0].n, shot.player);
@@ -152,7 +163,8 @@ for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'r
 assert.ok(recovered > 0);
 assert.equal(secondChances, moves.rebound.shots);
 console.table(moves);
-console.log({ recovered, secondChances });
+assert.ok(switches > 0 && switchedGoals > 0);
+console.log({ recovered, secondChances, switches, switchedGoals });
 assert.ok(goals / games > 1.8 && goals / games < 3.6);
 assert.ok(types.CF / goals < 0.46 && (types.LW + types.RW) / goals > 0.18);
 console.log({ games, goals, subs, types });

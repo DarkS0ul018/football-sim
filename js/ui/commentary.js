@@ -89,6 +89,10 @@ function buildupLine(sim, play, side) {
     const mid = names.find(p => p !== passer && p.number !== (play.end && play.end.shooter));
     if (play.move) {
         const run = cmPlayer(sim, side, play.move.runner)?.name || 'Нападающий';
+        if (play.move.switched) {
+            const decoy = cmPlayer(sim, side, play.move.support.n);
+            return `${decoy?.name || 'Партнёр'} уводит защитника, ${run} открывается на другом краю штрафной!`;
+        }
         return {
             'one-two': `${run} отдаёт короткий пас и открывается под ответную передачу.`,
             'one-on-one': `${run} ускоряется за спину защитникам!`,

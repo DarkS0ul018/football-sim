@@ -81,3 +81,26 @@
     #hall-card .archive-winner { grid-column: 2; }
     #hall-card .archive-entry summary::after { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+/* Рейтинги в зале славы */
+.hall-scope { display: flex; gap: 10px; align-items: center; padding: 8px; overflow-wrap: anywhere; }
+.hall-scope .competition-mark { flex: 0 0 38px; }
+.archive-note { margin: 12px 0; color: var(--text-2); line-height: 1.45; font-size: .83rem; }
+.hall-body .hall-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow-wrap: anywhere; }
+.hall-body .hall-row b { text-align: right; max-width: min(45vw, 260px); }
+.hall-leaders { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.hall-leaders :is(th,td) { text-align: center; padding: 9px 2px; color: var(--text); font: 560 .88rem var(--font-body); border-bottom: 1px solid var(--line-soft); }
+.hall-leaders th:first-child { text-align: left; white-space: normal; }
+.hall-leaders th:not(:first-child) { width: clamp(32px, 8vw, 54px); }
+.hall-leaders thead th { font-size: .78rem; color: var(--text-2); }
+.hall-leaders .hall-sort { color: var(--accent-ink); background: var(--accent); font-weight: 750; }
+.hall-person { display: grid; grid-template-columns: 1.45em 1fr; align-items: center; overflow-wrap: anywhere; }
+.hall-person small { display: block; color: var(--text-2); font-weight: 450; margin-top: 2px; }
+.hall-person > span:first-child { color: var(--muted); font-size: .8rem; }
+@media (max-width: 500px) {
+    #hall-content .archive-toolbar { grid-template-columns: minmax(0, 1fr); }
+    #hall-content .hall-tabs .stats-tab { flex: 1 1 auto; }
+    .hall-leaders :is(td,th) { font-size: .79rem; }
+    .hall-leaders th:last-child { width: 37px; }
+    .hall-row small { display: block; margin: 2px 0 0; }
+}

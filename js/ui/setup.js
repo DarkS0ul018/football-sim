@@ -185,51 +185,82 @@ function renderTeamsList() {
 }
 
 // ----- Зал славы -----
+function hallLeaders(data, by, title) {
+    const list = allTimeLeaders(data, by);
+    if (!list.length) return `<h4>${title}</h4><p class="archive-empty">В этой выборке пока нет данных.</p>`;
+    const cols = [['matches', 'И', 'Матчи'], ['goals', 'Г', 'Голы'], ['assists', 'П', 'Передачи'], ['total', 'Г+П', 'Гол + пас']];
+    const cells = (tag, render) => cols.map(([key, short, label]) =>
+        `<${tag} class="${by === key ? 'hall-sort' : ''}" title="${label}">${render(key, short)}</${tag}>`).join('');
+    return `<h4>${title}</h4><table class="hall-leaders" aria-label="${title}">
+        <thead><tr><th>Игрок</th>${cells('th', (_, short) => short)}</tr></thead>
+        <tbody>${list.map((p, index) => `<tr>
+            <th scope="row"><span class="hall-person"><span>${index + 1}</span><span>${escapeHtml(p.name)}
+            <small>${escapeHtml(p.team || '')}</small></span></span></th>
+            ${cells('td', key => key === 'total' ? p.goals + p.assists : p[key])}</tr>`).join('')}</tbody></table>`;
+}
+
+function hallRanking(hall, shown, tab, selection) {
+    const data = archiveTotals(hall, shown, selection);
+    const row = (left, right) => `<div class="hall-row"><span>${left}</span><b>${right}</b></div>`;
+    const list = (items, unit) => items?.length ? items.map((x, i) =>
+        row(`${i + 1}. ${escapeHtml(x.text)} <small class="muted">${escapeHtml(x.where || '')}</small>`, `${Number(x.value)} ${unit}`)).join('')
+        : '<p class="archive-empty">Нет записей по этим фильтрам.</p>';
+    if (tab === 'titles') {
+        const titles = Object.entries(data.titles || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+        const groups = Object.entries(data.byCompetition || {});
+        return `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${archiveTeamLabel({ name, emoji: hall.emojis?.[name] || '' })}`, Number(n))).join('')}
+            ${titles.length ? '' : '<p class="archive-empty">Титулы появятся после первого завершённого турнира.</p>'}
+            ${groups.length ? '<h4>По турнирам</h4>' + groups.map(([comp, teams]) => {
+                const best = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, n]) => `${escapeHtml(name)} ${Number(n)}`).join(', ');
+                return row(escapeHtml(comp), best);
+            }).join('') : ''}`;
+    }
+    const partial = data.old.length ? `<p class="archive-note">Розыгрыши с полной статистикой — ${shown.length - data.old.length} из ${shown.length}. В старых записях сохранились только лучшие бомбардиры и отдельные рекорды.</p>` : '';
+    if (tab === 'scorers') {
+        const old = data.old.filter(r => r.entry.topScorer).map(({ entry, title, season }) => ({
+            value: entry.topScorer.goals, text: [entry.topScorer.name, entry.topScorer.team].filter(Boolean).join(' · '),
+            where: title + ' · ' + season.label
+        }));
+        return partial + (old.length && data.old.length === shown.length ? '' : hallLeaders(data, 'goals', 'Бомбардиры'))
+            + (old.length ? '<h4>Лучшие бомбардиры прошлых розыгрышей</h4>' + list(old, 'гол.') : '');
+    }
+    if (tab === 'assists') return partial + hallLeaders(data, 'assists', 'Ассистенты') + hallLeaders(data, 'total', 'Гол + пас');
+    const r = data.records || {};
+    return `${partial}<h4>Крупнейшие победы</h4>${list(data.bigWins, 'разн.')}
+        <h4>Самые результативные матчи</h4>${list(data.highScoring, 'гол.')}
+        <h4>Больше всего голов за турнир</h4>${list(data.bestSeasons, 'гол.')}
+        ${!data.bigWins?.length && r.biggestWin ? '<h4>Ранее</h4>' + row('Крупнейшая победа', escapeHtml(r.biggestWin.text))
+            + (r.mostGoals ? row('Самый результативный матч', escapeHtml(r.mostGoals.text)) : '')
+            + (r.topScorer ? row('Бомбардир турнира', escapeHtml(r.topScorer.text)) : '') : ''}`;
+}
+
 function renderHall() {
     const hall = readHall();
-    const card = $('hall-card');
     setText('hall-count', `· турниров: ${hall.tournaments.length}`);
-    const titles = Object.entries(hall.titles || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const r = hall.records || {};
-    const tab = hallTab;
-    const row = (left, right) => `<div class="hall-row"><span>${left}</span><b>${right}</b></div>`;
-    const people = (by, label) => {
-        const list = allTimeLeaders(hall, by);
-        return list.length ? list.map((p, i) => row(`${i + 1}. ${escapeHtml(p.name)} <small class="muted">${escapeHtml(p.team)} · ${p.matches} матч.</small>`,
-            by === 'total' ? `${p.goals + p.assists}` : `${p[by]}`)).join('') : `<div class="muted">Пока нет данных — сыграйте турнир.</div>`;
-    };
-    const top5 = (list, unit) => (list || []).length ? list.map((x, i) => row(`${i + 1}. ${escapeHtml(x.text)} <small class="muted">${escapeHtml(x.where || '')}</small>`, `${x.value} ${unit}`)).join('')
-        : '<div class="muted">Пока нет</div>';
     const tabs = { recent: 'История турниров', titles: 'Титулы', scorers: 'Бомбардиры', assists: 'Ассистенты', matches: 'Рекорды' };
-    const recent = tab === 'recent' ? filterArchive(hall.tournaments.map(archiveRecord), hallHistoryFilters) : null;
-    const body = {
-        titles: `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${archiveTeamLabel({ name, emoji: (hall.emojis || {})[name] || '' })}`, n)).join('')}
-            ${titles.length ? '' : '<div class="muted">Титулы появятся после первого завершённого турнира.</div>'}
-            ${Object.keys(hall.byCompetition || {}).length ? `<h4>По турнирам</h4>${Object.entries(hall.byCompetition).map(([comp, teams]) => {
-                const best = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${escapeHtml(n)} ${c}`).join(', ');
-                return row(escapeHtml(comp), best);
-            }).join('')}` : ''}`,
-        scorers: `<h4>Бомбардиры всех турниров</h4>${people('goals')}`,
-        assists: `<h4>Ассистенты всех турниров</h4>${people('assists')}<h4>Гол + пас</h4>${people('total')}`,
-        matches: `<h4>Крупнейшие победы</h4>${top5(hall.bigWins, 'мяча')}
-            <h4>Самые результативные матчи</h4>${top5(hall.highScoring, 'гол.')}
-            <h4>Больше всего голов за турнир</h4>${top5(hall.bestSeasons, 'гол.')}
-            ${!hall.bigWins && r.biggestWin ? `<h4>Ранее</h4>${row('Крупнейшая победа', r.biggestWin.text)}${r.mostGoals ? row('Самый результативный матч', r.mostGoals.text) : ''}${r.topScorer ? row('Бомбардир турнира', r.topScorer.text) : ''}` : ''}`,
-        recent: recent && `${recent.filters}
-            ${recent.shown.length ? `<div class="archive-list">${recent.shown.map(record => `
-                <details class="archive-entry" data-brand="${record.brand}">
-                    <summary>${archiveRecordHeading(record)}
-                        <span class="archive-winner">${record.entry.champion ? archiveTeamLabel(record.entry.champion) : '—'}</span>
-                    </summary>
-                    ${archiveRecordDetails(record)}
-                </details>`).join('')}</div>` : '<p class="archive-empty">Завершённых турниров по этим фильтрам пока нет.</p>'}`
-    };
-    $('hall-content').innerHTML = `
-        <div class="stats-tabs hall-tabs">${Object.entries(tabs).map(([k, l]) => `<button type="button" class="stats-tab ${k === tab ? 'active' : ''}" aria-pressed="${k === tab}" data-hall="${k}">${l}</button>`).join('')}</div>
-        <div class="hall-body">${body[tab]}</div>
+    const { shown, filters } = filterArchive(hall.tournaments.map(archiveRecord), hallHistoryFilters);
+    const selected = hallHistoryFilters.tournament && shown[0];
+    const heading = selected ? `<div class="archive-entry hall-scope" data-brand="${selected.brand}">
+        <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(selected.brand)}</span>
+        <b>${escapeHtml(selected.title)}</b></div>` : '';
+    const body = hallTab !== 'recent' ? hallRanking(hall, shown, hallTab, hallHistoryFilters) :
+        shown.length ? `<div class="archive-list">${shown.map(record => `
+            <details class="archive-entry" data-brand="${record.brand}">
+                <summary>${archiveRecordHeading(record)}
+                    <span class="archive-winner">${record.entry.champion ? archiveTeamLabel(record.entry.champion) : '—'}</span>
+                </summary>
+                ${archiveRecordDetails(record)}
+            </details>`).join('')}</div>` : '<p class="archive-empty">Завершённых турниров по этим фильтрам пока нет.</p>';
+    const root = $('hall-content');
+    root.innerHTML = `<div class="stats-tabs hall-tabs">${Object.entries(tabs).map(([k, l]) =>
+        `<button type="button" class="stats-tab ${k === hallTab ? 'active' : ''}" aria-pressed="${k === hallTab}" data-hall="${k}">${l}</button>`).join('')}</div>
+        ${filters}<div class="hall-body">${hallTab === 'recent' ? '' : heading}${body}</div>
         ${hall.tournaments.length ? '<button id="btn-clear-hall" class="btn-secondary hall-clear">🗑️ Очистить зал славы</button>' : ''}`;
-    $('hall-content').querySelectorAll('[data-hall]').forEach(b => b.onclick = () => renderHallTab(b.dataset.hall));
-    if (recent) bindArchiveFilters($('hall-content'), hallHistoryFilters, renderHall);
+    root.querySelectorAll('[data-hall]').forEach(b => b.onclick = () => {
+        renderHallTab(b.dataset.hall);
+        root.querySelector('[data-hall].active')?.focus({ preventScroll: true });
+    });
+    bindArchiveFilters(root, hallHistoryFilters, renderHall);
     $('btn-clear-hall')?.addEventListener('click', async () => {
         if (!(await askConfirm('Очистить зал славы и историю карьеры?', { ok: 'Очистить', danger: true }))) return;
         clearHall();
