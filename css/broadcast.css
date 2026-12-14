@@ -436,3 +436,44 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .broadcast.fs-on .stadium { padding: 5px; }
     .broadcast-replay-card { width: min(100%, max(280px, calc((100dvh - 135px) * 105 / 68))); }
 }
+
+/* Живые эпизоды. Время позы ограничено одним касанием. */
+.pf-arm { fill: none; stroke: var(--skin); stroke-width: 2; stroke-linecap: round; }
+.pf-arm-l { transform-origin: 4.6px 12.5px; }
+.pf-arm-r { transform-origin: 17.4px 12.5px; }
+.goalkeeper .pf-arm { stroke: var(--shirt); stroke-width: 2.8; }
+@media (prefers-reduced-motion: no-preference) {
+    .player.running .pf-arm-l { animation: legSwing .32s ease-in-out infinite alternate-reverse; }
+    .player.running .pf-arm-r { animation: legSwing .32s ease-in-out infinite alternate; }
+    .player[data-action] .player-fig,
+    .player[data-action] .player-num { animation: var(--pose, none) var(--action-time) ease-out both; }
+    .player[data-action="strike"] .pf-leg-r,
+    .player[data-action="pass"] .pf-leg-r { animation: kickTouch var(--action-time) ease-out; }
+    .player[data-action="pass"] { --swing: -39deg; }
+    .player[data-action="header"], .player[data-action="block"] { --pose: riseToBall; }
+    .player[data-action="dive"] { --pose: keeperReach; }
+    .player[data-action="dive"] .pf-arm, .player[data-action="celebrate"] .pf-arm,
+    .player[data-action="catch"] .pf-arm { animation: raiseHands var(--action-time) ease-out; }
+    .player[data-action] .pf-arm-l { --raise: 135deg; }
+    .player[data-action] .pf-arm-r { --raise: -135deg; }
+    .player[data-action="catch"] .pf-arm-l { --raise: -65deg; }
+    .player[data-action="catch"] .pf-arm-r { --raise: 65deg; }
+    .player[data-action="tackle"] { --pose: slideChallenge; }
+    .player[data-action="stumble"] { --pose: regainBalance; }
+    .fan-sec[data-reaction="cheer"] .fan-banner { animation: fansRise .4s ease-in-out 3; }
+    .fan-sec[data-reaction="sigh"] .fan-banner { animation: fansSink .8s ease-in-out; }
+    .fan-sec[data-reaction="applause"] .fan-banner { animation: fansRise .28s ease-in-out 2; }
+    .stadium:is([data-reactionteam1="cheer"],[data-reactionteam1="applause"]) .stand-flag[data-side="team1"],
+    .stadium:is([data-reactionteam2="cheer"],[data-reactionteam2="applause"]) .stand-flag[data-side="team2"] {
+        animation: cheerFlag .36s ease-in-out infinite alternate;
+    }
+}
+@keyframes kickTouch { 0% { transform: rotate(27deg); } 38% { transform: rotate(var(--swing,-73deg)); } 100% { transform: rotate(0); } }
+@keyframes riseToBall { 35% { translate: 0 -7px; rotate: 9deg; } 80% { translate: 0 1px; } }
+@keyframes raiseHands { 23%, 74% { transform: rotate(var(--raise)); } }
+@keyframes keeperReach { 28%, 60% { rotate: calc(var(--reaction-dir) * 67deg); translate: 0 2px; } 78% { translate: 0 5px; } }
+@keyframes slideChallenge { 28%, 55% { rotate: calc(var(--reaction-dir) * -60deg); translate: 0 5px; } }
+@keyframes regainBalance { 35% { rotate: calc(var(--reaction-dir) * 24deg); translate: 0 2px; } 70% { rotate: calc(var(--reaction-dir) * -12deg); } }
+@keyframes fansRise { 45% { translate: 0 -3px; } }
+@keyframes fansSink { 45% { translate: 0 3px; opacity: .63; } }
+@keyframes cheerFlag { from { transform: skewY(-13deg) scaleX(.82); } to { transform: skewY(10deg) scaleX(1.09); } }

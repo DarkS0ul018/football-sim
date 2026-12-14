@@ -158,9 +158,10 @@ function clamp(v, min, max) {
 }
 
 function weightedPick(list, weightFn) {
-    const total = list.reduce((s, x) => s + weightFn(x), 0);
+    const weights = list.map(x => weightFn(x));
+    const total = weights.reduce((s, w) => s + w, 0);
     let r = Math.random() * total;
-    for (const x of list) { r -= weightFn(x); if (r <= 0) return x; }
+    for (let i = 0; i < list.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
     return list[list.length - 1] || null;
 }
 
@@ -811,31 +812,53 @@ class MatchSimulation {
     }
 
     creatorWeight(p) {
-        const position = { DEF: 0.9, MID: 3.2, FWD: 2.4 }[p.position];
+        const wide = Math.abs(p.baseY - 50) >= 18;
+        const advanced = (p.side === 'team1' ? p.baseX : 100 - p.baseX) >= 42;
+        const position = p.position === 'DEF' ? (wide ? 1.65 : 0.42)
+            : p.position === 'MID' ? (advanced ? 4.5 : 2.9) : wide ? 3.8 : 1.7;
         const preferred = this.sides[p.side].attackFocus.creator === p.number ? 3.2 : 1;
         return position * (ROLE_FX.assist[this.roleOf(p)] || 1)
-            * clamp(1 + (effRating(p) - 75) * 0.025 + skillEdge(p, 'pas') * 0.075, 0.35, 2.1) * preferred;
+            * clamp(Math.exp((effRating(p) - 78) * 0.052 + skillEdge(p, 'pas') * 0.07), 0.25, 3.4) * preferred;
     }
 
+    // Какие игроки успеют в зону удара. Координаты берём из схемы, а не из
+    // анимации, чтобы просмотр матча и быстрая симуляция работали одинаково.
     pickShooter(side, kind, at, header, counter, exclude = null) {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK' && p !== exclude);
         const setPiece = kind === 'corner' || kind === 'freekick';
         const long = at.r < 80 && !header;
-        const weights = setPiece ? { FWD: 4.2, MID: 1.35, DEF: 3.5 }
-            : kind === 'cross' ? { FWD: 5, MID: 2.35, DEF: 1.25 }
-                : long ? { FWD: 3.2, MID: 5, DEF: 1.1 }
-                    : { FWD: 5.2, MID: 2.9, DEF: 0.5 };
+        const cross = kind === 'cross';
+        const skill = header ? 'hea' : 'sho';
+        const focus = this.sides[side].attackFocus.finisher;
+        const pair = this.sides[side].onPitch.filter(p => p.position === 'FWD' && Math.abs(p.baseY - 50) < 18).length > 1;
         return weightedPick(field, p => {
             const role = this.roleOf(p);
-            const lane = role === 'inverted' ? 50 + (p.baseY - 50) * 0.45 : p.baseY;
-            const lateral = clamp(1 - Math.abs(lane - at.y) / (setPiece ? 140 : 81), 0.4, 1);
-            const run = counter ? clamp(1 + skillEdge(p, 'pac') * 0.045, 0.65, 1.4) : 1;
-            const aptitude = skillEdge(p, header ? 'hea' : 'sho');
+            const wide = Math.abs(p.baseY - 50) >= 18;
+            const depth = side === 'team1' ? p.baseX : 100 - p.baseX;
+            const wing = wide && (p.position === 'FWD' || (p.position === 'MID' && depth >= 40));
+            const forward = p.position === 'FWD' && !wide;
+            const centreBack = p.position === 'DEF' && !wide;
+            const attackingMid = p.position === 'MID' && (depth >= 44 || p.positionDetail === 'AM');
+            let weight;
+            if (setPiece) {
+                weight = centreBack ? 4.8 : forward ? 3.9 : wing ? 1.7 : 1.65;
+            } else if (cross) {
+                weight = forward ? 5 : wing ? 3.8 : attackingMid ? 3.4 : p.position === 'DEF' ? 0.6 : 1.85;
+            } else if (long) {
+                weight = wing ? 4.8 : forward ? 3 : attackingMid ? 5.2 : p.position === 'MID' ? 3.7 : wide ? 1.3 : 0.5;
+            } else {
+                weight = forward ? 4.9 : wing ? 4.5 : attackingMid ? 4.1 : p.position === 'MID' ? 2.45 : wide ? 0.92 : 0.3;
+            }
+            // Два форварда делят центральную зону. Во втором темпе открываются полузащитники.
+            if (pair && forward) weight *= 0.72;
+            // Крайний игрок смещается в полуфланг и может замкнуть дальнюю штангу.
+            const lane = wing ? 50 + (p.baseY - 50) * (cross ? -0.25 : 0.38) : p.baseY;
+            const lateral = setPiece ? 1 : clamp(1 - Math.abs(lane - at.y) / 58, 0.32, 1);
+            const run = counter ? clamp(1 + skillEdge(p, 'pac') * 0.05, 0.65, 1.4) : 1;
             const zoneRole = (header ? ROLE_FX.set : long ? ROLE_FX.long : ROLE_FX.open)[role] || 1;
-            const preferred = !setPiece && this.sides[side].attackFocus.finisher === p.number ? 3.2 : 1;
-            const rating = clamp(Math.pow(Math.max(1, effRating(p)) / 75, 2.35), 0.25, 2);
-            return weights[p.position] * lateral * run * zoneRole * preferred
-                * rating * clamp(1 + aptitude * 0.065, 0.55, 1.65);
+            const preferred = !setPiece && focus === p.number ? 3.2 : 1;
+            const ability = clamp(Math.exp((effRating(p) - 78) * 0.052 + skillEdge(p, skill) * 0.045), 0.2, 4);
+            return weight * lateral * run * zoneRole * preferred * ability;
         });
     }
 
@@ -892,13 +915,15 @@ class MatchSimulation {
         this.stats.xg[side] += xg;
 
         const sk = header ? 'hea' : 'sho';
-        const technique = skillEdge(shooter, sk);
+        // Для удара важны абсолютный навык и состояние в момент удара.
+        const technique = isRealistic() ? clamp((playerSkills(shooter)[sk] ?? shooter.rating)
+            - shooter.rating - (header ? 1 : 2), -12, 8) : 0;
         const blockChance = clamp((restart ? 0.16 : 0.26) + (100 - at.r - 13) * 0.004
             + this.lineSkill(opp, 'DEF', 'tck') * 0.006 - (counter ? 0.06 : 0), 0.10, 0.43);
-        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005 + technique * 0.006, 0.20, 0.57);
+        const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005 + technique * 0.0035, 0.20, 0.57);
         const skill = technique - skillEdge(gk, header ? 'out' : 'ref');
-        const pConvert = clamp(0.245 + (effRating(shooter) - effRating(gk)) * 0.005 + skill * 0.003 + this.finishBonus(side), 0.10, 0.48);
-        const delivery = passer ? clamp(1 + skillEdge(passer, 'pas') * 0.024, 0.82, 1.18) : 1;
+        const pConvert = clamp(0.248 + (effRating(shooter) - effRating(gk)) * 0.005 + skill * 0.002 + this.finishBonus(side), 0.10, 0.48);
+        const delivery = passer ? clamp(1 + (skillEdge(passer, 'pas') * 0.015 + (effRating(passer) - 80) * 0.004), 0.82, 1.18) : 1;
         const pGoal = clamp(pOnTarget * pConvert * xg / XG_MEAN * delivery * WEATHER[this.weather].goals, 0.004, 0.76);
         const pSave = Math.min(1 - pGoal, pOnTarget * (1 - pConvert) * clamp(0.6 + xg / XG_MEAN * 0.4, 0.6, 1.6));
         const blocked = Math.random() < blockChance;
@@ -1326,7 +1351,7 @@ class MatchSimulation {
         const s = this.sides[side];
         const idx = s.onPitch.indexOf(out);
         if (idx === -1 || s.subsUsed >= MAX_SUBS) return false;
-        const fresh = { ...inPlayer, yellow: 0, x: out.x, y: out.y, baseX: out.baseX, baseY: out.baseY };
+        const fresh = { ...inPlayer, cameOn: this.minute, yellow: 0, x: out.x, y: out.y, baseX: out.baseX, baseY: out.baseY };
         // Выходящий занимает позицию ушедшего (вратарь — всегда в ворота)
         fresh.position = inPlayer.natPos === 'GK' ? 'GK' : (out.position === 'GK' ? 'DEF' : out.position);
         if (fresh.position === 'GK') {
@@ -1356,10 +1381,10 @@ class MatchSimulation {
         if (p) this.log('comment', side, `Капитанская повязка у нового игрока: ${p.name}`, { lineupChanged: true });
     }
 
-    bestBenchFor(side, position) {
+    bestBenchFor(side, out) {
         const bench = this.sides[side].bench.filter(p => p.position !== 'GK');
-        const same = bench.filter(p => p.position === position);
-        return [...(same.length ? same : bench)].sort((a, b) => b.rating - a.rating)[0] || null;
+        const slot = [out.position, side === 'team1' ? out.baseX : 100 - out.baseX, out.baseY];
+        return bench.sort((a, b) => compareLineupCandidates(a, b, slot))[0] || null;
     }
 
     injury(side) {
@@ -1372,7 +1397,7 @@ class MatchSimulation {
         s.injured.set(player.number, inj);
         const note = inj.matches >= 6 ? ' Похоже, надолго.' : '';
         this.log('injury', side, `${player.name} травмирован (${inj.type}) — пропустит ${matchesWord(inj.matches)}.${note}`, { player, injury: inj });
-        const replacement = this.bestBenchFor(side, player.position);
+        const replacement = this.bestBenchFor(side, player);
         if (!(replacement && this.substitute(side, player, replacement, 'травма'))) {
             player.fitness = Math.min(player.fitness ?? 100, 25); // замен не осталось — доигрывает через боль
         }
@@ -1383,17 +1408,23 @@ class MatchSimulation {
         ['team1', 'team2'].forEach(side => {
             const s = this.sides[side];
             if (!s.autoSubs || this.minute < 55 || s.subsUsed >= MAX_SUBS) return;
-            const chance = s.subsUsed < 3 ? 0.06 : (this.minute > 75 ? 0.03 : 0);
+            const chance = s.subsUsed < 3 ? 0.11 : (this.minute > 70 ? 0.065 : 0);
             if (Math.random() >= chance) return;
-            const candidates = s.onPitch.filter(p => p.position !== 'GK' && !s.subbedOff.includes(p) && s.appeared.has(p.number));
+            const candidates = s.onPitch.filter(p => p.position !== 'GK' && p.cameOn == null
+                && !(this.play?.side === side && this.play.chain.includes(p.number)));
             if (!candidates.length) return;
-            // В первую очередь меняют уставшего и менее полезного игрока;
-            // небольшая разница в свежести не должна случайно снимать лидера атаки.
-            candidates.sort((a, b) => effectiveRating(a, a.position) - effectiveRating(b, b.position)
-                || a.fitness - b.fitness);
-            const out = candidates[0];
-            const inPlayer = this.bestBenchFor(side, out.position);
-            if (inPlayer) this.substitute(side, out, inPlayer);
+            // Выбираем пару с учётом свежести, позиции и качества замены.
+            const options = candidates.map(out => {
+                const replacement = this.bestBenchFor(side, out);
+                if (!replacement) return null;
+                const gain = effectiveRating(replacement, out.position, out.baseY) - effectiveRating(out, out.position);
+                const fresh = replacement.fitness - out.fitness;
+                const rest = out.position === 'FWD' ? 1.4 : out.position === 'MID' ? 0.8 : 0;
+                const priority = gain + 0.12 * fresh + rest + (out.yellow ? 1.5 : 0);
+                return { out, replacement, priority };
+            }).filter(option => option && option.priority > -4);
+            const change = weightedPick(options, option => Math.exp(option.priority * 0.36));
+            if (change) this.substitute(side, change.out, change.replacement);
         });
     }
 

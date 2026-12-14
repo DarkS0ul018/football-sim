@@ -49,10 +49,16 @@ function positionPenalty(natural, slot) {
     return Math.abs(order[natural] - order[slot]) === 1 ? 5 : 10;
 }
 
+function isWingMidfielder(p, slot, y) {
+    return slot === 'MID' && ['LW', 'RW', 'W'].includes(p.positionDetail) && Math.abs(y - 50) >= 18;
+}
+
 // Рейтинг игрока с учётом свежести, позиции, формы и морали (используется и в составе, и в матче)
-function effectiveRating(player, slot = player.natPos || player.position) {
-    const fatigue = (100 - (player.fitness ?? 100)) * 0.15;
-    return player.rating - fatigue - positionPenalty(player.natPos || player.position, slot)
+function effectiveRating(player, slot = player.natPos || player.position, slotY = player.baseY ?? player.slotY) {
+    const fatigue = (100 - (player.fitness ?? 100)) * 0.12;
+    // В 4-2-3-1 крайний нападающий играет в атакующей тройке полузащиты.
+    const winger = isWingMidfielder(player, slot, slotY);
+    return player.rating - fatigue - (winger ? 0 : positionPenalty(player.natPos || player.position, slot))
         + formBonus(player) + moraleBonus(player);
 }
 
@@ -69,7 +75,7 @@ function lineupPositionBonus(player, [line, x, y]) {
         return central ? 5 : ['LW', 'RW', 'W'].includes(detail) ? -3 : 0;
     }
     if (line !== 'MID') return 0;
-    if (flank && x >= 40) return matchFlank('M') || matchFlank('W');
+    if (flank && x >= 40) return matchFlank('M') || matchFlank('W') || (detail === 'W' ? 3 : 0);
     const preferred = x <= 33 ? 'DM' : x >= 45 ? 'AM' : 'CM';
     return detail === preferred ? 4 : 0;
 }
@@ -78,7 +84,7 @@ function compareLineupCandidates(a, b, slot) {
     const [line] = slot;
     const position = p => p.natPos || p.position;
     const goalkeeperFit = p => Number((position(p) === 'GK') === (line === 'GK'));
-    const fit = p => effectiveRating(p, line) + lineupPositionBonus(p, slot);
+    const fit = p => effectiveRating(p, line, slot[2]) + lineupPositionBonus(p, slot);
     return goalkeeperFit(b) - goalkeeperFit(a)
         || fit(b) - fit(a)
         || Number(position(b) === line) - Number(position(a) === line)
@@ -97,11 +103,18 @@ const SKILL_PROFILE = {
     MID: { pac: 0, sho: -3, pas: 5, tck: -2, hea: -6 },
     FWD: { pac: 3, sho: 6, pas: -2, tck: -16, hea: 0 }
 };
+const WING_SKILLS = { pac: 2, pas: 4, hea: -3, sho: 0 };
+const SUBROLE_SKILLS = {
+    LW: WING_SKILLS, RW: WING_SKILLS, W: WING_SKILLS,
+    CF: { hea: 2, sho: 0 }, SS: { pas: 3, sho: 1 },
+    AM: { sho: 4, pas: 1 }, DM: { tck: 3, sho: -3 },
+    CB: { hea: 3, pac: -2 }, LB: { pac: 3, pas: 3 }, RB: { pac: 3, pas: 3 }
+};
 const skillCache = new Map();
 
 function playerSkills(p) {
     const pos = SKILL_PROFILE[p.natPos] ? p.natPos : (SKILL_PROFILE[p.position] ? p.position : 'MID');
-    const key = `${p.name}|${pos}|${p.rating}`;
+    const key = `${p.name}|${pos}|${p.positionDetail}|${p.rating}`;
     if (skillCache.has(key)) return skillCache.get(key);
     const prof = SKILL_PROFILE[pos], keys = Object.keys(prof);
     const h = i => hashString(`${p.name}:skill${i}`);
@@ -113,9 +126,15 @@ function playerSkills(p) {
         let d = (h(i + 2) - 0.5) * 4;              // ±2: индивидуальные навыки не перевешивают общий класс игрока
         if (i === best) d += 4;
         if (i === worst) d -= 4;
+        // Уточнённая позиция важнее случайной особенности, особенно для удара и паса.
+        const detail = SUBROLE_SKILLS[p.positionDetail];
+        d = (detail?.[k] || 0) + d * (['sho', 'hea', 'pas'].includes(k) ? 0.55 : 1);
         out[k] = Math.round(Math.max(30, Math.min(99, p.rating + prof[k] + d)));
         out.edge[k] = Math.round(d); // отклонение от «обычного» для позиции (без обрезки 99 — у звёзд тоже)
     });
+    const ranked = keys.slice().sort((a, b) => out.edge[b] - out.edge[a]);
+    out.best = ranked[0];
+    out.worst = ranked.at(-1);
     skillCache.set(key, out);
     return out;
 }
@@ -327,7 +346,7 @@ function lineupStrength(team) {
     const squad = getSquad(team);
     const byNum = Object.fromEntries(getSquadPlayers(team).map(p => [p.number, p]));
     const slots = FORMATIONS[squad.formation];
-    const vals = squad.lineup.map((n, i) => byNum[n] ? effectiveRating(byNum[n], slots[i][0]) : 40);
+    const vals = squad.lineup.map((n, i) => byNum[n] ? effectiveRating(byNum[n], slots[i][0], slots[i][2]) : 40);
     return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
@@ -340,7 +359,11 @@ function applyPostMatch(team, report) {
         num = Number(num);
         if (report.served.has(num)) { p.suspended = Math.max(0, p.suspended - 1); if (!p.suspended) delete p.banReason; }
         // Сыгравшие восстанавливаются не полностью — при игре без ротации свежесть понемногу падает
-        if (report.endFitness.has(num)) p.fitness = Math.min(100, report.endFitness.get(num) + 17);
+        if (report.endFitness.has(num)) {
+            const end = report.endFitness.get(num);
+            // Снимаем часть накопленной нагрузки. Прессинг по-прежнему требует ротации.
+            p.fitness = Math.min(100, end + 10 + (100 - end) * 0.31);
+        }
         else p.fitness = Math.min(100, p.fitness + 30);
         // Травмы: новая — со сроком; старая — на матч ближе к выздоровлению
         if (report.injuries && report.injuries.has(num)) {

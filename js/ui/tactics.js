@@ -7,8 +7,8 @@ let tacticsSelection = null; // { from: 'lineup' | 'reserve', index | number }
 
 function playerRowHtml(p, opts = {}) {
     const slot = opts.slot;
-    const eff = Math.round(effectiveRating(p, slot || p.natPos));
-    const outOfPos = slot && slot !== p.natPos;
+    const eff = Math.round(effectiveRating(p, slot || p.natPos, opts.slotY));
+    const outOfPos = slot && slot !== p.natPos && !isWingMidfielder(p, slot, opts.slotY);
     const badges = [];
     if (isInjured(p)) badges.push(`<span class="badge badge-injury" title="Травма: ${absenceText(p)}">🚑 ${p.injury.matches}</span>`);
     if (p.suspended) badges.push(`<span class="badge badge-red" title="${absenceText(p)}">🚫 ${p.suspended > 1 ? p.suspended : 'дискв.'}</span>`);
@@ -112,7 +112,7 @@ function renderCoachBoard(squad, byNum, slots, selection) {
         node.style.left = x + '%';
         node.style.top = y + '%';
         node.style.width = Math.min(24, 96 / cols) + '%';
-        node.title = player ? `${player.name} · ${slot} · ${Math.round(effectiveRating(player, slot))}` : 'Свободно · ' + slot;
+        node.title = player ? `${player.name} · ${slot} · ${Math.round(effectiveRating(player, slot, slots[index][2]))}` : 'Свободно · ' + slot;
         node.setAttribute('aria-label', node.title);
         node.innerHTML = `<b>${player ? escapeHtml(player.number) : '+'}</b><span>${player ? escapeHtml(shortName(player.name)) : slot}</span>`;
         if (!node.isConnected) board.append(node);
@@ -129,13 +129,13 @@ function renderCoachBoard(squad, byNum, slots, selection) {
     status.textContent = `${selected.name} · ${selected.natPos} · рейтинг ${selected.rating} · свежесть ${Math.round(selected.fitness)}%`;
     if (key[0] !== 'l') return;
     const reserves = Object.values(byNum).filter(p => !squad.lineup.includes(p.number) && isAvailable(p));
-    const slot = slots[Number(key.slice(1))][0];
-    reserves.sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot));
+    const [slot, , slotY] = slots[Number(key.slice(1))];
+    reserves.sort((a, b) => effectiveRating(b, slot, slotY) - effectiveRating(a, slot, slotY));
     if (!reserves.length) return;
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Заменить игрока на поле');
     select.add(new Option('Заменить на…', ''));
-    reserves.forEach(p => select.add(new Option(`${p.name} · ${p.natPos} · ${Math.round(effectiveRating(p, slot))}`, 'r' + p.number)));
+    reserves.forEach(p => select.add(new Option(`${p.name} · ${p.natPos} · ${Math.round(effectiveRating(p, slot, slotY))}`, 'r' + p.number)));
     select.onchange = () => { if (select.value) onTacticsClick(select.value); };
     status.append(select);
 }
@@ -158,7 +158,7 @@ function renderTactics() {
     const sel = tacticsSelection;
     renderCoachBoard(squad, byNum, slots, sel);
     $('tactics-lineup').innerHTML = squad.lineup.map((num, i) => byNum[num]
-        ? playerRowHtml(byNum[num], { slot: slots[i][0], key: `l${i}`, selected: sel && sel.key === `l${i}` })
+        ? playerRowHtml(byNum[num], { slot: slots[i][0], slotY: slots[i][2], key: `l${i}`, selected: sel && sel.key === `l${i}` })
         : `<div class="tactics-player empty" data-key="l${i}"><span class="tp-slot">${slots[i][0]}</span><span class="tp-name muted">— пусто —</span></div>`).join('');
 
     const inLineup = new Set(squad.lineup);

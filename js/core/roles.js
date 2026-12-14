@@ -15,6 +15,7 @@ const ROLES = {
         fb:       { label: 'Атакующий крайний',       short: 'КЗ+', hint: 'Подключается к атакам по флангу: больше голевых передач.' }
     },
     MID: {
+        inverted: { label: 'Атакующий вингер', short: 'ВИН', hint: 'Смещается с фланга в штрафную под удар или последний пас.' },
         playmaker:{ label: 'Плеймейкер',              short: 'ПЛМ', hint: 'Через него идёт игра: больше голевых передач.' },
         destroyer:{ label: 'Опорник-разрушитель',     short: 'ОП',  hint: 'Держится позади и рушит атаки соперника.' },
         box:      { label: 'От штрафной до штрафной', short: 'Б2Б', hint: 'Успевает и назад, и к чужим воротам — чаще бьёт.' }
@@ -48,6 +49,7 @@ function autoRole(p, slotY = 50) {
         return sk.edge && sk.edge.tck >= 4 ? 'stopper' : 'cb';
     }
     if (pos === 'MID') {
+        if (isWingMidfielder(p, pos, slotY) || ['LM', 'RM'].includes(detail)) return 'inverted';
         if (detail === 'DM') return 'destroyer';
         if (detail === 'AM') return 'playmaker';
         const e = sk.edge || {};
@@ -57,7 +59,8 @@ function autoRole(p, slotY = 50) {
     }
     if (['LW', 'RW', 'W'].includes(detail)) return 'inverted';
     const e = sk.edge || {};
-    const best = ['hea', 'sho', 'pac', 'pas'].sort((a, b) => (e[b] || 0) - (e[a] || 0))[0];
+    const specialty = k => (e[k] || 0) - (SUBROLE_SKILLS[detail]?.[k] || 0);
+    const best = ['hea', 'sho', 'pac', 'pas'].sort((a, b) => specialty(b) - specialty(a))[0];
     return { hea: 'target', sho: 'poacher', pac: 'inverted', pas: 'false9' }[best] || 'poacher';
 }
 
