@@ -17,6 +17,66 @@ for (const [, file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?
 
 state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', teamType: 'world' };
 const stats = {}, types = {};
+const moves = {};
+let recovered = 0, secondChances = 0;
+const step = MatchSimulation.prototype.step;
+MatchSimulation.prototype.step = function () {
+    const previous = this.play;
+    const minute = this.minuteLabel();
+    const before = this.shotLog.length;
+    const events = step.call(this);
+    const { move, loose, side, end } = this.play || {};
+    if (loose) {
+        assert.equal(end.type, 'save');
+        assert.ok(!this.play.out && !this.pendingRestart);
+        if (loose.side === side) {
+            assert.equal(this.pendingRebound, loose);
+            secondChances++;
+        } else {
+            assert.equal(this.nextPossession, loose.side);
+            recovered++;
+        }
+    }
+    if (!move) return events;
+    const { type, route, lost } = move;
+    const row = moves[type] ??= { attempts: 0, stopped: 0, shots: 0, goals: 0 };
+    row.attempts++;
+    for (const [i, point] of route.entries()) {
+        assert.ok(point.r >= 0 && point.r <= 100 && point.y >= 0 && point.y <= 100);
+        assert.equal(!!point.carry, i > 0 && route[i - 1].n === point.n);
+    }
+    if (lost) {
+        assert.equal(this.shotLog.length, before);
+        assert.equal(this.nextPossession, otherSide(side));
+        row.stopped++;
+        return events;
+    }
+    const shot = this.shotLog.at(-1);
+    assert.equal(this.shotLog.length, before + 1);
+    assert.equal(shot.player, route.at(-1).n);
+    assert.equal(shot.shotType, type);
+    assert.notEqual(shot.player, shot.creator);
+    if (type === 'one-two') assert.equal(route[0].n, shot.player);
+    if (type === 'cutback') assert.ok(route.at(-2).r > shot.r);
+    if (type === 'one-on-one') assert.notEqual(shot.result, 'blocked');
+    if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
+    if (type === 'rebound') {
+        assert.equal(previous.loose, move.loose);
+        assert.equal(previous.end.type, 'save');
+        assert.equal(shot.player, previous.loose.player);
+        assert.equal(this.minuteLabel(), minute);
+        assert.ok(!this.pendingRebound);
+    }
+    if (shot.result !== 'cancelled') row.shots++;
+    if (shot.result === 'goal') {
+        row.goals++;
+        const goal = events.find(e => e.type === 'goal');
+        assert.equal(goal.assister?.number ?? null, shot.creator);
+        assert.equal(goal.path.at(-1)[0], shot.player);
+        if (type === 'rebound') assert.equal(goal.path.at(-2)[0], null);
+    }
+    return events;
+};
 let games = 0, goals = 0, subs = 0, expected = 0;
 const original = MatchSimulation.prototype.goal;
 MatchSimulation.prototype.goal = function (side, p, a, ...args) {
@@ -29,6 +89,12 @@ function play(a, b) {
     const sim = new MatchSimulation(new Match(++games, a, b));
     const xi = Object.values(sim.sides).flatMap(s => s.onPitch);
     sim.runToEnd();
+    for (const passes of Object.values(sim.passes)) {
+        for (const pair of Object.keys(passes)) {
+            const [a, b] = pair.split('>');
+            assert.notEqual(a, b, 'self pass');
+        }
+    }
     expected += sim.score.t1 + sim.score.t2;
     const chances = sim.playerChances();
     for (const side of ['team1', 'team2']) {
@@ -79,6 +145,14 @@ for (const league of ['esp', 'eng', 'ger', 'ita', 'fra']) {
     }
 }
 assert.equal(goals, expected);
+for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'rebound']) {
+    assert.ok(moves[type]?.shots > 0);
+    if (type !== 'rebound') assert.ok(moves[type].stopped > 0);
+}
+assert.ok(recovered > 0);
+assert.equal(secondChances, moves.rebound.shots);
+console.table(moves);
+console.log({ recovered, secondChances });
 assert.ok(goals / games > 1.8 && goals / games < 3.6);
 assert.ok(types.CF / goals < 0.46 && (types.LW + types.RW) / goals > 0.18);
 console.log({ games, goals, subs, types });

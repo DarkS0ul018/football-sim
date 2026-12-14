@@ -600,6 +600,11 @@ function startSimulation(m) {
         const ms = getMatchInterval();
         const isShot = sim.play && sim.play.end && SHOT_ENDS.includes(sim.play.end.type);
         let span = sim.isOver ? 1 : (prefs.hlMode ? hlSpan(events, isShot) : (isShot ? 2 : 1));
+        // Дополнительное время на длинный розыгрыш, короткий отрезок на добивание.
+        if (sim.play?.move && !sim.isOver && !prefs.hlMode) {
+            if (sim.play.move.type === 'rebound') span = 1;
+            else if (ms >= 250) span = Math.max(span, sim.play.move.route.length >= 4 ? 3 : 2);
+        }
         // Стандарты «подробно»: штрафной и угловой показываются дольше — успевает и расстановка, и камера
         const setPiece = sim.play && (sim.play.kind === 'corner' || (sim.play.kind === 'freekick' && sim.play.restart?.mode !== 'short'));
         // Стандарт: время на расстановку (пауза перед подачей) + сама подача и удар

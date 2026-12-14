@@ -77,5 +77,15 @@ for (const s of [1, 2]) {
 
     const passes = game.reconstructGoalFrames([[9, 52, 33], [8, 72, 30], [9, 86, 51]], 'shot', true, side);
     assert.equal(shooter(passes.at(-1)).x, x(86));
+    const path = [[7, 67, 25], [7, 93, 18], [9, 87, 43], [null, 96, 46], [11, 90, 42]];
+    const rebound = game.protocolReplay({}, { s, type: 'rebound', path }, score);
+    assert.equal(rebound.frames.length, 6);
+    const parry = rebound.frames.at(-3);
+    const goalie = parry.players.find(p => p.gk && p.s !== side);
+    assert.equal(goalie.x, parry.ball.x);
+    assert.equal(goalie.y, parry.ball.y);
+    assert.equal(shooter(rebound.frames.at(-1)).x, x(87));
+    assert.equal(rebound.frames.at(-1).players.find(p => p.n === 11).x, x(90));
+    assert.equal(rebound.label, 'Гол · Добивание');
 }
 console.log('Free kick and replay checks passed');

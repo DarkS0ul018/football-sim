@@ -5,6 +5,16 @@
 const highlights = { goals: [], moments: [], sims: [] }; // sims — игры этого матча (для двухматчевых пар их две)
 let matchReplay = null;
 
+const ATTACK_NAMES = {
+    'one-on-one': 'Один на один', 'one-two': 'Стенка', cutback: 'Прострел',
+    through: 'Пас вразрез', dribble: 'Обводка', rebound: 'Добивание'
+};
+
+function replayGoalLabel(type) {
+    if (type === 'penalty') return 'Гол с пенальти';
+    return ATTACK_NAMES[type] ? 'Гол · ' + ATTACK_NAMES[type] : 'Гол';
+}
+
 function resetHighlights() {
     closeMatchReplay(false);
     highlights.goals = [];
@@ -25,7 +35,7 @@ function recordHighlight(sim, ev, frames) {
 
 function addGoalClip(sim, ev, frames, score, synthetic = false) {
     const minute = ev.plus ? `${ev.minute}+${ev.plus}′` : `${ev.minute}′`;
-    const label = ev.shotType === 'penalty' ? 'Гол с пенальти' : 'Гол';
+    const label = replayGoalLabel(ev.shotType);
     const clip = {
         ev, frames, score, synthetic, leg: sim.leg, side: ev.side, team: ev.team, minute,
         label, player: ev.player?.name, assist: ev.assister ? `${assistLabel(ev.setPiece)} · ${ev.assister.name}` : ''
@@ -65,11 +75,11 @@ function legacyGoalPath(type, assisted) {
 
 function reconstructGoalFrames(path, type, assisted, side) {
     const steps = Array.isArray(path) ? path.slice(0, 10).filter(point => Array.isArray(point) && point.length === 3
-        && Number.isInteger(point[0]) && point.slice(1).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) : [];
+        && (Number.isInteger(point[0]) || (type === 'rebound' && point[0] === null)) && point.slice(1).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) : [];
     if (!steps.length) steps.push(...legacyGoalPath(type, assisted));
     const opp = otherSide(side);
     const setup = FORMATIONS['4-3-3'];
-    const actors = [...new Set(steps.map(([number]) => number))];
+    const actors = [...new Set(steps.map(([number]) => number).filter(n => n !== null))];
     const actorSlots = [...setup.keys()].slice(-actors.length);
     const scene = [...steps, [null, 100, 50]];
     if (steps.length === 1) scene.unshift(steps[0]);
@@ -80,10 +90,11 @@ function reconstructGoalFrames(path, type, assisted, side) {
                 ? (scene.slice(0, frame).reverse().find(point => point[0] === number) || steps.find(point => point[0] === number)) : null;
             const x1 = actor ? actor[1] : pos === 'GK' ? bx : clamp(bx + (r - 50) * 0.45, 5, 94);
             const y1 = actor ? actor[2] : by * 0.85 + y * 0.15;
-            const x2 = pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
+            const save = pos === 'GK' && holder === null && frame < scene.length - 1;
+            const x2 = save ? 100 - r : pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
             return [
                 { id: `attack-${i}`, s: side, n: number ?? '', gk: pos === 'GK', x: abs(side, x1), y: y1 },
-                { id: `defend-${i}`, s: opp, n: '', gk: pos === 'GK', x: abs(opp, x2), y: pos === 'GK' && frame === scene.length - 1 ? 46 : by }
+                { id: `defend-${i}`, s: opp, n: '', gk: pos === 'GK', x: abs(opp, x2), y: save ? y : pos === 'GK' && frame === scene.length - 1 ? 46 : by }
             ];
         });
         return { ball: { x: abs(side, r), y }, players };
@@ -183,7 +194,7 @@ function protocolReplay(match, entry, score) {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
         score, synthetic: !frames, leg: entry.leg, side, team: match[side],
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
-        label: entry.label || (entry.pen ? 'Гол с пенальти' : 'Гол'), player: entry.p,
+        label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type), player: entry.p,
         assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''
     };
 }

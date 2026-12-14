@@ -87,6 +87,16 @@ function buildupLine(sim, play, side) {
     const first = names[0];
     const passer = play.end ? names[names.length - 2] : null; // его назовёт фраза удара
     const mid = names.find(p => p !== passer && p.number !== (play.end && play.end.shooter));
+    if (play.move) {
+        const run = cmPlayer(sim, side, play.move.runner)?.name || 'Нападающий';
+        return {
+            'one-two': `${run} отдаёт короткий пас и открывается под ответную передачу.`,
+            'one-on-one': `${run} ускоряется за спину защитникам!`,
+            cutback: `${passer?.name || 'Вингер'} прорывается по флангу к лицевой.`,
+            through: `${run} открывается между защитниками.`,
+            dribble: `${run} идёт в обыгрыш.`
+        }[play.move.type] || null;
+    }
     if (play.kind === 'counter') return cmPick('counter', [
         `Контратака ${q(team)}! ${first ? first.name + ' стремительно уходит вперёд' : 'Мяч летит вперёд'}…`,
         `Перехват — и ${q(team)} мчится в контратаку!`,
@@ -116,7 +126,13 @@ function shotLines(sim, play, side) {
     const gk = cmPlayer(sim, otherSide(side), end.keeper);
     const sh = shooter ? shooter.name : 'Игрок';
     let shot;
-    if (play.restart?.mode === 'direct')
+    if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
+    else if (play.move?.type === 'one-on-one') shot = `${sh} один на один с вратарём — удар!`;
+    else if (play.move?.type === 'one-two') shot = `${passer.name} возвращает мяч в касание, ${sh} бьёт!`;
+    else if (play.move?.type === 'through') shot = `${passer.name} отдаёт вразрез — ${sh} наносит удар!`;
+    else if (play.move?.type === 'cutback') shot = `${passer.name} простреливает низом, ${sh} замыкает!`;
+    else if (play.move?.type === 'dribble') shot = `${sh} обходит защитника и бьёт!`;
+    else if (play.restart?.mode === 'direct')
         shot = cmPick('shotFK', [`${sh} разбегается… удар в обвод стенки!`, `Штрафной исполняет ${sh} — бьёт по воротам!`, `${sh} закручивает со штрафного!`]);
     else if (play.kind === 'corner' || play.kind === 'freekick') shot = end.header
         ? `${passer?.name || 'Подача'} в штрафную — ${sh} бьёт головой!`
@@ -132,7 +148,11 @@ function shotLines(sim, play, side) {
     else if (end.type === 'off') result = cmPick('off', ['Мимо ворот!', 'Удар не в створ.', 'Мяч прошёл рядом с воротами.']);
     else if (end.type === 'save') {
         const g = gk ? gk.name : 'Вратарь';
-        result = play.out ? `${g} отбивает мяч!` : `${g} забирает мяч!`;
+        if (play.loose?.side === side) result = `${g} отбивает перед собой, мяч в игре!`;
+        else if (play.loose) {
+            const cover = cmPlayer(sim, play.loose.side, play.loose.player);
+            result = `${g} парирует удар, ${cover?.name || 'защитник'} подбирает мяч.`;
+        } else result = play.out ? `${g} отбивает мяч!` : `${g} забирает мяч!`;
     }
     // Огромный момент не реализован — комментатор хватается за голову
     if (result && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
@@ -182,6 +202,14 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
     const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
+    if (play?.move?.lost) {
+        const marker = cmPlayer(sim, otherSide(side), play.move.marker);
+        const text = end.intercepted ? 'читает передачу и перехватывает мяч' : 'останавливает обводку чистым отбором';
+        cmSay(m, minute, `${marker?.name || 'Защитник'} ${text}.`, {
+            team: sim.sides[otherSide(side)].team, delay: plan.total ?? 0
+        });
+        said = true;
+    }
     if (shotEnd) {
         const { shot, result } = shotLines(sim, play, side);
         const shotAt = plan.shotAt ?? ms * span * 0.5;
