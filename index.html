@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0e1714">
+    <meta name="theme-color" content="#091428">
     <meta name="description" content="Футбольные турниры, карьера и кубок: живые матчи, тактика, статистика.">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="css/results-screen.css">
     <link rel="stylesheet" href="css/archive.css">
     <link rel="stylesheet" href="css/club.css">
+    <link rel="stylesheet" href="css/matchday.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -41,9 +42,8 @@
 
     <header class="topbar">
         <div class="brand">
-            <span class="brand-mark"><span>⚽</span></span>
-            Football Sim Pro
-            <small class="muted">симулятор турниров</small>
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Football Sim <em>Pro</em></span>
         </div>
         <nav id="desktop-nav" class="primary-nav" aria-label="Разделы игры">
             <button type="button" data-nav="home"><span></span>Обзор</button>
@@ -65,9 +65,13 @@
                 <div class="season-banner-copy">
                     <p class="season-edition">Football Sim Pro <span>2026/27</span></p>
                     <h1 id="home-title" tabindex="-1">Сезонный центр</h1>
-                    <button id="btn-home-new" class="season-new" type="button" data-home-section="tournaments" data-home-jump>Выбрать турнир <span aria-hidden="true">↓</span></button>
+                    <div class="season-start">
+                        <button id="btn-home-new" class="season-new" type="button" data-home-section="tournaments" data-home-jump>Выбрать турнир <span aria-hidden="true">↓</span></button>
+                        <button id="btn-new-career" class="season-new" type="button">Начать карьеру</button>
+                    </div>
                 </div>
                 <div id="home-resume" class="season-resume" hidden>
+                    <div id="home-fixture" hidden></div>
                     <div class="hr-info">
                         <span class="hr-label" id="home-resume-label">Продолжить</span>
                         <b id="home-resume-title"></b>
@@ -389,6 +393,7 @@
                     </button>
                 </div>
             </header>
+            <div class="matchday" id="dashboard-matchday" hidden></div>
             <div id="quick-actions" class="quick-actions"></div>
             <details class="card euro-draw-card" id="dashboard-euro-pots" hidden></details>
             <details class="card euro-draw-card" id="dashboard-euro-path" hidden></details>
@@ -437,16 +442,21 @@
         <section id="screen-tactics" class="screen">
             <div class="screen-header">
                 <span class="kicker">Подготовка к матчу</span>
-                <h1>Тактика и состав</h1>
+                <h1>Штаб тренера</h1>
                 <p class="subtitle" id="tactics-opponent"></p>
             </div>
 
+            <div class="coach-layout">
+            <div class="coach-board">
+                <div class="coach-heading">
+                    <b id="coach-team"></b>
+                    <label>Схема <select id="tactics-formation"></select></label>
+                </div>
+                <div class="coach-pitch" id="coach-pitch" role="group" aria-label="Стартовый состав на поле"></div>
+                <div id="coach-selection" role="status"></div>
+            </div>
             <div class="card tactics-controls">
                 <div class="form-row">
-                    <div class="form-group">
-                        <label for="tactics-formation">Схема</label>
-                        <select id="tactics-formation"></select>
-                    </div>
                     <div class="form-group">
                         <label>Стиль игры</label>
                         <div class="style-buttons" id="tactics-style"></div>
@@ -465,8 +475,9 @@
                 </div>
                 <div id="tactics-warnings" class="tactics-warnings"></div>
             </div>
+            </div>
 
-            <div class="tactics-help">Нажмите на игрока в старте, затем на игрока из запаса (или другого из старта) — они поменяются местами.</div>
+            <div class="tactics-help">Выберите игрока на поле или в списке. Нажмите на партнёра для обмена позициями или на запасного для замены.</div>
 
             <details class="card tactics-roles" id="tactics-roles-card">
                 <summary><b>Стандарты и роли в атаке</b> <span class="muted" id="tactics-roles-peek"></span></summary>

@@ -24,7 +24,15 @@ initMatchScreen();
 initTacticsScreen();
 initSound();
 initTransfersScreen();
-initEntryScreen();
+// Быстрые действия с иконки установленной игры ведут сразу в нужный раздел.
+const launchSection = new URLSearchParams(location.search).get('section');
+if (['career', 'series', 'archive'].includes(launchSection)) {
+    const url = new URL(location.href);
+    url.searchParams.delete('section');
+    history.replaceState(history.state, '', url);
+    if (launchSection === 'career') openModeSheet('career');
+    else showHomeSection(launchSection, true);
+} else initEntryScreen();
 
 // Следующий сезон начинается с трансферного окна
 $('btn-next-season').onclick = openTransferWindow; // для сборной результаты ставят «Следующий турнир»

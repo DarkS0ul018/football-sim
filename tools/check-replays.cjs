@@ -1,0 +1,62 @@
+// node tools/check-replays.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const game = vm.createContext({
+    btoa, atob, $: () => null,
+    clamp: (v, min, max) => Math.min(max, Math.max(min, v)),
+    otherSide: side => side === 'team1' ? 'team2' : 'team1',
+    escapeHtml: String
+});
+for (const file of ['core/squad', 'ui/pitch', 'ui/highlights']) {
+    const filename = path.join(__dirname, '../js', file + '.js');
+    vm.runInContext(fs.readFileSync(filename, 'utf8'), game, { filename });
+}
+const pitch = vm.runInContext('pitch', game);
+for (const s of [1, 2]) {
+    const side = 'team' + s;
+    const x = r => s === 1 ? r : 100 - r;
+    const spot = { x: x(76), y: 43 };
+    const taker = { x: x(63), y: 50 };
+    pitch.overrides = new Map([[taker, { x: x(73), y: 43 }]]);
+    const approach = game.freeKickRunUp(taker, side, spot);
+    approach(0.74);
+    assert.equal(taker.x, x(73));
+    approach(1);
+    assert.ok(Math.abs(taker.x - x(75.15)) < 0.001);
+    assert.equal(pitch.overrides.get(taker).x, taker.x);
+    assert.equal(taker.y, spot.y);
+
+    const entry = { s, type: 'direct-freekick', path: [[9, 76, 43]] };
+    const score = { t1: Number(s === 1), t2: Number(s === 2) };
+    const clip = game.protocolReplay({}, entry, score);
+    for (const frame of clip.frames) {
+        assert.equal(frame.players.length, 22);
+        for (const p of frame.players) {
+            assert.match(game.playerInnerHtml(p.n, ''), /<svg class="player-fig"/);
+            assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+        }
+    }
+    const shooter = frame => frame.players.find(p => p.s === side && p.n === 9);
+    assert.equal(shooter(clip.frames.at(-1)).x, x(76));
+    assert.equal(clip.frames.at(-1).ball.x, x(100));
+
+    // Старая запись с неверным положением бьющего в воротах.
+    const frames = [spot, { x: x(100), y: 50 }].map(ball => ({
+        ball, players: [{ id: 'kicker', n: 9, s: side, gk: false, ...ball }]
+    }));
+    entry.replay = game.packReplayFrames(frames);
+    const saved = JSON.stringify(entry);
+    const restored = game.protocolReplay({}, entry, score);
+    assert.equal(restored.synthetic, false);
+    assert.equal(shooter(restored.frames[0]).x, x(75));
+    assert.equal(shooter(restored.frames[1]).x, x(75));
+    assert.equal(restored.frames[1].ball.x, x(100));
+    assert.equal(JSON.stringify(entry), saved);
+
+    const passes = game.reconstructGoalFrames([[9, 52, 33], [8, 72, 30], [9, 86, 51]], 'shot', true, side);
+    assert.equal(shooter(passes.at(-1)).x, x(86));
+}
+console.log('Free kick and replay checks passed');

@@ -2,7 +2,6 @@
 .quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
 .qa-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
 .qa-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
-.qa-btn[data-qa="mine"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .calendar-box { position: relative; max-width: 620px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
 .calendar-box h3 { margin: 0 40px 10px 0; font-family: var(--font-display); text-transform: uppercase; }
 .cal-filter { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.9rem; cursor: pointer; }
@@ -500,14 +499,6 @@
 @media (max-width: 600px) { .fan-band { height: 22px; } .fan-banner { font-size: 0.58rem; } }
 
 /* Просмотр лучшего гола */
-.gr-box { max-width: 720px; width: 96vw; text-align: left; }
-.gr-head { font-size: 0.9rem; margin-bottom: 10px; padding-right: 30px; }
-.gr-field { position: relative; width: 100%; aspect-ratio: 105 / 68; border-radius: 8px; overflow: hidden; }
-.gr-field .gr-goal { position: absolute; right: 0; top: 44%; width: 1.8%; height: 12%; background: repeating-linear-gradient(0deg, rgba(255,255,255,.7) 0 2px, transparent 2px 5px); border: 2px solid #fff; border-right: 0; }
-.gr-field .gr-ball { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 1px solid #111; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #cfd6df); box-shadow: 0 1px 3px rgba(0,0,0,.6); z-index: 60; }
-.gr-field .player { position: absolute; }
-.gr-caption { min-height: 1.4em; margin-top: 8px; font-weight: 700; color: var(--accent); }
-.gr-actions { margin-top: 8px; display: flex; justify-content: flex-end; }
 .rc-watch { margin-top: 6px; }
 
 /* ===== Подкаты, сейвы, падения, судья ===== */

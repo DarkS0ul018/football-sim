@@ -64,6 +64,14 @@ function renderDashboard() {
     renderTopScorers();
     renderMatchesList(isPlayoff);
     renderNextRoundButton();
+    const next = nextScheduledMatch();
+    const panel = $('dashboard-matchday');
+    panel.hidden = !next;
+    if (next) {
+        panel.innerHTML = `<div>${fixtureHtml(fixturePreview(next))}</div>
+            <button type="button">${icon('play', 16)} ${hasHumans() ? 'Штаб тренера' : 'К трансляции'}</button>`;
+        panel.querySelector('button').onclick = () => openMatch(next);
+    } else panel.replaceChildren();
     renderQuickActions();
 }
 

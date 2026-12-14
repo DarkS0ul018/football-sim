@@ -1,6 +1,6 @@
 // Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
 // открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
-const CACHE = 'football-sim-v22';
+const CACHE = 'football-sim-v23';
 const RUNTIME_CACHE = `${CACHE}-runtime`;
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
@@ -28,6 +28,8 @@ self.addEventListener('activate', event => {
         const keys = await caches.keys();
         await Promise.all(keys.filter(key => key.startsWith('football-sim-v') && key !== CACHE && key !== RUNTIME_CACHE)
             .map(key => caches.delete(key)));
+        // Начинаем кэшировать эмблемы уже при первом запуске после установки.
+        await self.clients.claim();
     })());
 });
 

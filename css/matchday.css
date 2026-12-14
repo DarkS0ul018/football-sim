@@ -1,0 +1,172 @@
+/* Приложение. Цвет соревнования остаётся локальным для его экранов. */
+:root {
+    --bg: #091428; --bg-2: #0c1930; --surface: #111f39; --surface-2: #1b2d49; --surface-3: #263d5c;
+    --line: #39516e; --line-soft: #293d5d; --text: #f5f8ff; --text-2: #d3def0; --muted: #aec0db;
+    --matchday-blue: #68e4ff; --matchday-lime: #d6fc67;
+}
+body:not(.theme-ucl, .theme-uel, .theme-uecl, .theme-light) {
+    --accent: var(--matchday-blue); --accent-2: #99efff; --accent-ink: #061327;
+}
+body.theme-light {
+    --bg: #ebf1f8; --bg-2: #f3f6fb; --surface: #fff; --surface-2: #e9f0fa; --surface-3: #d9e7f8;
+    --line: #b7c8df; --line-soft: #d6e0ee; --text: #102038; --text-2: #2a4261; --muted: #46607b;
+}
+body.theme-light:not(.theme-ucl, .theme-uel, .theme-uecl) {
+    --accent: #09599a; --accent-2: #07457c; --accent-ink: #fff;
+}
+.topbar .brand { font: italic 800 1.14rem/1 var(--font-body); letter-spacing: -.05em; }
+.topbar .brand em { color: var(--accent); }
+.topbar .brand-mark {
+    width: 23px; height: 23px; flex: none; border: 0; border-radius: 0; box-shadow: none; transform: skewX(-20deg);
+    background: linear-gradient(90deg, var(--accent) 23%,transparent 23% 36%,var(--accent) 36% 60%,transparent 60% 73%,var(--accent) 73%);
+}
+body .primary-nav button.active, body .mobile-nav button.active {
+    background: color-mix(in srgb,var(--accent) 12%,var(--surface)); color: var(--accent);
+}
+.entry-screen {
+    background: linear-gradient(95deg,#071326fa 0%,#091933a8 42%,#04183114 85%), var(--stadium-photo) 65% center/cover, #091428;
+}
+.entry-copy { border-color: var(--matchday-blue); }
+.entry-copy h1, .season-banner h1 {
+    font-style: italic; text-transform: uppercase; font-weight: 750; letter-spacing: -.025em;
+}
+.entry-copy h1 span { color: var(--matchday-blue); }
+.entry-start { background: var(--matchday-lime); color: #172203; }
+.season-banner {
+    min-height: clamp(264px,26vw,350px);
+    border-color: #3a5e89; background:
+        linear-gradient(115deg, transparent 62%, #84ccff43 62.12%, transparent 62.4%),
+        linear-gradient(100deg,#061126fa 0%,#0b245aa1 46%,#0a1a360d 85%),
+        var(--stadium-photo) center 55%/cover, #0c1930;
+}
+.season-banner.has-resume { grid-template-columns: minmax(0, .94fr) minmax(360px, 1fr); }
+.season-banner h1 { font-size: clamp(2.4rem,5vw,4.6rem); color: white; text-shadow: 0 3px 15px #0005; }
+.season-edition, .season-banner .season-edition span { color: #eef6ff; }
+.season-edition span { border-inline-start-color: #9fb3d5; }
+.season-start { display: flex; flex-wrap: wrap; gap: 8px; }
+.season-start .season-new { background: var(--matchday-blue); color: #091428; gap: 9px; }
+.season-start .season-new:hover { background: #b9f4ff; }
+#btn-new-career { color: #fff; background: #152b47ed; border: 1px solid #7691b4; }
+#btn-new-career:hover { background: #25486d; }
+#home-resume { background: #09182eeb; color: white; border-color: #90b4e05e; gap: 10px; }
+#home-resume .hr-label { color: var(--matchday-blue); }
+#home-resume .hr-actions { gap: 7px; }
+#home-resume .hr-actions button { min-height: 44px; }
+#home-resume .btn-secondary { background: #183454; color: #fff; border-color: #627d9b; }
+#home-resume .hr-info .muted { color: #d2e0f6; }
+.has-fixture #home-resume-label { display: none; }
+.has-fixture #home-resume .hr-info { font-size: .79rem; border-top: 1px solid #ffffff2a; padding-top: 8px; }
+.has-fixture #home-resume .hr-info b { font-size: .88rem; }
+#home-resume .hr-actions button:hover, .matchday button:hover { filter: brightness(1.13); }
+#home-resume [hidden], .matchday[hidden] { display: none; }
+.matchday {
+    background: linear-gradient(115deg,#113975cc 0%,transparent 30%,transparent 70%,#951c4744),
+        linear-gradient(0deg,#071228ec,#081530bd),
+        var(--stadium-photo) 60% 54%/cover,#091428;
+    display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+    border-radius: 14px; padding: 14px 5%; margin: 14px 0; gap: 14px; border: 1px solid var(--line); color: white;
+}
+.matchday button, #home-resume #btn-home-next {
+    display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+    border-radius: 9px; padding: 10px 18px; min-height: 46px; color: #0d1d05; background: var(--matchday-lime);
+    font: 750 .92rem var(--font-body); border: none; cursor: pointer;
+}
+.matchday-league, .matchday-venue { display: flex; gap: 9px; align-items: center; justify-content: center; text-align: center; font: 650 .82rem var(--font-body); color: #fff; }
+.matchday-league .competition-mark { width: 31px; height: 31px; flex: none; padding: 3px; }
+.matchday-venue { color: #c1d5ed; font-size: .77rem; }
+.matchday-pair { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 14px; align-items: center; margin: 8px auto; max-width: 760px; }
+.matchday-pair i { color: var(--matchday-blue); font: italic 700 1.65rem var(--font-display); }
+.matchday-club { display: flex; justify-content: end; align-items: center; gap: 10px; font-size: clamp(1rem, 1.5vw, 1.25rem); color: white; overflow-wrap: anywhere; }
+.matchday-club:last-child { flex-direction: row-reverse; }
+.matchday-club .crest { --size: 53px; width: var(--size); height: var(--size); background: #fff; border-radius: 12px; padding: 4px; }
+.matchday-club img { filter: none; }
+#home-fixture .matchday-club { flex-direction: column; font-size: 1rem; text-align: center; gap: 4px; }
+#home-fixture .matchday-pair { align-items: start; }
+#home-fixture .matchday-pair i { padding-top: 6px; }
+.broadcast .broadcast-scoreboard {
+    background: linear-gradient(112deg,transparent 17%,#fff2 17.2%,transparent 17.6% 79%,#fff2 79.3%,transparent 79.6%),
+        linear-gradient(110deg,color-mix(in srgb,var(--kit1) 23%,transparent),transparent 40% 62%,color-mix(in srgb,var(--kit2) 24%,transparent)),
+        linear-gradient(120deg,var(--competition-bg,#10295b),#101a32 68%,#112445);
+}
+.broadcast .broadcast-score { background: #08142be6; }
+.broadcast .broadcast-team .crest { background: #fafcff; border-radius: 7px; padding: 2px; }
+.broadcast .broadcast-team .crest img { filter: none; }
+.broadcast-replay .broadcast-replay-pitch .player { z-index: 12; }
+.broadcast-replay .broadcast-replay-pitch .ball { z-index: 14; }
+
+/* Штаб тренера */
+.coach-layout { display: grid; gap: 16px; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); align-items: start; margin-bottom: 14px; }
+.coach-board { min-width: 0; border-radius: 16px; background: #0d3a32; color: white; padding: 14px; }
+.coach-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.coach-heading b { min-width: 0; overflow-wrap: anywhere; }
+.coach-heading label { display: flex; gap: 7px; align-items: center; margin: 0; font-size: .85rem; color: #fff; }
+.coach-board select { appearance: auto; min-height: 44px; border-radius: 8px; padding: 5px 9px; font: 650 .94rem var(--font-body); color: #122e23; background: #e1ffb7; border: 0; color-scheme: light; }
+#tactics-formation { min-width: 116px; }
+#coach-selection { display: grid; gap: 7px; margin-top: 12px; color: #f2fff9; font-size: .85rem; min-height: 22px; }
+#coach-selection select { min-width: 0; width: 100%; }
+.coach-pitch {
+    isolation: isolate; position: relative; border-radius: 7px; border: 1px solid #ffffff9e; min-height: 378px;
+    height: clamp(378px, 38vw, 485px); background:
+        linear-gradient(transparent calc(50% - .5px),#ffffff69 calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
+        radial-gradient(circle,transparent calc(12% - 1px),#ffffff69 12%,transparent calc(12% + 1px)),
+        repeating-linear-gradient(#157052 0 10%,#14674e 10% 20%);
+}
+.coach-pitch::before, .coach-pitch::after { content: ''; position: absolute; width: 52%; height: 15%; left: 24%; border: 1px solid #ffffff6b; border-top: none; }
+.coach-pitch::after { bottom: 0; transform: rotate(180deg); }
+.coach-pitch button {
+    position: absolute; transform: translate(-50%,-50%); border: 0; padding: 0; z-index: 1; background: transparent;
+    display: grid; justify-items: center; gap: 2px; min-height: 46px; cursor: pointer; color: white;
+}
+.coach-pitch button b {
+    display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid var(--coach-trim); border-radius: 50%;
+    background: var(--coach-kit); color: var(--coach-number); box-shadow: 0 3px 7px #031b1699; font: 800 .85rem var(--font-body);
+}
+.coach-pitch button[data-pos="GK"] b { background: #ffe277; color: #202718; border-color: #fff5c8; }
+.coach-pitch button span { width: 100%; min-width: 0; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 650 .75rem var(--font-body); text-shadow: 0 1px 3px #031c19; }
+.coach-pitch button[aria-pressed="true"] b, .coach-pitch button:hover b { outline: 3px solid #d5ff78; outline-offset: 2px; }
+.coach-layout .tactics-controls { margin: 0; min-width: 0; }
+.coach-layout .form-row { display: block; }
+.coach-layout .tactics-summary { flex-wrap: wrap; gap: 10px; }
+.coach-layout .style-btn { min-height: 44px; }
+#screen-tactics .screen-header { padding: 14px 20px; margin-bottom: 14px; }
+#screen-tactics .screen-header h1 { margin: 4px 0; font-size: 1.65rem; }
+#screen-tactics .screen-header .subtitle { margin: 0; }
+#screen-tactics .tactics-mood { margin-top: 4px; }
+#screen-tactics .coach-pitch, #coach-selection, #screen-tactics .tactics-player { scroll-margin-block: 84px 145px; }
+#screen-tactics .tactics-actions { position: sticky; bottom: 0; z-index: 5; margin-top: 10px; padding: 8px; background: var(--surface); border-radius: 12px; }
+@media (max-width: 850px) {
+    .coach-layout, .season-banner.has-resume { grid-template-columns: minmax(0,1fr); }
+    .matchday { grid-template-columns: minmax(0,1fr); padding: 14px; gap: 10px; }
+    .matchday-club { flex-direction: column; gap: 5px; text-align: center; }
+    .matchday-club:last-child { flex-direction: column; }
+    #screen-tactics .tactics-actions { bottom: calc(66px + env(safe-area-inset-bottom)); flex-direction: row; }
+    .season-banner { padding: 22px; gap: 16px; background-position: 70% center; }
+}
+@media (max-width: 560px) {
+    #screen-tactics .screen-header { padding: 10px 12px; }
+    #screen-tactics .screen-header .subtitle { font-size: .79rem; }
+    #screen-tactics .screen-header .kicker { display: none; }
+    #screen-tactics .coach-pitch { min-height: 310px; height: clamp(310px,42svh,380px); }
+    .topbar .brand { font-size: 1rem; gap: 6px; }
+    .topbar .brand-mark { width: 18px; height: 18px; }
+    .season-banner { padding: 17px 13px; min-height: 220px; background-position: 74% center; }
+    .season-banner h1 { font-size: clamp(2.1rem,9vw,2.7rem); margin-block: 8px 14px; }
+    .season-start .season-new { padding-inline: 9px; font-size: .8rem; }
+    #home-resume { padding: 10px; }
+    #home-resume .hr-actions { display: grid; grid-template-columns: minmax(0,1fr) 44px; }
+    #home-resume #btn-home-next { grid-column: 1/-1; grid-row: 1; }
+    .coach-board { padding: 10px; }
+    .coach-heading { gap: 6px; }
+    .coach-pitch button span { font-size: .69rem; }
+    #screen-tactics .tactics-actions button { min-width: 0; min-height: 44px; padding: 8px 12px; }
+}
+@media (max-width: 365px) {
+    .topbar .brand em { display: none; }
+    .topbar .brand { font-size: .89rem; }
+    .season-start .season-new { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .coach-pitch button { transition: top .45s ease, left .45s ease, width .45s ease; }
+    .screen.active .matchday-pair { animation: matchday-open .4s ease-out; }
+    @keyframes matchday-open { from { opacity: .25; transform: translateY(6px); } }
+}

@@ -46,7 +46,8 @@ function writeSlot(id, slot) {
         const info = describeSlot(slot);
         const list = readSlotIndex().filter(s => s.id !== id);
         const previous = localStorage.getItem(key);
-        list.unshift({ id, savedAt: Date.now(), title: info.title, details: info.details, series: !!slot.series });
+        list.unshift({ id, savedAt: Date.now(), title: info.title, details: info.details, series: !!slot.series,
+            fixture: slot.tournament?.fixture });
         localStorage.setItem(key, JSON.stringify(slot));
         try {
             writeSlotIndex(list);
@@ -116,6 +117,23 @@ function deserializeMatch(d, teamById) {
     return m;
 }
 
+// Та же встреча открывается из меню и из календаря текущего этапа.
+function nextScheduledMatch() {
+    return (state.cup && userCupMatch()) ||
+        state.matches.find(m => !m.isFinished && (!hasHumans() || isUserMatch(m))) || null;
+}
+
+function fixturePreview(match) {
+    if (!match) return null;
+    return {
+        home: teamRef(match.team1), away: teamRef(match.team2),
+        competition: match.cup ? '' : competitionOfSettings(state.settings),
+        title: match.cup ? 'Кубок лиги' : formatLabel(state.settings),
+        round: match.roundName, managed: hasHumans(),
+        neutral: !getHomeSide(match, 1)
+    };
+}
+
 function saveGame() {
     if (!state.teams.length || state.champion || (typeof matchInProgress !== 'undefined' && matchInProgress)) return false;
     // Матч, не доигранный до конца, не сохраняем — его счёт ещё не окончательный
@@ -132,6 +150,7 @@ function saveGame() {
     };
     const data = {
         version: SAVE_VERSION,
+        fixture: fixturePreview(nextScheduledMatch()),
         savedAt: Date.now(),
         settings: state.settings,
         teams: state.teams.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, rating: t.rating, stats: t.stats })),

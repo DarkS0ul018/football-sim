@@ -76,7 +76,8 @@ function reconstructGoalFrames(path, type, assisted, side) {
     return scene.map(([holder, r, y], frame) => {
         const players = setup.flatMap(([pos, bx, by], i) => {
             const number = actors[actorSlots.indexOf(i)];
-            const actor = number === holder ? [holder, r, y] : number != null ? steps.find(point => point[0] === number) : null;
+            const actor = number === holder ? [holder, r, y] : number != null
+                ? (scene.slice(0, frame).reverse().find(point => point[0] === number) || steps.find(point => point[0] === number)) : null;
             const x1 = actor ? actor[1] : pos === 'GK' ? bx : clamp(bx + (r - 50) * 0.45, 5, 94);
             const y1 = actor ? actor[2] : by * 0.85 + y * 0.15;
             const x2 = pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
@@ -162,6 +163,22 @@ function protocolReplay(match, entry, score) {
     const frames = unpackReplayFrames(entry.replay);
     if (!frames && !score) return null;
     const side = entry.s === 2 ? 'team2' : 'team1';
+    // В ранних записях исполнитель прямого штрафного бежал за ударом.
+    // Исправляем только распакованные кадры, оставляя протокол без изменений.
+    if (frames && (entry.type === 'direct-freekick' || entry.sp === 'прямой штрафной')) {
+        const spot = frames.at(-2).ball;
+        const taker = Array.isArray(entry.path) ? entry.path.at(-1)?.[0] : null;
+        const distance = p => Math.hypot(p.x - spot.x, p.y - spot.y);
+        const attackers = frames.at(-2).players.filter(p => p.s === side);
+        const player = attackers.find(p => p.n === taker) || attackers.sort((a, b) => distance(a) - distance(b))[0];
+        if (player && (player.n === taker || distance(player) < 4)) {
+            for (const frame of frames.slice(-2)) {
+                const kicker = frame.players.find(p => p.id === player.id);
+                kicker.x = spot.x + (side === 'team1' ? -1 : 1);
+                kicker.y = spot.y;
+            }
+        }
+    }
     return {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
         score, synthetic: !frames, leg: entry.leg, side, team: match[side],
@@ -175,13 +192,15 @@ function canPlayLiveReplay() {
     return !interludeOn && (!matchInProgress || !!simStep);
 }
 
-function openMatchReplay(clips, { report = null, match = state.activeMatch } = {}) {
+function openMatchReplay(clips, { report = null, match = state.activeMatch, standalone = false } = {}) {
     const playable = clips.filter(clip => clip?.frames?.length > 1);
     if (!playable.length || matchReplay || (!report && !canPlayLiveReplay())) return;
     const host = report || fieldBox();
-    const covered = report?.querySelector('.report-box') || $('broadcast-frame');
+    const covered = standalone ? document.querySelector('.chron-overlay') || document.querySelector('.app-container')
+        : report?.querySelector('.report-box') || $('broadcast-frame');
     const overlay = document.createElement('section');
     overlay.className = `broadcast-replay${report ? ' is-archive' : ''}`;
+    if (standalone) overlay.classList.add('goal-replay-overlay');
     const { id, name } = matchCompetitionIdentity(match);
     overlay.dataset.brand = id;
     overlay.dataset.angle = 'top';
@@ -215,7 +234,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch } = {
     </div>`;
     const trigger = document.activeElement;
     const resume = !report && pauseForReplay();
-    if (report) setMatchKitColors(overlay, match);
+    setMatchKitColors(overlay, match);
     const field = overlay.querySelector('.broadcast-replay-pitch');
     for (const mark of $('football-field').querySelectorAll('.field-markings, .pitch-line, .pitch-spot, .goal')) {
         const copy = mark.cloneNode(false);
@@ -305,7 +324,8 @@ function showReplayClip(index) {
     for (const p of clip.frames[0].players) {
         const el = document.createElement('div');
         el.className = `player ${p.s}${p.gk ? ' goalkeeper' : ''}`;
-        el.textContent = p.n;
+        el.innerHTML = playerInnerHtml(p.n, p.nm || '');
+        el.style.setProperty('--face', p.s === 'team2' ? -1 : 1);
         run.field.append(el);
         run.players.set(p.id, el);
     }
@@ -319,6 +339,7 @@ function renderReplayAngle(run) {
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
     const right = run.clip.side === 'team1';
     run.field.style.setProperty('--replay-turn', right ? '-90deg' : '90deg');
+    run.field.style.setProperty('--cam-rz', run.angle === 'behind' ? 'var(--replay-turn)' : '0deg');
     run.field.style.setProperty('--replay-focus', right ? '85%' : '15%');
 }
 

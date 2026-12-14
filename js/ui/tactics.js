@@ -19,7 +19,7 @@ function playerRowHtml(p, opts = {}) {
         <div class="tactics-player ${opts.selected ? 'selected' : ''} ${isAvailable(p) ? '' : 'unavailable'}" data-key="${opts.key}">
             ${slot ? `<span class="tp-slot">${slot}</span>` : `<span class="tp-slot muted">${p.natPos}</span>`}
             <span class="tp-num">${p.number}</span>
-            <span class="tp-name" title="${p.name}">${p.name}</span>
+            <span class="tp-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
             ${p.age ? `<span class="tr-age" title="Возраст">${p.age}</span>` : ''}
             ${bestSkillTag({ ...p, natPos: p.natPos || p.position })}
             ${badges.join('')}
@@ -33,13 +33,19 @@ function openTactics(match, team = humanTeams().find(t => match.involves(t))) {
     tacticsMatch = match;
     tacticsSelection = null;
     tacticsTeam = team;
+    $('coach-pitch').replaceChildren();
+    $('coach-team').innerHTML = teamLabel(team);
+    const kit = getTeamColors(team);
+    $('coach-pitch').style.setProperty('--coach-kit', kit.primary);
+    $('coach-pitch').style.setProperty('--coach-trim', kit.secondary);
+    $('coach-pitch').style.setProperty('--coach-number', kit.text);
     const opp = match.team1.id === team.id ? match.team2 : match.team1;
     const leg = match.legs === 2 ? match.currentLeg : 1;
     const homeSide = getHomeSide(match, leg);
     const isHome = homeSide && (homeSide === 'team1' ? match.team1 : match.team2).id === team.id;
-    const venue = !homeSide ? 'нейтральное поле' : (isHome ? 'дома 🏠' : 'в гостях');
+    const venue = !homeSide ? 'нейтральное поле' : (isHome ? 'дома' : 'в гостях');
     const who = humanLabel(team) ? `<span class="duo-tag p${humanIndex(team) + 1}">${humanLabel(team)}</span> ` : '';
-    setHtml('tactics-opponent', `${who}${match.roundName}: ${teamLabel(team)} — ${teamLabel(opp)} · ${venue}` + teamMoodHtml(team, opp));
+    setHtml('tactics-opponent', `${who}${escapeHtml(match.roundName)} · ${teamLabel(team)} — ${teamLabel(opp)} · ${venue}` + teamMoodHtml(team, opp));
 
     const changes = validateLineup(team);
     $('tactics-warnings').innerHTML = changes.map(c => `<div>⚠️ ${c}</div>`).join('');
@@ -67,6 +73,73 @@ function renderStyleButtons(containerId, current, onPick) {
     renderChoiceButtons(containerId, STYLES, current, onPick);
 }
 
+// Игровые координаты ориентированы слева направо. На доске вратарь внизу.
+// Близкие по глубине позиции одной линии разводим по ширине, включая схемы с пятью защитниками.
+function coachPositions(slots) {
+    const lines = [];
+    slots.forEach(([pos, depth, width], i) => {
+        let line = lines.at(-1);
+        if (!line || line.pos !== pos || Math.abs(line.depth - depth) > 7) {
+            line = { pos, depth, slots: [] };
+            lines.push(line);
+        }
+        line.slots.push({ i, width });
+    });
+    const result = [];
+    lines.forEach((line, row) => {
+        line.slots.sort((a, b) => a.width - b.width).forEach(({ i, width }, col) => {
+            const center = 100 * (col + 0.5) / line.slots.length;
+            result[i] = { x: center * .8 + width * .2, y: 89 - 77 * row / (lines.length - 1), cols: line.slots.length };
+        });
+    });
+    return result;
+}
+
+function renderCoachBoard(squad, byNum, slots, selection) {
+    const board = $('coach-pitch');
+    const old = new Map([...board.children].map(node => [node.dataset.player, node]));
+    coachPositions(slots).forEach(({ x, y, cols }, index) => {
+        const player = byNum[squad.lineup[index]];
+        const id = player ? String(player.number) : 'empty-' + index;
+        const node = old.get(id) || document.createElement('button');
+        old.delete(id);
+        node.type = 'button';
+        node.dataset.player = id;
+        node.dataset.key = 'l' + index;
+        const slot = slots[index][0];
+        node.dataset.pos = slot;
+        node.setAttribute('aria-pressed', String(selection?.key === node.dataset.key));
+        node.style.left = x + '%';
+        node.style.top = y + '%';
+        node.style.width = Math.min(24, 96 / cols) + '%';
+        node.title = player ? `${player.name} · ${slot} · ${Math.round(effectiveRating(player, slot))}` : 'Свободно · ' + slot;
+        node.setAttribute('aria-label', node.title);
+        node.innerHTML = `<b>${player ? escapeHtml(player.number) : '+'}</b><span>${player ? escapeHtml(shortName(player.name)) : slot}</span>`;
+        if (!node.isConnected) board.append(node);
+    });
+    old.forEach(node => node.remove());
+    const key = selection?.key;
+    const selected = key && byNum[key[0] === 'l' ? squad.lineup[Number(key.slice(1))] : Number(key.slice(1))];
+    const status = $('coach-selection');
+    status.replaceChildren();
+    if (!selected) {
+        status.textContent = key ? 'Выберите игрока на свободную позицию' : 'Выберите игрока для перестановки или замены';
+        return;
+    }
+    status.textContent = `${selected.name} · ${selected.natPos} · рейтинг ${selected.rating} · свежесть ${Math.round(selected.fitness)}%`;
+    if (key[0] !== 'l') return;
+    const reserves = Object.values(byNum).filter(p => !squad.lineup.includes(p.number) && isAvailable(p));
+    const slot = slots[Number(key.slice(1))][0];
+    reserves.sort((a, b) => effectiveRating(b, slot) - effectiveRating(a, slot));
+    if (!reserves.length) return;
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Заменить игрока на поле');
+    select.add(new Option('Заменить на…', ''));
+    reserves.forEach(p => select.add(new Option(`${p.name} · ${p.natPos} · ${Math.round(effectiveRating(p, slot))}`, 'r' + p.number)));
+    select.onchange = () => { if (select.value) onTacticsClick(select.value); };
+    status.append(select);
+}
+
 function renderTactics() {
     const team = tacticsTeam;
     const squad = getSquad(team);
@@ -83,6 +156,7 @@ function renderTactics() {
     setText('tactics-strength', lineupStrength(team).toFixed(1));
 
     const sel = tacticsSelection;
+    renderCoachBoard(squad, byNum, slots, sel);
     $('tactics-lineup').innerHTML = squad.lineup.map((num, i) => byNum[num]
         ? playerRowHtml(byNum[num], { slot: slots[i][0], key: `l${i}`, selected: sel && sel.key === `l${i}` })
         : `<div class="tactics-player empty" data-key="l${i}"><span class="tp-slot">${slots[i][0]}</span><span class="tp-name muted">— пусто —</span></div>`).join('');
@@ -127,6 +201,10 @@ function onTacticsClick(key) {
 }
 
 function initTacticsScreen() {
+    $('coach-pitch').onclick = e => {
+        const node = e.target.closest('button[data-key]');
+        if (node) onTacticsClick(node.dataset.key);
+    };
     $('tactics-formation').addEventListener('change', e => {
         setFormation(tacticsTeam, e.target.value);
         tacticsSelection = null;

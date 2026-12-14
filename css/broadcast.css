@@ -378,15 +378,20 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 .broadcast-replay[data-angle="behind"] .broadcast-replay-pitch {
     transform: translate(50%, 50%) rotate(var(--replay-turn)) scale(1.4) translate(calc(-1 * var(--replay-focus)), -50%);
 }
+.broadcast-replay.goal-replay-overlay { position: fixed; z-index: 6200; }
 .broadcast-replay-pitch .player {
-    width: clamp(13px, 2.25vw, 21px);
-    height: clamp(13px, 2.25vw, 21px);
-    margin: 0;
-    transform: translate(-50%, -50%);
-    font: 750 clamp(7px, 1vw, 10px)/1 var(--font-body);
+    --replay-size: clamp(16px, 3.2vw, 25px);
+    width: var(--replay-size);
+    height: calc(var(--replay-size) * 1.36);
+    margin: calc(-1.12 * var(--replay-size)) 0 0 calc(-0.5 * var(--replay-size));
+    transform-origin: 50% 82%;
     transition: none;
     will-change: auto;
 }
+.broadcast-replay-pitch .player .player-num {
+    top: 32%; font: 800 calc(var(--replay-size) * .39)/1 var(--font-body);
+}
+.broadcast-replay-pitch .player-name:empty { display: none; }
 .broadcast-replay-progress { display: block; width: 100%; height: 6px; margin: 7px 0; accent-color: var(--broadcast-lime); }
 .broadcast-replay-controls { justify-content: space-between; flex-wrap: wrap; }
 .broadcast-replay-controls > div { display: flex; gap: 4px; }

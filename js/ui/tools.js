@@ -1,18 +1,11 @@
 // ===== ИНСТРУМЕНТЫ ТУРНИРА: быстрые кнопки, календарь, страница команды, нижнее меню на телефоне =====
 
 // ----- Быстрые кнопки над таблицей -----
-function nextUserMatch() {
-    if (!hasHumans()) return null;
-    return (state.cup ? userCupMatch() : null) || state.matches.find(m => !m.isFinished && isUserMatch(m)) || null;
-}
-
 function renderQuickActions() {
     const box = $('quick-actions');
     if (!box) return;
     const btn = (id, icon, text, title = '') => `<button type="button" class="qa-btn" data-qa="${id}" title="${escapeHtml(title)}">${icon} <span>${text}</span></button>`;
     const out = [];
-    const next = nextUserMatch();
-    if (next) out.push(btn('mine', icon('play', 16), 'Мой матч', `${next.team1.name} — ${next.team2.name} · ${next.roundName}`));
     if (!hasHumans()) {
         if (isRoundRobinStage() && getCurrentMatchday()) out.push(btn('round', icon('forward', 16), 'Досчитать тур'));
         if (state.matches.some(m => !m.isFinished)) out.push(btn('stage', icon('forward', 16), 'Досчитать этап'));
@@ -23,7 +16,6 @@ function renderQuickActions() {
 }
 
 async function onQuickAction(id) {
-    if (id === 'mine') { const m = nextUserMatch(); if (m) (m.cup ? openMatch(m) : openMatch(m)); return; }
     if (id === 'calendar') { openCalendar(); return; }
     if (id === 'round') { const md = getCurrentMatchday(); autoSimulateAllRemainingMatches(m => m.matchday === md); renderDashboard(); return; }
     if (id === 'stage') { autoSimulateAllRemainingMatches(); renderDashboard(); return; }

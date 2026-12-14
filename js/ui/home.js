@@ -131,10 +131,27 @@ function homeCompetitionCard(kind, id, brand, title, caption, featured = false) 
     </button>`;
 }
 
+function fixtureHtml(fixture) {
+    const { home, away, competition, title, round, neutral } = fixture;
+    const side = team => `<span class="matchday-club">${crestHtml(team, 'lg')}<b>${escapeHtml(team.name)}</b></span>`;
+    const venue = neutral || NATIONS[home.name] ? 'Нейтральное поле' : stadiumOf(home.name).name;
+    return `<div class="matchday-league"><span class="competition-mark">${homeCompetitionMark(competition)}</span>
+        ${escapeHtml(HISTORY_COMPETITIONS[competition] || title)} · ${escapeHtml(round || 'Следующий матч')}</div>
+        <div class="matchday-pair">${side(home)}<i>VS</i>${side(away)}</div>
+        <div class="matchday-venue">${escapeHtml(venue)}</div>`;
+}
+
 function renderHome() {
     const [last, ...older] = readSlotIndex();
     $('home-hero').classList.toggle('has-resume', !!last);
     $('home-resume').hidden = !last;
+    const fixture = last?.fixture;
+    $('home-fixture').hidden = !fixture;
+    $('home-fixture').innerHTML = fixture ? fixtureHtml(fixture) : '';
+    $('home-hero').classList.toggle('has-fixture', !!fixture);
+    setText('home-title', fixture ? 'День матча' : 'Сезонный центр');
+    setText('btn-home-next', fixture?.managed ? 'Штаб тренера' : 'Следующий матч');
+    $('btn-home-next').hidden = !!last?.series && !fixture;
     if (last) {
         setText('home-resume-label', last.series ? 'Продолжить сезон' : 'Продолжить турнир');
         setText('home-resume-title', last.title);
@@ -297,6 +314,7 @@ function initHome() {
         if (b) showHomeSection(b.dataset.homeSection, b.hasAttribute('data-home-jump'));
     });
     $('btn-home-resume').onclick = () => resumeTournament();
+    $('btn-new-career').onclick = () => openModeSheet('career');
     $('btn-home-next').onclick = () => quickNextMatch();
     $('home-saves').addEventListener('click', async e => {
         const b = e.target.closest('[data-act]'), row = e.target.closest('[data-slot]');
@@ -353,8 +371,7 @@ function startRussianCup(gameMode) {
 function quickNextMatch() {
     resumeTournament();
     if (!screens.dashboard.classList.contains('active')) return; // серия между турнирами — экран серии
-    const cupNext = state.cup && typeof userCupMatch === 'function' ? userCupMatch() : null;
-    const next = cupNext || state.matches.find(m => !m.isFinished && (!hasHumans() || isUserMatch(m)));
+    const next = nextScheduledMatch();
     if (next) openMatch(next);
     else notify('Этап доигран — продолжите с экрана турнира');
 }

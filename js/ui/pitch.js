@@ -237,10 +237,10 @@ function computeTargets() {
     if (pitch.overrides && !pitch.kickoff) {
         pitch.overrides.forEach((t, p) => { if (!t) return; const q = t.follow || t; p.tx = q.x; p.ty = q.y; });
     }
-    // Игрок с мячом — у мяча
+    // Фокус камеры уже у цели следующего паса. Игрок остаётся у мяча до удара.
     if (pitch.holder && !pitch.kickoff) {
-        pitch.holder.tx = f.x;
-        pitch.holder.ty = f.y;
+        pitch.holder.tx = pitch.ball.x;
+        pitch.holder.ty = pitch.ball.y;
     }
 }
 
@@ -456,6 +456,7 @@ function stepBall(dtMs) {
     if (seg.t === undefined) { seg.t = 0; seg.fromX = pitch.ball.x; seg.fromY = pitch.ball.y; seg.onStart && seg.onStart(); }
     seg.t += dtMs;
     const k = Math.min(1, seg.t / Math.max(1, seg.dur));
+    if (seg.runUp) seg.runUp(k);
     // Удар — мяч сразу летит быстро и чуть гаснет; пас — разгоняется и замедляется
     const e = seg.shot ? 1 - Math.pow(1 - k, 2.2) : (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
     // Пас адресату: мяч доворачивает к принимающему, где бы тот ни оказался
@@ -492,6 +493,7 @@ function flushPendingPath() {
     if (!pending.length) return;
     pitch.path = [];
     pending.forEach(seg => {
+        if (seg.runUp) seg.runUp(1);
         const x = seg.follow && seg.follow.x !== undefined ? seg.follow.x : seg.x;
         const y = seg.follow && seg.follow.y !== undefined ? seg.follow.y : seg.y;
         placeBall(x, y);
@@ -581,8 +583,11 @@ function animateMinute(sim, events, ms, span = 1) {
             showPitchBanner(mode === 'direct' ? 'ШТРАФНОЙ · УДАР' : 'ШТРАФНОЙ · ПОДАЧА');
         }
         placeBall(ballSpot.x, ballSpot.y, 0);
-        wps.push({ ...ballSpot, player: taker, corner: true });
-        if (setup) wps.push({ ...ballSpot, wait: setup, whistle: true });
+        pitch.holder = null;
+        highlightPlayer(null);
+        const runUp = taker ? freeKickRunUp(taker, side, ballSpot) : null;
+        wps.push({ ...ballSpot, player: taker, corner: true, runUp: setup ? null : runUp });
+        if (setup) wps.push({ ...ballSpot, wait: setup, whistle: true, runUp });
         if (mode === 'short') chain.filter(p => p !== taker).forEach(p => wps.push({ ...lead(p), player: p }));
         else if (mode === 'cross' && shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
         if (end?.type === 'wall' && pitch.fkWall) wps.push({ ...spot(pitch.fkWall.r, pitch.fkWall.y), shot: true }, spot(pitch.fkWall.r - 12, clampv(location.y + (Math.random() - 0.5) * 30, 2, 98)));
@@ -647,7 +652,8 @@ function animateMinute(sim, events, ms, span = 1) {
             wps.push({ x: goalX, y: 44 + Math.random() * 12, goal: true });
         } else if (end.type === 'save') {
             const gk = byNum(foes, end.keeper) || foes.find(p => p.position === 'GK');
-            wps.push({ x: gk ? gk.x : goalX, y: gk ? gk.y : 50, player: gk, save: true, deflect: !!play.out, diveDir: (end.at ? end.at.y : 50) >= (gk ? gk.y : 50) ? 1 : -1 });
+            const target = pitch.overrides.get(gk) || gk || { x: goalX, y: 50 };
+            wps.push({ x: target.x, y: target.y, player: gk, save: true, deflect: !!play.out, diveDir: (end.at ? end.at.y : 50) >= target.y ? 1 : -1 });
         } else if (end.type === 'blocked') {
             const blocker = byNum(foes, end.blocker);
             const block = spot(Math.min(96, end.at.r + 2.8), end.at.y);
@@ -690,10 +696,18 @@ function animateMinute(sim, events, ms, span = 1) {
     recordFrame(pitch.holder);
     pitch.path = wps.map((w, i) => ({
         x: w.x, y: w.y,
+        runUp: w.runUp,
         follow: w.player && team.includes(w.player) && !w.corner && !w.penaltySpot && !w.fixed ? w.player : null,
-        shot: !!(w.shot || w.goal || w.save || w.miss),
+        shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
         dur: durations[i],
-        onStart: () => { if (!fast && i > 0 && !w.wait) playSound('kick'); },
+        onStart: () => {
+            if (w.wait) return;
+            if (pitch.holder && w.player !== pitch.holder) {
+                pitch.holder = null;
+                highlightPlayer(null);
+            }
+            if (!fast && i > 0) playSound('kick');
+        },
         onArrive: () => {
             if (w.banner) showPitchBanner(w.banner);
             if (w.out) {
@@ -724,7 +738,14 @@ function animateMinute(sim, events, ms, span = 1) {
                 return;
             }
             if (w.offside) { pitch.holder = null; highlightPlayer(null); if (!fast) showOffsideFlag(); return; }
-            if (w.wait) { if (w.whistle && !fast) playSound('whistle-short'); return; } // пауза закончилась — подача
+            if (w.runUp) {
+                if (w.whistle && !fast) playSound('whistle-short');
+                pitch.holder = null;
+                highlightPlayer(null);
+                recordFrame(null);
+                return;
+            }
+            if (w.wait) { if (w.whistle && !fast) playSound('whistle-short'); return; }
             if (w.foul && w.victim && !fast) {
                 // Фол: игрок падает (после жёсткого — катается по газону), соперники идут спорить с судьёй
                 const vEl = $(playerElId(w.victim));
@@ -760,7 +781,7 @@ function animateMinute(sim, events, ms, span = 1) {
                     pitch.focus = { x: abs(opp, 7), y: 50 };
                     if (!fast) showBallTag('от ворот');
                 }, Math.min(400, ms * 0.1));
-            } else if (w.player && team.includes(w.player)) {
+            } else if (w.player && team.includes(w.player) && !(w.corner && play.kind === 'freekick')) {
                 pitch.holder = w.player;
                 highlightPlayer(w.player);
             } else {
@@ -915,6 +936,28 @@ function hideGoalTicker() {
 }
 
 // ===== Стандарты: расстановка как в трансляции =====
+// Разбег заканчивается у точки штрафного. После контакта движется только мяч.
+function freeKickRunUp(taker, side, spot) {
+    const start = pitch.overrides.get(taker);
+    const contact = { x: spot.x + (side === 'team1' ? -0.85 : 0.85), y: spot.y };
+    const from = { x: taker.x, y: taker.y };
+    return progress => {
+        const approach = progress < 0.74;
+        const a = approach ? from : start, b = approach ? start : contact;
+        const t = approach ? progress / 0.74 : (progress - 0.74) / 0.26;
+        taker.x = a.x + (b.x - a.x) * t;
+        taker.y = a.y + (b.y - a.y) * t;
+        taker.vx = taker.vy = 0;
+        pitch.overrides.set(taker, { x: taker.x, y: taker.y });
+        if (progress === 1 && taker.el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            taker.el.querySelector('.pf-leg-r')?.animate(
+                [{ transform: 'rotate(28deg)' }, { transform: 'rotate(-52deg)' }, { transform: 'rotate(0)' }],
+                { duration: 230, easing: 'ease-out' }
+            );
+        }
+    };
+}
+
 function stagePlace(side, p, r, y) {
     const pt = { x: abs(side, clampv(r, 2, 98)), y: clampv(y, 3, 97) };
     if (!pitch.setupWalk) { p.x = pt.x; p.y = pt.y; p.vx = p.vy = 0; } // с паузой на расстановку — идут сами
@@ -1045,7 +1088,7 @@ const PLAYER_FIGURE = `<svg class="player-fig" viewBox="0 0 22 30" aria-hidden="
 </svg>`;
 
 function playerInnerHtml(number, shortName) {
-    return `${PLAYER_FIGURE}<span class="player-num">${number}</span><span class="player-name">${shortName}</span>`;
+    return `${PLAYER_FIGURE}<span class="player-num">${escapeHtml(number)}</span><span class="player-name">${escapeHtml(shortName)}</span>`;
 }
 
 // ===== Камера трансляции: поле чуть наклонено и приближено, камера плавно ведёт мяч; гол — наезд =====
