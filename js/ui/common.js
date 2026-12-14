@@ -224,6 +224,25 @@ function bestSkillTag(p) {
     return `<span class="tp-skill" title="${SKILL_LABELS[sk.best]}">${SKILL_SHORT[sk.best]} ${sk[sk.best]}</span>`;
 }
 
+// В карточке и на тактической доске используются одни и те же параметры движка.
+function traitSummary(p, compact = false) {
+    const profile = playerTraits(p);
+    const pos = p.natPos || p.position;
+    const foot = `Рабочая нога · <b>${FOOT_NAMES[profile.foot]}</b>${profile.estimated ? ' <small>(оценка)</small>' : ''}`;
+    const traits = pos === 'GK' ? [] : Object.keys(TRAIT_NAMES)
+        .filter(key => key !== 'overlap' || pos === 'DEF')
+        .sort((a, b) => profile[b] - profile[a]);
+    if (compact) {
+        const tags = traits.slice(0, 2).map(key => `<span>${TRAIT_NAMES[key]} <b>${profile[key]}</b></span>`);
+        return `<div class="coach-traits"><span>${foot}</span>${tags.join('')}</div>`;
+    }
+    const rows = traits.map(key => `<div class="pc-skill"><span>${TRAIT_NAMES[key]}</span><b>${profile[key]}</b>
+        <i style="--v:${profile[key]}%;--c:var(--accent)"></i></div>`).join('');
+    return `<div class="pc-traits"><h4>Стиль игры</h4><div>${foot}</div>
+        ${rows ? '<div class="pc-skills">' + rows + '</div><small>Игровая оценка от 1 до 99. Чем выше число, тем чаще игрок выбирает это действие.</small>' : ''}
+    </div>`;
+}
+
 function openPlayerCard(statId) {
     const p = playerStats[statId];
     if (!p) return;
@@ -232,6 +251,7 @@ function openPlayerCard(statId) {
     const player = team ? registeredPlayer(team.name, p.name) : null;
     const age = p.age ?? (team ? knownAge(team.name, p.name) : null);
     const detail = p.positionDetail === undefined ? player?.position : p.positionDetail;
+    const profile = { ...p, natPos: p.position, positionDetail: detail, playerId: p.playerId || player?.id };
     const position = PLAYER_POSITIONS[detail]?.[1] || POS_LABEL[p.position] || p.position;
     const avg = avgRating(p);
     const log = p.log || [];
@@ -262,7 +282,7 @@ function openPlayerCard(statId) {
         <div class="pc-head">
             ${team ? crestHtml(team, 'lg') : ''}
             <div>
-                <div class="pc-name">${escapeHtml(p.name)} <span class="muted">#${p.number}</span></div>
+                <div class="pc-name">${escapeHtml(p.name)} <span class="muted">${p.number == null ? '' : '#' + escapeHtml(String(p.number))}</span></div>
                 <div class="muted">${position}${age ? ` · ${age} лет` : ''}${team ? ` · ${escapeHtml(team.name)}` : ''} · рейтинг ${p.rating}</div>
                 ${status.length ? `<div class="pc-status">${status.join(' · ')}</div>` : ''}
             </div>
@@ -276,7 +296,8 @@ function openPlayerCard(statId) {
             ${tile(`${p.yellowCards || 0}/${p.redCards || 0}`, 'жёлт./красн.')}
         </div>
         ${chances}
-        ${skillsHtml({ name: p.name, natPos: p.position, rating: p.rating })}
+        ${traitSummary(profile)}
+        ${skillsHtml(profile)}
         ${log.length ? `<h4>Матчи</h4><div class="pc-log"><table class="stats-table"><tbody>${rows}</tbody></table></div>`
             : '<p class="muted">Ещё не выходил на поле в этом турнире.</p>'}
     </div>`;

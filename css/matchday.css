@@ -170,3 +170,20 @@ body .primary-nav button.active, body .mobile-nav button.active {
     .screen.active .matchday-pair { animation: matchday-open .4s ease-out; }
     @keyframes matchday-open { from { opacity: .25; transform: translateY(6px); } }
 }
+
+/* Акценты атаки и профиль выбранного игрока. */
+#tactics-pattern:not([hidden]) {
+    display: grid; gap: 4px; padding: 10px 12px; margin-top: 12px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border-inline-start: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+    font-size: .84rem; line-height: 1.4; color: var(--text);
+}
+#tactics-pattern span, .pc-traits small { color: var(--text-2); }
+.coach-traits { display: flex; flex-wrap: wrap; gap: 5px; font-size: .78rem; }
+.coach-traits span { padding: 4px 8px; border-radius: 6px; background: #051e26a6; color: #effff7; }
+.coach-traits b { color: #a4ffcf; }
+.player-card-overlay .player-card > .pc-close { position: absolute; margin: 0; }
+.pc-traits { font-size: .88rem; margin-bottom: 16px; }
+.pc-traits > h4 { margin-bottom: 6px; }
+.pc-traits .pc-skills { margin-bottom: 8px; }
+.pc-traits small { line-height: 1.4; }

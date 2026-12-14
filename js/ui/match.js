@@ -417,7 +417,7 @@ function renderLineups(sim) {
         const s = sim.sides[side];
         const color = side === 'team1' ? 'var(--accent-primary)' : 'var(--highlight)';
         const home = sim.homeSide === side ? ' 🏠' : '';
-        const tactic = `<div class="lineup-tactic">${sim.shapeLabel(sd)} · ${STYLES[s.style].label} · ${LINES[s.line].label} линия${s.plan ? ' · ' + s.plan : ''}</div>`;
+        const tactic = `<div class="lineup-tactic">${sim.shapeLabel(sd)} · ${STYLES[s.style].label} · ${LINES[s.line].label} линия${isRealistic() ? ' · ' + s.pattern.title : ''}${s.plan ? ' · ' + s.plan : ''}</div>`;
         const off = [...s.sentOff.map(p => row({ ...p, name: p.name + ' 🟥' }, 'off')), ...s.subbedOff.map(p => row({ ...p, name: p.name + (s.injured && s.injured.has(p.number) ? ' 🚑' : ' ↩') }, 'off'))];
         return `<div>
             <div class="lineup-team-name" style="color:${color}">${teamLabel(s.team)}${home}</div>

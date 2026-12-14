@@ -186,7 +186,11 @@ function computeTargets() {
                 let y = 50 + (p.baseY - 50) * r.wa + (f.y - 50) * 0.22;
                 // Роль игрока (роли — в js/core/roles.js): кто подключается, кто держится позади, кто смещается в центр
                 const pr = sim.roleOf ? sim.roleOf(p) : null;
-                if (pr === 'fb') x = Math.min(x + 8, 88);
+                if (pr === 'fb') {
+                    const go = sim.overlapWeight(p);
+                    const sameWing = (f.y - 50) * (p.baseY - 50) > 0;
+                    x = Math.min(x + (sameWing ? Math.min(14, 5 * go) : 1), 88);
+                }
                 else if (pr === 'destroyer') x -= 8;
                 else if (pr === 'box') x = Math.min(x + 5, 88);
                 else if (pr === 'false9') x -= 10;
@@ -691,6 +695,10 @@ function animateMinute(sim, events, ms, span = 1) {
             const player = byNum(team, node.n);
             const final = i === route.length - 1;
             const p = { ...spot(node.r, node.y), player, fixed: true, carry: node.carry, planned: true };
+            if (play.move.overlap && i === 0) {
+                const wide = route[1];
+                p.support = meetBall(byNum(team, wide.n), spot(wide.r - 16, wide.y));
+            }
             if (i === 1 && type === 'one-two' && receiver) {
                 p.run = () => pitch.overrides.set(receiver, spot(Math.min(line - 1, node.r + 6), lane));
             }
@@ -887,7 +895,8 @@ function animateMinute(sim, events, ms, span = 1) {
             if (w.wait) return;
             w.run?.();
             if (play.move && !play.move.lost && !fast && i === strike - 1) {
-                showBallTag(ATTACK_NAMES[play.move.type], Math.min(780, durations[i] + 240));
+                const label = play.move.overlap ? 'Забегание и прострел' : play.move.cutInside ? 'Смещение в центр' : ATTACK_NAMES[play.move.type];
+                showBallTag(label, Math.min(780, durations[i] + 240));
             }
             if (shooter && i === strike && play.restart?.mode !== 'direct') {
                 playerAction(shooter, end.header ? 'header' : 'strike', 330);

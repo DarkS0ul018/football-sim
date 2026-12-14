@@ -89,6 +89,8 @@ function buildupLine(sim, play, side) {
     const mid = names.find(p => p !== passer && p.number !== (play.end && play.end.shooter));
     if (play.move) {
         const run = cmPlayer(sim, side, play.move.runner)?.name || 'Нападающий';
+        if (play.move.overlap) return `${passer?.name || 'Защитник'} подключается по флангу и забегает за спину партнёру.`;
+        if (play.move.cutInside) return `${run} обыгрывает соперника и смещается с фланга в центр.`;
         if (play.move.switched) {
             const decoy = cmPlayer(sim, side, play.move.support.n);
             return `${decoy?.name || 'Партнёр'} уводит защитника, ${run} открывается на другом краю штрафной!`;
@@ -131,6 +133,10 @@ function shotLines(sim, play, side) {
     const sh = shooter ? shooter.name : 'Игрок';
     let shot;
     if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
+    else if (play.move?.cutInside && end.foot) {
+        const foot = end.foot === 'left' ? 'левой' : 'правой';
+        shot = `${sh} бьёт ${foot} ногой${end.at.r < 80 ? ' издали' : ''}!`;
+    }
     else if (play.move?.type === 'one-on-one') shot = `${sh} один на один с вратарём — удар!`;
     else if (play.move?.type === 'one-two') shot = `${passer.name} возвращает мяч в касание, ${sh} бьёт!`;
     else if (play.move?.type === 'through') shot = `${passer.name} отдаёт вразрез — ${sh} наносит удар!`;

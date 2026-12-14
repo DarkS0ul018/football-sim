@@ -53,7 +53,7 @@ function openTactics(match, team = humanTeams().find(t => match.involves(t))) {
     prepareTeamForMatch(opp); // соперник выбирает состав (видим его силу и привычную тактику)
     const os = getSquad(opp);
     if (isHuman(opp)) setHtml('tactics-opp-strength', `${teamLabel(opp)} · ${humanLabel(opp)} — тактика соперника скрыта`);
-    else setHtml('tactics-opp-strength', `${teamLabel(opp)} ${lineupStrength(opp).toFixed(1)} · ${os.formation} · ${(STYLES[os.style] || STYLES.balance).label}`);
+    else setHtml('tactics-opp-strength', `${teamLabel(opp)} ${lineupStrength(opp).toFixed(1)} · ${os.formation} · ${(STYLES[os.style] || STYLES.balance).label}${isRealistic() ? " · " + attackPattern(opp).title : ""}`);
 
     $('tactics-formation').innerHTML = Object.keys(FORMATIONS).map(f => `<option value="${f}">${f}</option>`).join('');
     $('tactics-roles-card').open = !hasHumans();
@@ -127,6 +127,9 @@ function renderCoachBoard(squad, byNum, slots, selection) {
         return;
     }
     status.textContent = `${selected.name} · ${selected.natPos} · рейтинг ${selected.rating} · свежесть ${Math.round(selected.fitness)}%`;
+    const traits = document.createElement('div');
+    traits.innerHTML = traitSummary(selected, true);
+    status.append(traits);
     if (key[0] !== 'l') return;
     const reserves = Object.values(byNum).filter(p => !squad.lineup.includes(p.number) && isAvailable(p));
     const [slot, , slotY] = slots[Number(key.slice(1))];
@@ -150,6 +153,10 @@ function renderTactics() {
     $('tactics-formation').value = squad.formation;
     renderStyleButtons('tactics-style', squad.style, style => { squad.style = style; renderTactics(); });
     setText('tactics-style-hint', (STYLES[squad.style] || STYLES.balance).hint);
+    const pattern = attackPattern(team, squad.lineup.map(n => byNum[n]).filter(Boolean));
+    const identity = $('tactics-pattern');
+    identity.hidden = !isRealistic();
+    identity.innerHTML = `<strong>Почерк команды · ${pattern.title}</strong><span>${pattern.hint}</span>`;
     const line = LINES[squad.line] ? squad.line : 'mid';
     renderChoiceButtons('tactics-line', LINES, line, l => { squad.line = l; renderTactics(); });
     setText('tactics-line-hint', LINES[line].hint);
@@ -203,7 +210,11 @@ function onTacticsClick(key) {
 function initTacticsScreen() {
     $('coach-pitch').onclick = e => {
         const node = e.target.closest('button[data-key]');
-        if (node) onTacticsClick(node.dataset.key);
+        if (!node) return;
+        onTacticsClick(node.dataset.key);
+        if (tacticsSelection && matchMedia('(max-width: 850px)').matches) {
+            $('coach-selection').scrollIntoView({ block: 'nearest' });
+        }
     };
     $('tactics-formation').addEventListener('change', e => {
         setFormation(tacticsTeam, e.target.value);

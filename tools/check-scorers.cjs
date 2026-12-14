@@ -18,6 +18,7 @@ for (const [, file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?
 state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', teamType: 'world' };
 const stats = {}, types = {};
 const moves = {};
+const actions = { overlaps: 0, cuts: 0, left: 0, right: 0, weak: 0, distance: 0 };
 let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
 const step = MatchSimulation.prototype.step;
 MatchSimulation.prototype.step = function () {
@@ -49,7 +50,26 @@ MatchSimulation.prototype.step = function () {
         assert.ok(!this.play.out);
         assert.equal(this.nextPossession, this.play.press.won ? side : otherSide(side));
     }
+    for (const shot of this.shotLog.slice(before)) {
+        if (shot.header) { assert.ok(!shot.foot); continue; }
+        assert.ok(shot.foot === 'left' || shot.foot === 'right');
+        actions[shot.foot]++;
+        if (shot.weak) actions.weak++;
+        if (shot.r < 80 && !shot.freekick) actions.distance++;
+    }
     if (!move) return events;
+    if (move.overlap) {
+        assert.equal(move.type, 'cutback');
+        const player = this.sides[side].onPitch.find(p => p.number === move.route[1].n);
+        assert.equal(player.position, 'DEF');
+        assert.equal(move.route[1].n, move.route[2].n);
+        actions.overlaps++;
+    }
+    if (move.cutInside) {
+        assert.equal(move.type, 'dribble');
+        assert.ok(Math.abs(move.route[0].y - 50) > Math.abs(move.route[1].y - 50));
+        actions.cuts++;
+    }
     const { type, route, lost } = move;
     if (move.switched) {
         assert.ok(['through', 'cutback'].includes(type));
@@ -177,7 +197,8 @@ for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'r
 assert.ok(recovered > 0);
 assert.equal(secondChances, moves.rebound.shots);
 console.table(moves);
-console.log(tactical);
+console.log(tactical, actions);
+assert.ok(Object.values(actions).every(n => n > 0));
 assert.ok(Object.values(tactical).every(n => n > 0));
 assert.ok(switches > 0 && switchedGoals > 0);
 console.log({ recovered, secondChances, switches, switchedGoals });
