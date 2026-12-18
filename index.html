@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="css/archive.css">
     <link rel="stylesheet" href="css/club.css">
     <link rel="stylesheet" href="css/matchday.css">
+    <link rel="stylesheet" href="css/device.css">
 </head>
 <body>
     <canvas id="confetti-canvas"></canvas>
@@ -52,7 +53,7 @@
             <button type="button" data-nav="hall"><span></span>История</button>
         </nav>
         <div class="topbar-actions">
-            <button id="btn-install" class="install-btn" type="button" style="display:none" title="Установить как приложение">📲 <span>Установить</span></button>
+            <button id="btn-install" class="install-btn" type="button" title="Приложение и сохранения" aria-label="Приложение и сохранения" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Приложение</span></button>
             <button id="btn-sound" class="sound-toggle" type="button">🔊</button>
             <button id="btn-settings" class="sound-toggle" type="button" title="Настройки">⚙️</button>
         </div>
@@ -910,6 +911,82 @@
         </section>
     </main>
 
+    <dialog id="app-hub" aria-labelledby="hub-title">
+        <header class="hub-head">
+            <img src="icons/icon-192.png" width="46" height="46" alt="">
+            <div><h2 id="hub-title">Football Sim Pro</h2><small id="app-network"></small></div>
+            <button type="button" id="app-close" aria-label="Закрыть">✕</button>
+        </header>
+        <div class="hub-tabs">
+            <button type="button" data-hub="device" aria-pressed="true">Приложение</button>
+            <button type="button" data-hub="cloud" aria-pressed="false">Сохранения</button>
+        </div>
+        <div id="app-device" class="hub-content">
+            <section>
+                <h3 id="app-platform">Установка</h3>
+                <p id="app-guide"></p>
+                <button id="app-install" class="hub-main" hidden>Установить на устройство</button>
+            </section>
+            <section>
+                <h3>Игра без интернета</h3>
+                <p id="app-cache" role="status">Подготовка игры…</p>
+                <progress id="media-progress" max="1" value="0" aria-label="Эмблемы и флаги" hidden></progress>
+                <button id="app-media" hidden>Дозагрузить графику</button>
+            </section>
+            <section>
+                <h3>Автообновления</h3>
+                <p id="app-version" role="status">Проверяем версию…</p>
+                <button id="app-check">Проверить обновления</button>
+            </section>
+        </div>
+        <div id="app-cloud" class="hub-content" hidden>
+            <section>
+                <h3>Синхронизация</h3>
+                <p id="cloud-status" role="status">Не подключено</p>
+                <div id="cloud-account" hidden>
+                    <b id="cloud-repo"></b>
+                    <div class="hub-actions"><button id="cloud-run" class="hub-main">Сверить сейчас</button><button id="cloud-stop">Отключить</button></div>
+                </div>
+                <div id="cloud-conflict" hidden>
+                    <strong id="cloud-diff"></strong>
+                    <p>Обе версии менялись, в том числе возможны удаления. Сначала сохраните копию. Выбор касается только конфликтующих записей.</p>
+                    <button id="cloud-export">Скачать местную копию</button>
+                    <div class="hub-actions"><button data-resolve="local">Оставить местные</button><button data-resolve="cloud">Взять из облака</button></div>
+                </div>
+            </section>
+            <section>
+                <p>Турниры, серии и карьера синхронизируются между матчами. Удаления тоже переносятся. Настройки, редактор и архив остаются на устройстве.</p>
+                <form id="cloud-setup">
+                    <details>
+                        <summary>Как подключить два устройства</summary>
+                        <ol>
+                            <li>Создайте <a href="https://github.com/new" target="_blank" rel="noopener noreferrer">личный репозиторий</a> на GitHub. Выберите Private и добавьте README.</li>
+                            <li>Выпустите <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained ключ</a> только для него с правом Contents → Read and write. Для каждого устройства можно использовать свой ключ.</li>
+                            <li>Задайте отдельный пароль шифрования. На втором устройстве укажите тот же репозиторий и пароль. Без пароля восстановить облачную копию нельзя.</li>
+                        </ol>
+                    </details>
+                    <label>Закрытый репозиторий<input id="sync-repo" required placeholder="имя/football-saves" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+                    <label>Ключ GitHub<input id="sync-token" type="password" placeholder="github_pat_…" autocomplete="off" required></label>
+                    <label>Пароль шифрования<input id="sync-password" type="password" placeholder="От 12 символов" minlength="12" autocomplete="new-password" required></label>
+                    <label class="hub-remember"><input id="sync-remember" type="checkbox">Запомнить ключи на личном устройстве</label>
+                    <button class="hub-main" type="submit">Подключить и синхронизировать</button>
+                </form>
+            </section>
+        </div>
+    </dialog>
+    <aside id="app-update" role="status" hidden>
+        <span id="update-message"></span><button id="update-later">Позже</button>
+    </aside>
+
+    <nav id="touch-match" aria-label="Быстрое управление матчем" hidden>
+        <button id="touch-pause" type="button">Пауза</button>
+        <button type="button" data-speed-step="-1" aria-label="Замедлить матч">−</button>
+        <output id="touch-speed" aria-label="Скорость">×5</output>
+        <button type="button" data-speed-step="1" aria-label="Ускорить матч">+</button>
+        <button type="button" id="touch-squad">Состав</button>
+        <button type="button" id="touch-full" aria-label="На весь экран">⛶</button>
+    </nav>
+
     <!-- Нижнее меню на телефоне -->
     <nav id="mobile-nav" class="mobile-nav" aria-label="Навигация">
         <button type="button" data-nav="home"><span>🏠</span>Меню</button>
@@ -992,6 +1069,7 @@
     <script src="js/ui/showcase.js"></script>
     <script src="js/ui/motion.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/core/cloud.js"></script>
     <script src="js/pwa.js"></script>
 </body>
 </html>

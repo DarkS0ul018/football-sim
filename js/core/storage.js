@@ -40,6 +40,10 @@ function describeSlot(slot) {
     return { title: 'Сохранение', details: '' };
 }
 
+function signalProgress() {
+    if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new Event('football-save'));
+}
+
 function writeSlot(id, slot) {
     const key = SLOT_PREFIX + id;
     try {
@@ -51,6 +55,7 @@ function writeSlot(id, slot) {
         localStorage.setItem(key, JSON.stringify(slot));
         try {
             writeSlotIndex(list);
+            signalProgress();
             return true;
         } catch (error) {
             if (previous === null) localStorage.removeItem(key);
@@ -66,6 +71,7 @@ function deleteSlot(id) {
         writeSlotIndex(readSlotIndex().filter(s => s.id !== id));
         localStorage.removeItem(SLOT_PREFIX + id);
         if (currentSlotId === id) currentSlotId = null;
+        signalProgress();
         return true;
     } catch (e) {
         if (typeof notify === 'function') notify('Не удалось удалить сохранение.');

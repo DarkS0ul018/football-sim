@@ -26,11 +26,15 @@ initSound();
 initTransfersScreen();
 // Быстрые действия с иконки установленной игры ведут сразу в нужный раздел.
 const launchSection = new URLSearchParams(location.search).get('section');
-if (['career', 'series', 'archive'].includes(launchSection)) {
+if (['career', 'series', 'archive', 'resume'].includes(launchSection)) {
     const url = new URL(location.href);
     url.searchParams.delete('section');
     history.replaceState(history.state, '', url);
-    if (launchSection === 'career') openModeSheet('career');
+    if (launchSection === 'resume') {
+        if (latestSlot()) resumeTournament();
+        else notify('Пока нет сохранённых турниров');
+    }
+    else if (launchSection === 'career') openModeSheet('career');
     else showHomeSection(launchSection, true);
 } else initEntryScreen();
 

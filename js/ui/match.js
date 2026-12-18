@@ -30,6 +30,7 @@ function syncMatchClock() {
 function setMatchSpeed(value, persist = false) {
     currentMatchSpeed = clamp(Number(value) || 1, 1, 10);
     $('match-speed').value = currentMatchSpeed;
+    setText('touch-speed', '×' + currentMatchSpeed);
     setText('speed-value', `×${currentMatchSpeed}`);
     $('match-speed').setAttribute('aria-valuetext', `×${currentMatchSpeed}`);
     document.querySelectorAll('[data-speed-step]').forEach(button => {
@@ -312,6 +313,10 @@ function resumeMatch() {
 // Пока матч идёт, уйти с экрана нельзя (иначе он доигрывался бы в фоне)
 function setMatchInProgress(inProgress) {
     matchInProgress = inProgress;
+    const touch = $('touch-match');
+    touch.hidden = !inProgress || !simStep || interludeOn || replayPaused;
+    setText('touch-pause', isPaused ? '▶ Играть' : 'Ⅱ Пауза');
+    $('touch-squad').hidden = !currentSim || !userSide(currentSim.match);
     const back = document.querySelector('#screen-match .btn-back');
     back.disabled = inProgress && (!isPaused || interludeOn || replayPaused);
     $('btn-pause-match').disabled = !!(interludeOn || replayPaused);
@@ -912,6 +917,9 @@ function finishMatch(m, winner) {
 }
 
 function initMatchScreen() {
+    $('touch-pause').onclick = togglePause;
+    $('touch-squad').onclick = openManagePanel;
+    $('touch-full').onclick = toggleFieldFullscreen;
     $('live-player-chances').addEventListener('toggle', e => {
         if (e.currentTarget.open && chanceView) updateLivePlayerChances(chanceView);
     });

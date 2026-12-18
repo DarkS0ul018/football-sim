@@ -1,0 +1,87 @@
+/* Приложение и облако */
+#btn-install { position: relative; border-color: var(--line); background: var(--surface-2); color: var(--accent); height: 40px; border-radius: 12px; }
+#btn-install.needs-attention::after { content: ''; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; background: #ff9a42; border-radius: 50%; }
+#app-hub, #app-update { color: var(--text); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+#app-hub { padding: 0; border-radius: 20px; margin: auto; width: min(460px,96vw); max-height: 90dvh; text-align: left; overscroll-behavior: contain; }
+#app-hub::backdrop { background: #020b1dc4; backdrop-filter: blur(6px); }
+#app-hub [hidden], #touch-match [hidden], #app-update[hidden] { display: none; }
+.hub-head { display: flex; padding: 18px; align-items: center; gap: 12px; }
+.hub-head img { border-radius: 11px; }
+.hub-head h2, #app-hub h3 { margin: 0; font: 750 1.08rem var(--font-body); }
+#app-hub small, #app-hub p { color: var(--text-2); }
+.hub-head #app-close { margin-left: auto; border-radius: 50%; }
+#app-hub button, #app-update button, #touch-match button {
+    display: inline-flex; align-items: center; justify-content: center; padding: 9px 13px; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--text); font: 650 .86rem var(--font-body); min-height: 44px; min-width: 44px; border-radius: 11px; cursor: pointer;
+}
+#app-hub button:disabled, #touch-match button:disabled { opacity: .48; }
+.hub-tabs, .hub-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.hub-tabs { padding: 0 16px 14px; border-bottom: 1px solid var(--line); }
+.hub-actions { margin-top: 10px; }
+.hub-tabs button, .hub-actions button { flex: 1; }
+#app-hub .hub-main, #app-hub [aria-pressed=true], #touch-match #touch-pause { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+.hub-content { padding: 0 18px 4px; font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.hub-content section { padding-block: 16px; }
+.hub-content section + section { border-top: 1px solid var(--line); }
+.hub-content p { margin: 6px 0 10px; }
+.hub-content h3 { color: var(--text); }
+.hub-content a, .hub-content summary { color: var(--accent); cursor: pointer; font-weight: 650; }
+.hub-content ol { padding-left: 1.25rem; }
+#media-progress { width: 100%; accent-color: var(--accent); }
+#cloud-setup { display: grid; gap: 14px; }
+#cloud-setup label { display: grid; gap: 5px; font-weight: 600; }
+#cloud-setup input:not([type=checkbox]) { min-height: 44px; width: 100%; min-width: 0; background: var(--surface-2); color: var(--text); border-radius: 10px; padding: 10px; border: 1px solid var(--line); font-size: 16px; }
+#cloud-setup label.hub-remember { grid-template-columns: 24px auto; align-items: center; }
+.hub-remember input { width: 19px; height: 19px; accent-color: var(--accent); }
+#cloud-conflict { margin-top: 14px; }
+#app-update { position: fixed; top: max(10px,env(safe-area-inset-top)); z-index: 4500; right: 3vw; width: min(420px,94vw); border-radius: 16px; padding: 12px; font-size: .88rem; display: flex; gap: 12px; align-items: center; }
+#touch-match { display: none; }
+@media (max-width: 1000px) {
+    #btn-install span { display: none; }
+    #btn-install { width: 40px; padding: 0; justify-content: center; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+    button, summary, [role=button] { touch-action: manipulation; }
+    .topbar-actions { gap: 4px; }
+    .topbar-actions .sound-toggle, #btn-install { height: 44px; width: 44px; }
+    .team-filters > input, .team-filters > select, #manage-formation { min-height: 44px; font-size: 16px; }
+    #manage-in button, .series-pick-item, .device-links button, .manage-side-btn { min-height: 44px; }
+    #touch-match:not([hidden]) {
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 3001; display: flex; align-items: center; justify-content: center;
+        gap: clamp(2px,1vw,8px); background: var(--surface); border-top: 1px solid var(--line);
+        padding: 7px max(5px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));
+    }
+    #touch-match:not([hidden]) + #mobile-nav, body.fs-lock #touch-match:not([hidden]), body:has(.fs-on) #touch-match:not([hidden]) { display: none; }
+    #touch-match button { padding: 6px; font-size: .8rem; }
+    #touch-match [data-speed-step], #touch-match #touch-full { font-size: 1.2rem; }
+    #touch-speed { min-width: 31px; font-size: .88rem; text-align: center; font-weight: 750; color: var(--accent); }
+    #touch-match #touch-pause, #touch-match #touch-squad { flex: 1; max-width: 128px; }
+    body:has(#touch-match:not([hidden])) #screen-match { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 365px) {
+    .topbar { padding-inline: 8px; }
+    #app-hub button { padding-inline: 8px; }
+    .team-filters > select { flex-basis: 100%; }
+}
+@media (max-width: 540px) {
+    #app-hub { width: 100%; max-width: 100%; max-height: calc(100dvh - max(14px,env(safe-area-inset-top))); margin: auto 0 0; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+    .hub-head { padding: 12px 16px; }
+    #app-hub .hub-head { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+    body:has(#touch-match:not([hidden])) .broadcast:not(.fs-on) :is(.broadcast-speed, #btn-pause-match, #btn-fullscreen),
+    body:has(#touch-match:not([hidden])) #btn-manage-match { display: none !important; }
+    body:has(#touch-match:not([hidden])) #match-actions:has(#btn-manage-match) { margin: 0; }
+    body:has(#touch-match:not([hidden])) .broadcast:not(.fs-on) #btn-camera span { display: inline; }
+    body:has(#touch-match:not([hidden])) .broadcast:not(.fs-on) :is(#btn-camera,#btn-hl-mode) { flex: 1; min-height: 44px; }
+    #app-hub .hub-head, .mobile-nav { padding-inline: max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right)); }
+}
+#app-hub :is(input,button,summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#app-hub input::placeholder { opacity: 1; color: var(--text-2); }
+@media (max-width: 365px) {
+    #touch-match button { padding: 5px 3px; }
+    #btn-install, .topbar-actions .sound-toggle { width: 40px; }
+}
+
+body:has(#screen-home:not(.active)) #app-update { display: none; }

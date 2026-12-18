@@ -33,6 +33,10 @@ function openSettings() {
     el.innerHTML = `<div class="confirm-box settings-box" role="dialog" aria-modal="true">
         <button type="button" class="pc-close" title="Закрыть">✕</button>
         <h3>⚙️ Настройки</h3>
+        <div class="set-seg device-links">
+            <button type="button" data-app="device">Приложение и офлайн</button>
+            <button type="button" data-app="cloud">Синхронизация</button>
+        </div>
         <div class="set-group">
             <div class="set-label">Тема</div>
             <div class="set-seg">${[['dark', '🌙 Тёмная'], ['light', '☀️ Светлая']].map(([v, l]) => `<button type="button" data-theme="${v}" class="${prefs.theme === v ? 'active' : ''}">${l}</button>`).join('')}</div>
@@ -83,6 +87,7 @@ function openSettings() {
         }
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.app) { openAppHub(b.dataset.app); return; }
         if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }
         else if (b.dataset.accent) { setPref('accent', b.dataset.accent); applyPrefs(); }
         else if (b.dataset.sound) setSoundMode(b.dataset.sound);

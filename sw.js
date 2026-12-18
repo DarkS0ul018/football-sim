@@ -1,10 +1,9 @@
-// Версия комплекта игры. Меняйте при каждом выпуске HTML, CSS и JS:
-// открытые вкладки используют свой набор файлов, а новая версия ждёт их закрытия.
-const CACHE = 'football-sim-v29';
-const RUNTIME_CACHE = `${CACHE}-runtime`;
+// При каждом выпуске меняем версию. Новые файлы устанавливаются отдельно от работающей игры.
+const CACHE = 'football-sim-v30';
+const RUNTIME_CACHE = CACHE + '-runtime';
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
-const ASSETS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const ASSETS = ['assets/offline.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
     'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'assets/stadium-tunnel.jpg',
     'assets/competitions/fnl.svg', ...['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
         'rpl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra'].map(id => `assets/competitions/${id}.png`)];
@@ -20,6 +19,8 @@ self.addEventListener('install', event => {
         const cache = await caches.open(CACHE);
         await cache.addAll(urls.map(url => new Request(url, { cache: 'reload' })));
         await cache.put(ENTRY, response);
+        const data = await fetch(new URL('data/standard.json', BASE), {cache:'reload'});
+        if (data.ok) await cache.put(new URL('data/standard.json', BASE), data);
     })());
 });
 
@@ -33,20 +34,71 @@ self.addEventListener('activate', event => {
     })());
 });
 
+// Эмблемы скачиваем отдельно. Потеря сети во время загрузки картинок не блокирует игру.
+let loading, progress;
+async function mediaPack() {
+    const shell = await caches.open(CACHE);
+    const list = await (await shell.match(new URL('assets/offline.json', BASE))).json();
+    const cache = await caches.open(RUNTIME_CACHE);
+    const installed = new Set((await cache.keys()).map(req => req.url));
+    const queue = list.map(file => new URL(file, BASE).href).filter(url => !installed.has(url));
+    progress = { total: list.length, done: list.length - queue.length };
+    async function download() {
+        while (queue.length) {
+            const url = queue.pop();
+            try {
+                const response = await fetch(url);
+                if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+                    await cache.put(url, response);
+                    progress.done++;
+                }
+            } catch { return; }
+        }
+    }
+    await Promise.all(Array.from({ length: 6 }, download));
+}
+
+self.addEventListener('message', event => {
+    const reply = result => event.ports[0]?.postMessage(result);
+    if (event.data === 'activate') {
+        event.waitUntil((async () => {
+            const tabs = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+                .filter(c => c.url.startsWith(BASE.href));
+            if (tabs.some(c => c.id !== event.source.id)) return reply(false);
+            reply(true);
+            await self.skipWaiting();
+        })());
+    }
+    if (event.data === 'media') {
+        if (!loading) loading = mediaPack().catch(() => { progress = null; }).finally(() => { loading = null; });
+        event.waitUntil(loading.then(() => reply(progress)));
+    }
+    if (event.data === 'status') reply({ version: CACHE, progress, busy: !!loading });
+});
+
 self.addEventListener('fetch', event => {
     const request = event.request;
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
     const insideGame = url.href.startsWith(BASE.href);
     const font = ['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
-    if (!insideGame && !font) return;
+    if ((!insideGame && !font) || request.headers.has('authorization')) return;
 
     event.respondWith((async () => {
         const shell = await caches.open(CACHE);
         if (request.mode === 'navigate' && (url.pathname === BASE.pathname || url.pathname === ENTRY.pathname)) {
             return (await shell.match(ENTRY)) || fetch(request);
         }
+        const standard = url.pathname === new URL('data/standard.json', BASE).pathname && insideGame;
         const packaged = insideGame && await shell.match(url.href, { ignoreSearch: true });
+        if (standard) {
+            try {
+                const response = await fetch(request);
+                if (!response.ok) return packaged || response;
+                try { await shell.put(new URL('data/standard.json', BASE), response.clone()); } catch {}
+                return response;
+            } catch { return packaged || Response.error(); }
+        }
         if (packaged) return packaged;
 
         const runtime = await caches.open(RUNTIME_CACHE);

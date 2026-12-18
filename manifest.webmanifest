@@ -12,6 +12,7 @@
     "theme_color": "#091428",
     "categories": ["games", "sports"],
     "shortcuts": [
+        { "name": "Продолжить игру", "short_name": "Продолжить", "url": "./?section=resume", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
         { "name": "Карьера", "url": "./?section=career" },
         { "name": "Сезоны", "url": "./?section=series" },
         { "name": "Архив", "url": "./?section=archive" }

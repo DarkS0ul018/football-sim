@@ -13,11 +13,11 @@ function readCareer() {
 }
 
 function writeCareer(data) {
-    try { localStorage.setItem(CAREER_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(CAREER_KEY, JSON.stringify(data)); signalProgress(); } catch (e) { /* ignore */ }
 }
 
 function clearCareer() {
-    try { localStorage.removeItem(CAREER_KEY); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(CAREER_KEY); signalProgress(); } catch (e) { /* ignore */ }
 }
 
 // ===== РЕЕСТР ИГРОКОВ КАРЬЕРЫ =====
@@ -321,7 +321,7 @@ function readNationCareer() {
 }
 
 function writeNationCareer(d) {
-    try { localStorage.setItem(NATION_CAREER_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(NATION_CAREER_KEY, JSON.stringify(d)); signalProgress(); } catch (e) { /* ignore */ }
 }
 
 function recordNationTournament() {

@@ -29,6 +29,7 @@ function showScreen(name) {
     if (typeof applyPrefs === 'function') applyPrefs();
     if (typeof renderMobileNav === 'function') renderMobileNav();
     window.scrollTo(0, 0);
+    if (name === 'home') window.dispatchEvent(new Event('football-home'));
 }
 
 // ----- Окно подтверждения внутри игры -----
