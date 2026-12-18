@@ -477,3 +477,12 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 @keyframes fansRise { 45% { translate: 0 -3px; } }
 @keyframes fansSink { 45% { translate: 0 3px; opacity: .63; } }
 @keyframes cheerFlag { from { transform: skewY(-13deg) scaleX(.82); } to { transform: skewY(10deg) scaleX(1.09); } }
+
+/* Нижний титр один. Пока идёт важный эпизод, второстепенные плашки уступают ему место. */
+#goal-ticker[hidden],
+#field-viewport:has(> #broadcast-moments:not([hidden])) :is(#goal-ticker, .sub-board, .added-board, .analyst-card, .stats-plate),
+#field-viewport:has(> #goal-ticker:not([hidden])) #field-hud > :is(.sub-board, .added-board, .analyst-card, .stats-plate),
+#field-hud:has(> .sub-board) > :is(.added-board, .analyst-card, .stats-plate),
+#field-hud:has(> .added-board) > :is(.analyst-card, .stats-plate),
+#field-hud:has(> .analyst-card) > .stats-plate,
+#field-hud:has(> :is(.offside-flag, .pitch-banner, .var-box)) > :is(.analyst-card, .stats-plate) { display: none; }

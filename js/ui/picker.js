@@ -2,6 +2,61 @@
 // Открывается, если в настройках «Участники: выбрать вручную».
 // Нужно отметить ровно столько клубов, сколько участников в турнире.
 
+const ASSOCIATION_LABELS = {
+    ENG: 'Англия', GER: 'Германия', ESP: 'Испания', FRA: 'Франция', ITA: 'Италия',
+    RUS: 'Россия', POR: 'Португалия', BEL: 'Бельгия', NED: 'Нидерланды', NOR: 'Норвегия',
+    TUR: 'Турция', UKR: 'Украина', CZE: 'Чехия', SVK: 'Словакия', GRE: 'Греция',
+    AUT: 'Австрия', AZE: 'Азербайджан', HUN: 'Венгрия', CRO: 'Хорватия', SCO: 'Шотландия',
+    POL: 'Польша', SVN: 'Словения', CYP: 'Кипр', ISR: 'Израиль', BUL: 'Болгария',
+    ARM: 'Армения', DEN: 'Дания', SRB: 'Сербия', SUI: 'Швейцария', FIN: 'Финляндия',
+    GIB: 'Гибралтар', BIH: 'Босния и Герцеговина', KAZ: 'Казахстан', ROU: 'Румыния',
+    LVA: 'Латвия', AND: 'Андорра', LTU: 'Литва', SWE: 'Швеция', GEO: 'Грузия', ALB: 'Албания'
+};
+
+function clubCountry(name) {
+    if (getTeamOrigin(name) === 'national') return 'Сборные';
+    const club = originalTeamName(name).replace(/ \d{4}$/, '');
+    return ASSOCIATION_LABELS[euroAssociation(club, 'realistic')] || ({
+        'Рейнджерс': 'Шотландия', 'Интер Майами': 'США', 'Аль-Наср': 'Саудовская Аравия',
+        'Аль-Хиляль': 'Саудовская Аравия', 'Фламенго': 'Бразилия', 'Палмейрас': 'Бразилия',
+        'Бока Хуниорс': 'Аргентина', 'Ривер Плейт': 'Аргентина'
+    })[club] || 'Другие';
+}
+
+function initTeamFilters(id, teams, render) {
+    const countries = [...new Set(teams.map(t => clubCountry(t.name)))].sort((a,b) => a.localeCompare(b, 'ru'));
+    const diverse = countries.length > 1;
+    const host = $(id + '-filters');
+    host.innerHTML = `<input type="search" id="${id}-search" placeholder="Поиск команды" aria-label="Поиск команды">
+        <select id="${id}-country" aria-label="Страна" ${diverse ? '' : 'hidden'}>
+            <option value="">Все страны</option>${countries.map(c => `<option>${escapeHtml(c)}</option>`).join('')}
+        </select>
+        <select id="${id}-sort" aria-label="Сортировка">
+            <option value="strong">Сначала сильные</option><option value="weak">Сначала слабые</option>
+            ${diverse ? '<option value="country">По стране</option>' : ''}<option value="name">По названию</option>
+        </select>`;
+    host.querySelector('input').oninput = render;
+    host.querySelectorAll('select').forEach(el => el.onchange = render);
+}
+
+function filteredTeams(id, teams) {
+    const query = $(id + '-search').value.trim().toLowerCase();
+    const country = $(id + '-country').value;
+    const sort = $(id + '-sort').value;
+    const byName = (a,b) => a.name.localeCompare(b.name, 'ru');
+    return teams.map(t => ({ ...t, country: clubCountry(t.name) }))
+        .filter(t => (!country || t.country === country) && (!query || t.name.toLowerCase().includes(query)))
+        .sort((a,b) => {
+            if (sort === 'name') return byName(a,b);
+            const region = sort === 'country' ? a.country.localeCompare(b.country, 'ru') : 0;
+            return region || (sort === 'weak' ? a.rating - b.rating : b.rating - a.rating) || byName(a,b);
+        });
+}
+
+function visiblePickerTeams() {
+    return filteredTeams('picker', pickerTeams().filter(t => picker.league === 'all' || t.origin === picker.league));
+}
+
 const picker = { settings: null, onDone: null, type: null, selected: [], league: 'all' };
 
 function openParticipantPicker(settings, onDone) {
@@ -12,7 +67,7 @@ function openParticipantPicker(settings, onDone) {
     picker.type = settings.teamType;
     picker.selected = picker.selected.slice(0, settings.count);
     picker.league = 'all';
-    $('picker-search').value = '';
+    initTeamFilters('picker', pickerTeams(), renderPicker);
     renderPicker();
     showScreen('picker');
 }
@@ -26,7 +81,6 @@ function renderPicker() {
     const need = picker.settings.count;
     const sel = new Set(picker.selected);
     const full = sel.size >= need;
-    const q = $('picker-search').value.trim().toLowerCase();
 
     setText('picker-count', `${sel.size} / ${need}`);
     $('picker-count').classList.toggle('done', sel.size === need);
@@ -34,10 +88,7 @@ function renderPicker() {
     document.querySelectorAll('#picker-league-tabs .style-btn').forEach(b => b.classList.toggle('active', b.dataset.league === picker.league));
     $('btn-picker-next').disabled = sel.size !== need;
 
-    const teams = pickerTeams()
-        .filter(t => picker.league === 'all' || t.origin === picker.league)
-        .filter(t => !q || t.name.toLowerCase().includes(q))
-        .sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+    const teams = visiblePickerTeams();
 
     $('picker-grid').innerHTML = teams.map(t => {
         const on = sel.has(t.name);
@@ -46,7 +97,8 @@ function renderPicker() {
         return `<div class="team-select-card picker-card ${on ? 'selected' : ''} ${!on && full ? 'disabled' : ''}" data-name="${escapeHtml(t.name)}">
             ${on ? `<span class="picker-order">${order}</span>` : ''}
             <span class="team-emoji">${crestHtml(t, 'lg')}</span>
-            <h3>${t.name}</h3>
+            <h3>${escapeHtml(t.name)}</h3>
+            <div class="picker-meta">${escapeHtml(t.country)}</div>
             <div class="rating">${t.rating}</div>
             <div class="picker-meta">${t2.formation} · ${(STYLES[t2.style] || STYLES.balance).label}</div>
         </div>`;
@@ -64,8 +116,7 @@ function togglePick(name) {
 
 // Добрать недостающих случайно (из видимой лиги, если выбрана вкладка)
 function pickerFillRandom() {
-    const pool = pickerTeams()
-        .filter(t => picker.league === 'all' || t.origin === picker.league)
+    const pool = visiblePickerTeams()
         .map(t => t.name)
         .filter(n => !picker.selected.includes(n))
         .sort(() => Math.random() - 0.5);
@@ -75,8 +126,7 @@ function pickerFillRandom() {
 
 // Сильнейшие по рейтингу
 function pickerStrongest() {
-    picker.selected = pickerTeams()
-        .filter(t => picker.league === 'all' || t.origin === picker.league)
+    picker.selected = visiblePickerTeams()
         .sort((a, b) => b.rating - a.rating)
         .slice(0, picker.settings.count)
         .map(t => t.name);
@@ -91,8 +141,7 @@ function pickerContinue() {
 }
 
 function initPickerScreen() {
-    $('picker-search').addEventListener('input', renderPicker);
-    document.querySelectorAll('#picker-league-tabs .style-btn').forEach(b => b.onclick = () => { picker.league = b.dataset.league; renderPicker(); });
+    document.querySelectorAll('#picker-league-tabs .style-btn').forEach(b => b.onclick = () => { picker.league = b.dataset.league; $('picker-country').value = ''; renderPicker(); });
     $('btn-picker-random').onclick = pickerFillRandom;
     $('btn-picker-strongest').onclick = pickerStrongest;
     $('btn-picker-clear').onclick = () => { picker.selected = []; renderPicker(); };

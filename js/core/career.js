@@ -298,7 +298,7 @@ function startNextSeason() {
     state.rosters = null;
     const pool = names.map(name => ({
         name, emoji: emojiOf(name),
-        rating: rosterTeamRating(getTeamRoster(name, teamRatings[name] ?? 75))
+        rating: teamRatings[name] ?? 75
     }));
     createTournament(settings, pool, userName);
     saveGame();

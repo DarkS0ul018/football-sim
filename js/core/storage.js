@@ -219,7 +219,7 @@ function upgradeEuroPlaceholderRosters() {
         }
         const squad = buildBaseRoster(team.name, teamRatings[team.name] ?? source[0]);
         state.rosters[team.name] = squad;
-        team.rating = rosterTeamRating(squad);
+        team.rating ??= teamRatings[team.name] ?? source[0];
         initTeamSquad(team, getSquad(team));
         initTeamPlayerStats(team);
     }

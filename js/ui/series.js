@@ -37,22 +37,32 @@ function seriesTeamPool(type) {
     return Object.keys(CONFEDS).flatMap(confedMembers);
 }
 
-// Выбор своей команды: список по силе
+// Выбор своей команды для серии сезонов
 function pickSeriesTeam(type) {
-    const names = byRating(seriesTeamPool(type));
+    const teams = seriesTeamPool(type).map(name => ({ name, rating: ratingOf(name) }));
     document.querySelector('.home-sheet-overlay')?.remove();
     const el = document.createElement('div');
     el.className = 'confirm-overlay home-sheet-overlay';
     el.innerHTML = `<div class="confirm-box home-sheet series-pick" role="dialog" aria-modal="true">
         <button type="button" class="pc-close" title="Закрыть">✕</button>
         <h3>Выберите команду</h3>
-        <div class="series-pick-list">${names.map(n => `<button type="button" class="series-pick-item" data-name="${escapeHtml(n)}">
-            ${crestHtml({ name: n, emoji: seriesTeamEmoji(n) }, 'sm')}<span>${escapeHtml(n)}</span>
-            ${type === 'rpl' && isFnlClub(n) ? '<small class="muted">Первая лига</small>' : ''}
-            ${type === 'nations' ? `<small class="muted">${CONFED_NAMES[confedOf(n)]}</small>` : ''}
-            <b>${ratingOf(n)}</b></button>`).join('')}</div>
+        <div id="series-filters" class="team-filters"></div>
+        <div class="series-pick-list"></div>
     </div>`;
     document.body.appendChild(el);
+    const list = el.querySelector('.series-pick-list');
+    const render = () => {
+        list.innerHTML = filteredTeams('series', teams).map(({ name, rating, country }) => {
+            const region = type === 'rpl' ? (isFnlClub(name) ? 'Первая лига' : 'РПЛ')
+                : type === 'nations' ? CONFED_NAMES[confedOf(name)] : country;
+            return `<button type="button" class="series-pick-item" data-name="${escapeHtml(name)}">
+                ${crestHtml({ name, emoji: seriesTeamEmoji(name) }, 'sm')}<span>${escapeHtml(name)}</span>
+                <small class="muted">${escapeHtml(region)}</small><b>${rating}</b></button>`;
+        }).join('') || '<div class="muted">Ничего не найдено</div>';
+        list.scrollTop = 0;
+    };
+    initTeamFilters('series', teams, render);
+    render();
     el.addEventListener('click', e => {
         if (e.target === el || e.target.closest('.pc-close')) { el.remove(); return; }
         const b = e.target.closest('.series-pick-item');

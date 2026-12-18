@@ -553,11 +553,22 @@ class MatchSimulation {
         return this.substitute(side, out, inP);
     }
 
+    swapPositions(side, first, second) {
+        const s = this.sides[side];
+        const a = s.onPitch.find(p => p.number === first);
+        const b = s.onPitch.find(p => p.number === second);
+        if (this.isOver || !a || !b || a === b || a.position === 'GK' || b.position === 'GK') return false;
+        for (const key of ['position', 'baseX', 'baseY']) [a[key], b[key]] = [b[key], a[key]];
+        a._rolePos = b._rolePos = null;
+        this.log('tactic', side, `Смена позиций: ${a.name} ⇄ ${b.name}`, { lineupChanged: true });
+        return true;
+    }
+
     goalkeeper(side) {
         return this.sides[side].onPitch.find(p => p.position === 'GK') || { name: 'полевой игрок', rating: 45 };
     }
 
-    // Сила команды — только по тем, кто на поле: по линиям, с весами (середина держит мяч, атака создаёт, защита и вратарь мешают)
+    // Считаем каждую линию по тем, кто сейчас на поле.
     lineStrength(side, pos) {
         const list = this.sides[side].onPitch.filter(p => p.position === pos);
         return list.length ? list.reduce((a, p) => a + effRating(p), 0) / list.length : 55;
@@ -568,7 +579,8 @@ class MatchSimulation {
         const missing = 11 - s.onPitch.length;
         const L = pos => this.lineStrength(side, pos);
         const total = L('GK') * 0.12 + L('DEF') * 0.28 + L('MID') * 0.32 + L('FWD') * 0.28;
-        return total - missing * 4;
+        const strength = isRealistic() ? total * 0.65 + s.team.rating * 0.35 : total;
+        return strength - missing * 4;
     }
 
     // Качество атаки относительно обороны соперника. Рейтинг влияет на то,
@@ -604,11 +616,11 @@ class MatchSimulation {
     }
 
     // Доля атак team1: середина поля решает, у кого мяч; атака против защиты — кто чаще доходит до ворот
-    team1AttackProbability() {
+    team1AttackProbability(gap = this.strength('team1') - this.strength('team2')) {
         const mid = this.lineStrength('team1', 'MID') - this.lineStrength('team2', 'MID');
         const edge1 = this.lineStrength('team1', 'FWD') - this.lineStrength('team2', 'DEF');
         const edge2 = this.lineStrength('team2', 'FWD') - this.lineStrength('team1', 'DEF');
-        let p = 0.5 + (this.strength('team1') - this.strength('team2')) * 0.0095 + mid * 0.004 + (edge1 - edge2) * 0.002;
+        let p = 0.5 + gap * 0.0095 + mid * 0.004 + (edge1 - edge2) * 0.002;
         if (isRealistic() && this.homeSide) p += this.homeSide === 'team1' ? 0.04 : -0.04;
         p += this.tacticalAttack('team1') - this.tacticalAttack('team2');
         return clamp(p, 0.25, 0.75);
@@ -620,6 +632,7 @@ class MatchSimulation {
         if (!isRealistic()) return 0;
         const oppShape = this.shape(otherSide(side)), myShape = this.shape(side);
         let v = STYLES[s.style].ownFinish + STYLES[opp.style].oppFinish + LINES[opp.line].oppFinish;
+        v += clamp((s.team.rating - opp.team.rating) * 0.0035, -0.06, 0.06);
         v += (myShape.FWD - 2) * 0.006;                         // больше нападающих в штрафной
         v -= (oppShape.DEF - 4) * 0.012;                        // пятёрка защитников мешает
         if (s.style === 'counter' && opp.line === 'high') {
@@ -690,10 +703,13 @@ class MatchSimulation {
             this.nextPossession = null;
         }
         this.aiCoach();
-        const p1 = this.team1AttackProbability();
-        const attack = Math.random() < (this.lastPlay?.press ? 0.74 : 0.46);
+        const gap = this.strength('team1') - this.strength('team2');
+        const p1 = this.team1AttackProbability(gap);
         this.attackingSide = this.nextPossession || (Math.random() < p1 ? 'team1' : 'team2');
         this.nextPossession = null;
+        // После перехвата или стандарта владение уже определено. Сила влияет и на развитие такой атаки.
+        const edge = isRealistic() ? (this.attackingSide === 'team1' ? gap : -gap) : 0;
+        const attack = Math.random() < (this.lastPlay?.press ? 0.74 : 0.46) + clamp(edge * 0.009, -0.15, 0.15);
         this.possessionTicks[this.attackingSide]++;
         const t = this.possessionTicks;
         this.stats.possession.team1 = Math.round(t.team1 / (t.team1 + t.team2) * 100);
@@ -1735,10 +1751,19 @@ class MatchSimulation {
         }
     }
 
+    canSubstitute(side, out, reserve) {
+        const s = this.sides[side];
+        if (this.isOver || s.subsUsed >= MAX_SUBS || !s.onPitch.includes(out) || !s.bench.includes(reserve)) return false;
+        // appeared хранит и заменённых, и удалённых до конца матча, включая дополнительное время.
+        if (s.appeared.has(reserve.number) || s.injured.has(reserve.number) || !isAvailable(reserve)) return false;
+        if (reserve.natPos === 'GK') return out.position === 'GK' || !s.onPitch.some(p => p.position === 'GK');
+        return out.position !== 'GK';
+    }
+
     substitute(side, out, inPlayer, reason = '') {
         const s = this.sides[side];
         const idx = s.onPitch.indexOf(out);
-        if (idx === -1 || s.subsUsed >= MAX_SUBS) return false;
+        if (!this.canSubstitute(side, out, inPlayer)) return false;
         const fresh = { ...inPlayer, cameOn: this.minute, yellow: 0, x: out.x, y: out.y, baseX: out.baseX, baseY: out.baseY };
         // Выходящий занимает позицию ушедшего (вратарь — всегда в ворота)
         fresh.position = inPlayer.natPos === 'GK' ? 'GK' : (out.position === 'GK' ? 'DEF' : out.position);

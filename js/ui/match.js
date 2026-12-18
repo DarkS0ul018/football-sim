@@ -90,6 +90,7 @@ function stopMatchTimers() {
     interludeOn = false;
     celebrating = false;
     $('btn-manage-match').style.display = 'none';
+    $('btn-fs-manage').hidden = true;
     if ($('btn-pause-match')) $('btn-pause-match').style.display = 'none';
     if ($('interlude')) $('interlude').style.display = 'none';
     pitch.livePenalty = false;
@@ -175,7 +176,7 @@ function resumeAfterReplay() {
 let manageOut = null, manageIn = null;
 
 function openManagePanel() {
-    if (!simStep || !currentSim || interludeOn || replayPaused) return;
+    if (!simStep || !currentSim || currentSim.isOver || !userSide(currentSim.match) || interludeOn || replayPaused) return;
     isPaused = true;
     syncMatchClock();
     setPauseLabel(true);
@@ -195,7 +196,7 @@ function renderManagePanel() {
     sw.style.display = sides.length > 1 ? 'flex' : 'none';
     sw.innerHTML = sides.map(sd => {
         const t = sim.sides[sd].team;
-        return `<button type="button" class="manage-side-btn p${humanIndex(t) + 1} ${sd === side ? 'active' : ''}" data-side="${sd}">${humanLabel(t)}: ${t.name}</button>`;
+        return `<button type="button" class="manage-side-btn p${humanIndex(t) + 1} ${sd === side ? 'active' : ''}" data-side="${sd}">${humanLabel(t)}: ${escapeHtml(t.name)}</button>`;
     }).join('');
     sw.querySelectorAll('button').forEach(b => b.onclick = () => { manageSide = b.dataset.side; manageOut = manageIn = null; renderManagePanel(); });
     setText('manage-minute', `${sim.minute}' · ${sim.score.t1}:${sim.score.t2}`);
@@ -221,27 +222,68 @@ function renderManagePanel() {
         sim.newEvents.forEach(ev => showSimEvent(sim.match, ev));
         renderPlayers(sim);
         renderLineups(sim);
+        manageOut = manageIn = null;
+        renderManagePanel();
     };
+    setText('manage-title', s.team.name + (s.onPitch.length === 11 ? '' : ' · ' + sim.shapeLabel(side)));
     const left = MAX_SUBS - s.subsUsed;
-    setText('manage-subs-left', `(осталось ${left} из ${MAX_SUBS})`);
-    const row = (p, key, selected) => `
-        <div class="tactics-player ${selected ? 'selected' : ''}" data-key="${key}">
-            <span class="tp-slot">${p.position}</span><span class="tp-num">${p.number}</span>
-            <span class="tp-name">${p.name}${p.yellow ? ' 🟨' : ''}${bestSkillTag(p)}</span>
-            <span class="tp-fitness"><span style="width:${Math.round(p.fitness)}%;background:${fitnessColor(p.fitness)}"></span></span>
-            <span class="tp-rating">${Math.round(effectiveRating(p, p.position))}</span>
-        </div>`;
-    $('manage-out').innerHTML = s.onPitch.map(p => row(p, `o${p.number}`, manageOut === p.number)).join('');
-    $('manage-in').innerHTML = s.bench.length
-        ? s.bench.map(p => row({ ...p, position: p.natPos }, `i${p.number}`, manageIn === p.number)).join('')
-        : '<div class="muted">Скамейка пуста</div>';
-    document.querySelectorAll('#manage-overlay .tactics-player').forEach(el => el.onclick = () => {
-        const num = Number(el.dataset.key.slice(1));
-        if (el.dataset.key[0] === 'o') manageOut = manageOut === num ? null : num;
-        else manageIn = manageIn === num ? null : num;
+    setText('manage-subs-left', `замен ${left} из ${MAX_SUBS}`);
+    const local = v => side === 'team2' ? 100 - v : v;
+    const slot = p => [p.position, local(p.baseX), local(p.baseY)];
+    const lineup = [...s.onPitch].sort((a, b) => local(a.baseX) - local(b.baseX));
+    const slots = lineup.map(slot);
+    const positions = coachPositions(slots);
+    const out = lineup.find(p => p.number === manageOut);
+    const swap = lineup.find(p => p.number === manageIn);
+    const reserve = s.bench.find(p => p.number === manageIn);
+    const pitch = $('manage-out');
+    const kit = getTeamColors(s.team);
+    pitch.style.setProperty('--coach-kit', kit.primary);
+    pitch.style.setProperty('--coach-trim', kit.secondary);
+    pitch.style.setProperty('--coach-number', kit.text);
+    pitch.innerHTML = lineup.map((p, i) => {
+        const { x, y, cols } = positions[i];
+        const [pos, depth, width] = slots[i];
+        const wing = width <= 25 ? 'Л' : width >= 75 ? 'П' : '';
+        const label = pos === 'GK' ? 'ВР' : pos === 'DEF' ? (wing || 'Ц') + 'З'
+            : pos === 'FWD' ? (wing ? wing + 'В' : 'ЦН')
+            : wing ? wing + 'П' : depth <= 32 ? 'ОП' : depth >= 43 ? 'АП' : 'ЦП';
+        const title = escapeHtml(`${p.name} · ${label} · силы ${Math.round(p.fitness)}%`);
+        return `<button type="button" data-num="${p.number}" data-pos="${pos}" aria-pressed="${p === out || p === swap}"
+            style="left:${x}%;top:${y}%;width:${Math.min(31, 94 / cols)}%" title="${title}" aria-label="${title}">
+            <b>${p.number}</b><span>${escapeHtml(shortName(p.name))}</span>
+            <small>${label} · ${Math.round(effectiveRating(p, pos, width))}${p.yellow ? ' 🟨' : ''}</small>
+            <i style="width:${p.fitness * .65}%;background:${fitnessColor(p.fitness)}"></i></button>`;
+    }).join('');
+    pitch.querySelectorAll('button').forEach(el => el.onclick = () => {
+        const n = Number(el.dataset.num);
+        if (!out || out.number === n || out.position === 'GK' || el.dataset.pos === 'GK' || reserve) {
+            manageOut = out?.number === n ? null : n;
+            manageIn = null;
+        } else manageIn = manageIn === n ? null : n;
         renderManagePanel();
     });
-    $('btn-manage-sub').disabled = !(manageOut && manageIn && left > 0);
+    const bench = s.bench.filter(p => !s.appeared.has(p.number));
+    if (out) bench.sort((a,b) => compareLineupCandidates(a,b,slot(out)));
+    const natural = { GK: 'ВР', DEF: 'ЗАЩ', MID: 'ПЗ', FWD: 'НАП' };
+    $('manage-in').innerHTML = bench.map(p => {
+        const rating = out && sim.canSubstitute(side, out, p) ? effectiveRating(p, out.position, out.baseY) : effectiveRating(p, p.natPos);
+        return `<button type="button" data-num="${p.number}" aria-pressed="${p === reserve}" ${sim.canSubstitute(side, out, p) ? '' : 'disabled'}>
+            <small>${natural[p.natPos]}</small><span>${escapeHtml(p.name)}</span><small>${Math.round(p.fitness)}%</small><b>${Math.round(rating)}</b></button>`;
+    }).join('') || 'Скамейка пуста';
+    $('manage-in').querySelectorAll('button').forEach(el => el.onclick = () => {
+        const n = Number(el.dataset.num);
+        manageIn = manageIn === n ? null : n;
+        renderManagePanel();
+    });
+    setText('manage-used', s.subbedOff.length ? 'Заменены · ' + s.subbedOff.map(p => shortName(p.name)).join(', ') : '');
+    setText('manage-choice', !out ? 'Выберите игрока на поле'
+        : swap ? `${out.name} ⇄ ${swap.name}`
+        : reserve ? `${out.name} → ${reserve.name}`
+        : out.name + ' · ' + Math.round(out.fitness) + '% · ' + (out.position === 'GK' ? (bench.some(p => sim.canSubstitute(side, out, p)) ? 'Выберите запасного вратаря' : 'Замена недоступна')
+            : left ? 'Выберите запасного или второго на поле' : 'Выберите второго на поле'));
+    setText('btn-manage-sub', swap ? 'Поменять местами' : 'Заменить');
+    $('btn-manage-sub').disabled = !swap && !sim.canSubstitute(side, out, reserve);
     $('manage-autosubs').checked = s.autoSubs;
 }
 
@@ -249,7 +291,7 @@ function doManualSub() {
     const sim = currentSim;
     const side = userSide(sim.match);
     sim.newEvents = [];
-    if (sim.manualSubstitute(side, manageOut, manageIn)) {
+    if (sim.swapPositions(side, manageOut, manageIn) || sim.manualSubstitute(side, manageOut, manageIn)) {
         sim.newEvents.forEach(ev => showSimEvent(sim.match, ev));
         renderPlayers(sim);
         renderLineups(sim);
@@ -598,6 +640,7 @@ function startSimulation(m) {
 
     function step() {
         if (shotMapSim !== sim) { shotMapSim = sim; lastRenderedShotCount = 0; }
+        const previousMinute = sim.minute;
         const events = sim.step();
         let lineupChanged = false;
         const ms = getMatchInterval();
@@ -632,7 +675,7 @@ function startSimulation(m) {
         });
         if (lineupChanged) { renderPlayers(sim); renderSubstitutions(sim); updateLivePlayerChances(sim); }
         if (!sim.isOver && sim.minute % 3 === 0) offerAnalystHint(sim);
-        if (!sim.isOver && !sim.plus && [15, 30, 60, 75].includes(sim.minute)) later(() => showStatsPlate(sim), ms * 0.3); // плашка статистики
+        if (sim.minute !== previousMinute && !sim.isOver && !sim.plus && [15, 30, 60, 75].includes(sim.minute)) later(() => showStatsPlate(sim), ms * 0.3); // плашка статистики
         const detailPeriod = ms < 250 ? 15 : 5;
         if (!sim.isOver && sim.minute % detailPeriod === 0) renderPassMap(sim); // на высокой скорости не перерисовываем тяжёлую карту каждые полсекунды
         if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
@@ -731,6 +774,7 @@ function startSimulation(m) {
     isPaused = false;
     if (userSide(m)) {
         $('btn-manage-match').style.display = 'flex';
+        $('btn-fs-manage').hidden = false;
         $('match-actions').hidden = false;
     }
     $('btn-pause-match').style.display = 'flex';
@@ -879,7 +923,7 @@ function initMatchScreen() {
     document.querySelector('#screen-match .btn-back').onclick = async () => {
         if (await confirmMatchExit()) openDashboard();
     };
-    $('btn-manage-match').onclick = openManagePanel;
+    $('btn-fs-manage').onclick = $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;
     $('btn-highlights').onclick = () => openMatchReplay(highlights.goals);
     $('btn-broadcast-moments').onclick = () => setBroadcastMoments($('broadcast-moments').hidden);
@@ -1105,6 +1149,9 @@ function updateFullscreenControls() {
     const on = isFieldFullscreen();
     const box = fieldBox();
     box?.classList.toggle('fs-on', on);
+    const panel = $('manage-overlay');
+    if (on && panel.parentElement !== box) box.append(panel);
+    if (!on && panel.parentElement === box) document.body.append(panel);
     document.body.classList.toggle('fs-lock', box?.classList.contains('pseudo-fs') || false);
     $('btn-broadcast-moments').hidden = !on;
     if (!on) setBroadcastMoments(false);

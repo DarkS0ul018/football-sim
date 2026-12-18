@@ -134,20 +134,24 @@ function showTeamSelect(settings, pool, firstPick = null) {
         : 'Вы будете управлять только ею: состав, тактика, решения по ходу матча.';
 
     const list = $('team-select-list');
-    list.innerHTML = '';
-    careerTeamsPool.forEach(teamData => {
-        const card = document.createElement('div');
-        const taken = firstPick === teamData.name;
-        card.className = `team-select-card ${taken ? 'taken' : ''}`;
-        card.innerHTML = `<span class="team-emoji">${crestHtml(teamData, 'lg')}</span><h3>${teamData.name}</h3><div class="rating">Рейтинг: ${teamData.rating}</div>${taken ? '<div class="duo-tag p1">Игрок 1</div>' : ''}`;
-        if (taken) { list.appendChild(card); return; }
-        card.onclick = () => {
-            list.querySelectorAll('.team-select-card').forEach(c => c.classList.remove('selected'));
+    function renderChoices() {
+        const choices = filteredTeams('career', careerTeamsPool);
+        list.innerHTML = choices.map(t => {
+            const taken = firstPick === t.name;
+            return `<button type="button" class="team-select-card ${taken ? 'taken' : ''} ${pickedTeamName === t.name ? 'selected' : ''}"
+                data-name="${escapeHtml(t.name)}" ${taken ? 'disabled' : ''}>
+                <span class="team-emoji">${crestHtml(t, 'lg')}</span><h3>${escapeHtml(t.name)}</h3>
+                <span class="picker-meta">${escapeHtml(t.country)}</span><div class="rating">Рейтинг: ${t.rating}</div>
+                ${taken ? '<div class="duo-tag p1">Игрок 1</div>' : ''}</button>`;
+        }).join('') || '<div class="muted">Ничего не найдено</div>';
+        list.querySelectorAll('.team-select-card:not(:disabled)').forEach(card => card.onclick = () => {
+            list.querySelector('.selected')?.classList.remove('selected');
             card.classList.add('selected');
-            pickedTeamName = teamData.name;
-        };
-        list.appendChild(card);
-    });
+            pickedTeamName = card.dataset.name;
+            btn.textContent = pickedTeamName + ' · Далее →';
+        });
+        list.appendChild(btn);
+    }
 
     const btn = document.createElement('button');
     btn.className = 'btn-primary btn-glow';
@@ -159,7 +163,8 @@ function showTeamSelect(settings, pool, firstPick = null) {
         const picks = step === 2 ? [firstPick, pickedTeamName] : [pickedTeamName];
         startTournament(settings, trimPool(careerTeamsPool, picks, settings.count), step === 2 ? picks : pickedTeamName);
     };
-    list.appendChild(btn);
+    initTeamFilters('career', careerTeamsPool, renderChoices);
+    renderChoices();
     showScreen('teamSelect');
 }
 

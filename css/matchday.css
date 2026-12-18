@@ -187,3 +187,63 @@ body .primary-nav button.active, body .mobile-nav button.active {
 .pc-traits > h4 { margin-bottom: 6px; }
 .pc-traits .pc-skills { margin-bottom: 8px; }
 .pc-traits small { line-height: 1.4; }
+
+/* Пауза. Одна ориентация поля для обеих команд. */
+.broadcast:not(.fs-on) #btn-fs-manage, #btn-fs-manage[hidden] { display: none; }
+#manage-overlay { color: var(--text); padding: 8px; }
+#manage-overlay .overlay-panel { max-width: 910px; max-height: calc(100dvh - 16px); padding: 14px 16px 0; overscroll-behavior: contain; }
+.manage-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.manage-header label { display: flex; align-items: center; gap: 8px; }
+.manage-header h2 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+#manage-formation { min-width: 112px; }
+#manage-out { height: clamp(390px,52vh,500px); }
+#manage-out button { gap: 1px; grid-template-columns: minmax(0,1fr); }
+#manage-out button b { width: 29px; height: 29px; margin-bottom: 3px; }
+#manage-out button i { height: 3px; border-radius: 2px; box-shadow: 0 0 1px #000; }
+#manage-out { --success: #82fbaa; --gold: #ffe478; --highlight: #ff917a; }
+#manage-out small { color: #fff; font: 700 11px var(--font-body); text-shadow: 0 1px 3px #031c19; }
+#manage-in { display: grid; gap: 4px; margin: 8px 0; }
+#manage-in button {
+    display: grid; grid-template-columns: 35px minmax(0,1fr) 42px 25px; align-items: center; text-align: left;
+    background: var(--surface); color: var(--text); padding: 6px; border: 1px solid var(--line); border-radius: 8px;
+    min-height: 39px; font-size: .85rem; cursor: pointer; overflow-wrap: anywhere;
+}
+#manage-in button:disabled { cursor: default; opacity: .88; }
+#manage-in button small { color: var(--text-2); }
+#manage-in button:not(:disabled) { background: var(--surface-2); }
+#manage-in button:is([aria-pressed=true],:hover:not(:disabled)) { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+#manage-used { font-size: .82rem; margin-top: 6px; color: var(--text-2); }
+#manage-overlay summary { cursor: pointer; font-weight: 700; padding-block: 8px; }
+#manage-overlay .style-buttons { margin-top: 10px; }
+#manage-overlay .manage-section { margin: 0; }
+.manage-footer {
+    display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; font-size: .88rem;
+    position: sticky; z-index: 3; bottom: 0; border-top: 1px solid var(--line); background: var(--surface); padding: 10px 0;
+}
+#manage-overlay .manage-footer button { font-size: .9rem; width: auto; margin: 0; padding: 10px 16px; }
+@media (max-width: 720px) {
+    #manage-overlay .overlay-panel { padding: 10px 9px 0; }
+    #manage-overlay .manage-subs { grid-template-columns: minmax(0,1fr); }
+    #manage-out { height: 378px; }
+    #manage-out button span { font-size: .69rem; }
+    #manage-out button small { font-size: 10px; }
+    .manage-header label { display: grid; gap: 2px; font-size: .78rem; }
+    .manage-footer { grid-template-columns: 1fr 1fr; gap: 4px; font-size: .8rem; }
+    #manage-choice { grid-column: 1 / -1; }
+    #manage-overlay .manage-footer button { padding: 8px 4px; font-size: .82rem; }
+}
+
+.team-filters { display: flex; flex: 1 1 480px; gap: 8px; flex-wrap: wrap; }
+.team-filters > :is(input, select) { flex: 1 1 135px; min-width: 0; width: auto; font-size: .88rem; padding: 9px; }
+.team-filters [hidden] { display: none; }
+#career-filters { margin-bottom: 16px; }
+#team-select-list .team-select-card { color: var(--text); font-family: inherit; }
+@media (max-width: 700px), (max-height: 580px) {
+    #screen-picker .picker-toolbar { position: static; gap: 8px; }
+    #picker-search, #career-search { flex-basis: 100%; }
+    .team-filters > select { font-size: .8rem; padding: 8px 4px; flex-basis: 110px; }
+}
+
+#series-filters { margin: 0 0 10px; }
+#series-search { flex-basis: 100%; }
+.series-pick-list .series-pick-item { flex-shrink: 0; overflow-wrap: anywhere; }

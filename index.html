@@ -316,7 +316,7 @@
                     <button class="style-btn" data-league="world">🌍 Европа</button>
                     <button class="style-btn" data-league="russia">🇷🇺 РПЛ</button>
                 </div>
-                <input type="text" id="picker-search" placeholder="Поиск клуба">
+                <div class="team-filters" id="picker-filters"></div>
                 <div class="picker-actions">
                     <button id="btn-picker-random" class="btn-secondary">🎲 Добрать случайно</button>
                     <button id="btn-picker-strongest" class="btn-secondary">⭐ Сильнейшие</button>
@@ -342,6 +342,7 @@
                 <h1>Выберите команду</h1>
                 <p class="subtitle">Вы будете управлять только ею: состав, тактика, решения по ходу матча.</p>
             </div>
+            <div class="team-filters" id="career-filters"></div>
             <div id="team-select-list" class="team-grid"></div>
             <button id="btn-back-setup" class="btn-secondary">← Назад</button>
         </section>
@@ -545,6 +546,7 @@
                                 <button id="btn-sim-match" type="button" class="broadcast-start"><span aria-hidden="true">▶</span> Начать матч</button>
                                 <button id="btn-instant-match" type="button">Быстрый результат</button>
                                 <button id="btn-pause-match" type="button" style="display:none;"><span aria-hidden="true">⏸</span><span class="btn-text">Пауза</span></button>
+                                <button type="button" id="btn-fs-manage" hidden aria-label="Замены и тактика">⇄ Состав</button>
                                 <div class="broadcast-speed">
                                     <button type="button" data-speed-step="-1" aria-label="Уменьшить скорость">−</button>
                                     <label for="match-speed" class="sr-only">Скорость матча</label>
@@ -702,36 +704,30 @@
         <!-- ОКНО: УПРАВЛЕНИЕ ПО ХОДУ МАТЧА -->
         <div id="manage-overlay" class="overlay" style="display:none;">
             <div class="overlay-panel">
-                <h2>Пауза · <span id="manage-minute"></span></h2>
+                <div class="manage-header">
+                    <div><h2 id="manage-title"></h2><span id="manage-minute"></span></div>
+                    <label>Схема <select id="manage-formation"></select></label>
+                </div>
                 <div id="manage-side" class="manage-side" style="display:none"></div>
-                <div class="manage-section">
-                    <h4>Схема</h4>
-                    <select id="manage-formation"></select>
-                </div>
-                <div class="manage-section">
-                    <h4>Стиль игры</h4>
-                    <div class="style-buttons" id="manage-style"></div>
-                </div>
-                <div class="manage-section">
-                    <h4>Линия обороны</h4>
-                    <div class="style-buttons" id="manage-line"></div>
-                </div>
-                <div class="manage-section">
-                    <h4>Замена <span id="manage-subs-left" class="muted"></span></h4>
-                    <div class="manage-subs">
-                        <div>
-                            <div class="muted">Уходит:</div>
-                            <div id="manage-out" class="tactics-list compact"></div>
-                        </div>
-                        <div>
-                            <div class="muted">Выходит:</div>
-                            <div id="manage-in" class="tactics-list compact"></div>
-                        </div>
+                <div class="manage-subs">
+                    <div id="manage-out" class="coach-pitch" aria-label="На поле"></div>
+                    <div>
+                        <h4>Запасные · <span id="manage-subs-left"></span></h4>
+                        <div id="manage-in"></div>
+                        <label class="checkbox-row"><input type="checkbox" id="manage-autosubs"> Автозамены тренера</label>
+                        <div id="manage-used"></div>
                     </div>
-                    <button id="btn-manage-sub" class="btn-secondary" disabled>Провести замену</button>
-                    <label class="checkbox-row"><input type="checkbox" id="manage-autosubs"> Тренерский штаб делает замены сам</label>
                 </div>
-                <button id="btn-manage-resume" class="btn-primary"><span class="btn-text">▶ Продолжить матч</span></button>
+                <details class="manage-section">
+                    <summary>Стиль игры и линия обороны</summary>
+                    <div class="style-buttons" id="manage-style"></div>
+                    <div class="style-buttons" id="manage-line"></div>
+                </details>
+                <div class="manage-footer">
+                    <div id="manage-choice" aria-live="polite"></div>
+                    <button id="btn-manage-sub" class="btn-secondary" disabled>Заменить</button>
+                    <button id="btn-manage-resume" class="btn-primary"><span class="btn-text">▶ Продолжить</span></button>
+                </div>
             </div>
         </div>
 
