@@ -87,5 +87,21 @@ for (const s of [1, 2]) {
     assert.equal(shooter(rebound.frames.at(-1)).x, x(87));
     assert.equal(rebound.frames.at(-1).players.find(p => p.n === 11).x, x(90));
     assert.equal(rebound.label, 'Гол · Добивание');
+    const blocked = game.reconstructGoalFrames([[9, 86, 45], [null, 88, 46, 4], [11, 84, 49]], 'rebound', false, side);
+    const blockerFrame = blocked[1].players.find(p => p.s !== side && p.n === 4);
+    assert.equal(blockerFrame.x, blocked[1].ball.x);
+    assert.equal(blockerFrame.y, blocked[1].ball.y);
+    assert.ok(!blockerFrame.gk);
+    const flight = game.packReplayFrames(frames.map((frame, i) => ({
+        ...frame, ball: { ...frame.ball, height: i ? 0 : 14, bounce: i ? 7 : 0 }
+    })));
+    assert.equal(game.unpackReplayFrames(flight)[0].ball.height, 14);
+    assert.equal(game.unpackReplayFrames(flight)[1].ball.bounce, 7);
+    flight[2] = 'invalid!';
+    assert.equal(game.unpackReplayFrames(flight)[1].ball.bounce, 0);
+    assert.equal(game.bounceHeight(0, 14, 7), 14);
+    assert.equal(game.bounceHeight(.45, 14, 7), 0);
+    assert.equal(game.bounceHeight(1, 14, 7), 0);
+    assert.ok(game.bounceHeight(.63, 0, 7) < game.bounceHeight(.23, 0, 7));
 }
 console.log('Free kick and replay checks passed');

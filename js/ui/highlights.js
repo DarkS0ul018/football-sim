@@ -74,8 +74,13 @@ function legacyGoalPath(type, assisted) {
 }
 
 function reconstructGoalFrames(path, type, assisted, side) {
-    const steps = Array.isArray(path) ? path.slice(0, 10).filter(point => Array.isArray(point) && point.length === 3
-        && (Number.isInteger(point[0]) || (type === 'rebound' && point[0] === null)) && point.slice(1).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) : [];
+    const steps = Array.isArray(path) ? path.slice(0, 10).filter(point => {
+        if (!Array.isArray(point) || !point.slice(1, 3).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) return false;
+        if (Number.isInteger(point[0])) return point.length === 3;
+        // Три значения у старого сейва, четвёртое — номер блокирующего или каркас ворот.
+        return type === 'rebound' && point[0] === null && (point.length === 3 ||
+            (point.length === 4 && (Number.isInteger(point[3]) || point[3] === 'post')));
+    }) : [];
     if (!steps.length) steps.push(...legacyGoalPath(type, assisted));
     const opp = otherSide(side);
     const setup = FORMATIONS['4-3-3'];
@@ -83,18 +88,19 @@ function reconstructGoalFrames(path, type, assisted, side) {
     const actorSlots = [...setup.keys()].slice(-actors.length);
     const scene = [...steps, [null, 100, 50]];
     if (steps.length === 1) scene.unshift(steps[0]);
-    return scene.map(([holder, r, y], frame) => {
+    return scene.map(([holder, r, y, contact], frame) => {
         const players = setup.flatMap(([pos, bx, by], i) => {
             const number = actors[actorSlots.indexOf(i)];
             const actor = number === holder ? [holder, r, y] : number != null
                 ? (scene.slice(0, frame).reverse().find(point => point[0] === number) || steps.find(point => point[0] === number)) : null;
             const x1 = actor ? actor[1] : pos === 'GK' ? bx : clamp(bx + (r - 50) * 0.45, 5, 94);
             const y1 = actor ? actor[2] : by * 0.85 + y * 0.15;
-            const save = pos === 'GK' && holder === null && frame < scene.length - 1;
-            const x2 = save ? 100 - r : pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
+            const block = Number.isInteger(contact) && i === 2;
+            const hit = block || (contact === undefined && pos === 'GK' && holder === null && frame < scene.length - 1);
+            const x2 = hit ? 100 - r : pos === 'GK' ? bx : clamp(bx * 0.58 + (100 - r) * 0.22, 5, 82);
             return [
                 { id: `attack-${i}`, s: side, n: number ?? '', gk: pos === 'GK', x: abs(side, x1), y: y1 },
-                { id: `defend-${i}`, s: opp, n: '', gk: pos === 'GK', x: abs(opp, x2), y: save ? y : pos === 'GK' && frame === scene.length - 1 ? 46 : by }
+                { id: `defend-${i}`, s: opp, n: block ? contact : '', gk: pos === 'GK', x: abs(opp, x2), y: hit ? y : pos === 'GK' && frame === scene.length - 1 ? 46 : by }
             ];
         });
         return { ball: { x: abs(side, r), y }, players };
@@ -119,7 +125,7 @@ function clipPlayer(p, x, y) {
     return { id: playerElId(p), x, y, s: p.side, n: p.number, nm: p.name.split(' ').slice(-1)[0], gk: p.position === 'GK' };
 }
 
-// В сохранение идут только состав кадра и целые координаты (байт на координату).
+// К прежней записи координат добавляем высоту и отскок только там, где они есть.
 const SAVED_REPLAY_FRAMES = 16;
 const SAVED_REPLAY_MOMENTS = 8;
 
@@ -127,16 +133,19 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [];
+    const bytes = [], flight = [];
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
+        flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
             if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
             bytes.push(Math.round(clamp(x, 0, 100)), Math.round(clamp(y, 0, 100)));
         }
     }
-    return [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk)]), btoa(String.fromCharCode(...bytes))];
+    const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk)]), btoa(String.fromCharCode(...bytes))];
+    if (flight.some(Boolean)) data.push(btoa(String.fromCharCode(...flight)));
+    return data;
 }
 
 function unpackReplayFrames(data) {
@@ -150,9 +159,16 @@ function unpackReplayFrames(data) {
     try { bytes = atob(coords); } catch { return null; }
     const length = bytes.length / stride;
     if (!Number.isInteger(length) || length < 2 || length > SAVED_REPLAY_FRAMES || /[^\x00-\x64]/.test(bytes)) return null;
+    let flight = '';
+    if (typeof data[2] === 'string' && data[2].length <= 44) {
+        try {
+            const values = atob(data[2]);
+            if (values.length === length * 2 && !/[^\x00-\x20]/.test(values)) flight = values;
+        } catch { /* Повреждённая высота не мешает восстановить координаты. */ }
+    }
     const point = offset => ({ x: bytes.charCodeAt(offset), y: bytes.charCodeAt(offset + 1) });
     return Array.from({ length }, (_, i) => ({
-        ball: point(i * stride),
+        ball: { ...point(i * stride), height: flight.charCodeAt(i * 2) || 0, bounce: flight.charCodeAt(i * 2 + 1) || 0 },
         players: roster.map(([side, n, gk], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk, ...point(i * stride + (j + 1) * 2) }))
     }));
 }
@@ -365,6 +381,9 @@ function drawReplay(run, fraction) {
         el.style.top = `${a.y + (b.y - a.y) * progress}%`;
     };
     paint(run.ball, from.ball, to.ball);
+    const height = to.ball.bounce ? bounceHeight(progress, from.ball.height || 0, to.ball.bounce)
+        : (from.ball.height || 0) * (1 - progress) + (to.ball.height || 0) * progress;
+    run.ball.style.transform = height > .5 ? `translateY(${-height}px) scale(${1 + height / 45})` : '';
     from.players.forEach((p, i) => {
         const el = run.players.get(p.id);
         if (!el) return;

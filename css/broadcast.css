@@ -452,6 +452,16 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .player[data-action="pass"] { --swing: -39deg; }
     .player[data-action="header"], .player[data-action="block"] { --pose: riseToBall; }
     .player[data-action="dive"] { --pose: keeperReach; }
+    .player[data-action="parry"] { --pose: keeperParry; }
+    .player[data-action="tip"] { --pose: keeperTip; }
+    .player[data-action="low"] { --pose: keeperLow; }
+    .player[data-action="spread"] { --pose: keeperSpread; }
+    .player[data-action="spread"] .pf-leg-l { --swing: 64deg; animation: kickTouch var(--action-time) ease-out; }
+    .player[data-action="spread"] .pf-leg-r { --swing: -64deg; animation: kickTouch var(--action-time) ease-out; }
+    .player[data-action="shield"] { --pose: protectBall; }
+    .player[data-action="shoulder"] { --pose: leanIn; }
+    .player[data-action="trap"] .pf-leg-r { animation: cushionTouch var(--action-time) ease-out; }
+    .player:is([data-action="tip"],[data-action="parry"],[data-action="spread"]) .pf-arm,
     .player[data-action="dive"] .pf-arm, .player[data-action="celebrate"] .pf-arm,
     .player[data-action="catch"] .pf-arm { animation: raiseHands var(--action-time) ease-out; }
     .player[data-action] .pf-arm-l { --raise: 135deg; }
@@ -472,6 +482,13 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 @keyframes riseToBall { 35% { translate: 0 -7px; rotate: 9deg; } 80% { translate: 0 1px; } }
 @keyframes raiseHands { 23%, 74% { transform: rotate(var(--raise)); } }
 @keyframes keeperReach { 28%, 60% { rotate: calc(var(--reaction-dir) * 67deg); translate: 0 2px; } 78% { translate: 0 5px; } }
+@keyframes keeperParry { 28%, 48% { rotate: calc(var(--reaction-dir) * 38deg); translate: 0 -3px; } 76% { translate: 0 2px; } }
+@keyframes keeperTip { 35%, 55% { rotate: calc(var(--reaction-dir) * 32deg); translate: 0 -9px; } 85% { translate: 0 2px; } }
+@keyframes keeperLow { 28%, 65% { rotate: calc(var(--reaction-dir) * 15deg); translate: 0 4px; scale: 1 .76; } }
+@keyframes keeperSpread { 30%, 64% { scale: 1.07 .88; translate: 0 3px; } }
+@keyframes protectBall { 24%, 65% { rotate: calc(var(--reaction-dir) * 17deg); translate: 0 1px; } }
+@keyframes leanIn { 35% { rotate: calc(var(--reaction-dir) * 25deg); } 80% { rotate: calc(var(--reaction-dir) * -10deg); } }
+@keyframes cushionTouch { 18% { transform: rotate(-37deg); } 74% { transform: rotate(12deg); } }
 @keyframes slideChallenge { 28%, 55% { rotate: calc(var(--reaction-dir) * -60deg); translate: 0 5px; } }
 @keyframes regainBalance { 35% { rotate: calc(var(--reaction-dir) * 24deg); translate: 0 2px; } 70% { rotate: calc(var(--reaction-dir) * -12deg); } }
 @keyframes fansRise { 45% { translate: 0 -3px; } }

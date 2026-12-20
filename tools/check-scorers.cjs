@@ -18,6 +18,8 @@ for (const [, file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?
 state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', teamType: 'world' };
 const stats = {}, types = {};
 const moves = {};
+const contacts = { controls: 0, heavy: 0, errors: 0, shields: 0, dispossessed: 0, save: 0, blocked: 0, post: 0, wall: 0 };
+const saves = new Set();
 const actions = { overlaps: 0, cuts: 0, left: 0, right: 0, weak: 0, distance: 0 };
 let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
 const step = MatchSimulation.prototype.step;
@@ -36,10 +38,34 @@ MatchSimulation.prototype.step = function () {
     const goal = events.find(e => e.type === 'goal');
     if (goal) assert.equal(this.nextPossession, otherSide(goal.side));
     const { move, loose, side, end } = this.play || {};
+    const control = this.play?.control;
+    if (control) {
+        contacts.controls++;
+        if (control.heavy) contacts.heavy++;
+        if (control.duel) contacts.shields++;
+        if (control.lost) {
+            assert.equal(this.shotLog.length, before);
+            assert.equal(end.defender, control.marker);
+            assert.ok(control.marker != null);
+            assert.equal(this.nextPossession, this.play.press?.won ? side : otherSide(side));
+            contacts[control.heavy ? 'errors' : 'dispossessed']++;
+        }
+    }
+    if (end?.type === 'save') {
+        saves.add(end.saveStyle);
+        assert.equal(!!(loose || this.play.out), ['tip', 'parry', 'spread'].includes(end.saveStyle)
+            || (end.saveStyle === 'dive' && !!this.play.out));
+        if (end.saveStyle === 'tip') assert.equal(this.play.out.type, 'corner');
+    }
     if (loose) {
-        assert.equal(end.type, 'save');
+        assert.ok(['save', 'blocked', 'post', 'wall'].includes(end.type));
+        contacts[end.type]++;
+        assert.ok(!!loose.contact && loose.contact === end.contact);
+        assert.ok(0 < loose.r && loose.r < 100 && 0 < loose.y && loose.y < 100);
+        assert.ok(this.sides[loose.side].onPitch.some(p => p.number === loose.player));
         assert.ok(!this.play.out && !this.pendingRestart);
-        if (loose.side === side) {
+        if (loose.followUp) {
+            assert.equal(loose.side, side);
             assert.equal(this.pendingRebound, loose);
             secondChances++;
         } else {
@@ -114,7 +140,8 @@ MatchSimulation.prototype.step = function () {
     if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
     if (type === 'rebound') {
         assert.equal(previous.loose, move.loose);
-        assert.equal(previous.end.type, 'save');
+        assert.ok(['save', 'blocked', 'post', 'wall'].includes(previous.end.type));
+        assert.ok(previous.loose.followUp);
         assert.equal(shot.player, previous.loose.player);
         assert.equal(this.minuteLabel(), minute);
         assert.ok(!this.pendingRebound);
@@ -198,7 +225,34 @@ for (const league of ['esp', 'eng', 'ger', 'ita', 'fra']) {
         }
     }
 }
+// Меняем строго один параметр, сохраняя точку приёма и профиль игрока.
+const passer = { name: 'Пасующий', number: 8, position: 'MID', rating: 78 };
+const runner = { name: 'Адресат', number: 9, position: 'FWD', rating: 78, fitness: 100 };
+const defender = { name: 'Опекун', number: 4, position: 'DEF', rating: 78 };
+function receive({ weather = 'clear', receiver = runner, source = passer, distance = 33, gap = 2 } = {}) {
+    const test = {
+        weather, sides: { team2: { style: 'balance' } },
+        defensiveBlock: () => ({ block: new Map([[defender, { r: 75 + gap, y: 45 }]]) })
+    };
+    return MatchSimulation.prototype.receivePass.call(test, 'team1', source, receiver,
+        { r: 75 - distance, y: 45 }, { r: 75, y: 45 }, 'through');
+}
+const baseline = receive().risk;
+assert.ok(receive({ distance: 12 }).risk < baseline);
+assert.ok(receive({ gap: 20 }).risk < baseline);
+assert.ok(receive({ weather: 'rain' }).risk > baseline);
+assert.ok(receive({ receiver: { ...runner, fitness: 30 } }).risk > baseline);
+assert.ok(receive({ receiver: { ...runner, rating: 94 } }).risk < baseline);
+assert.ok(receive({ source: { ...passer, rating: 94 } }).risk < baseline);
+state.settings.simMode = 'random';
+assert.equal(receive({ receiver: { ...runner, rating: 40 } }).risk, receive({ receiver: { ...runner, rating: 99 } }).risk);
+state.settings.simMode = 'realistic';
+console.log('PASS first touch, distance, pressure, weather, fatigue and skill');
 assert.equal(goals, expected);
+console.log(contacts, [...saves]);
+assert.equal(saves.size, 6);
+assert.ok(Object.values(contacts).every(n => n > 0));
+assert.ok(contacts.errors < contacts.heavy && contacts.dispossessed < contacts.shields);
 for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'rebound']) {
     assert.ok(moves[type]?.shots > 0);
     if (type !== 'rebound') assert.ok(moves[type].stopped > 0);

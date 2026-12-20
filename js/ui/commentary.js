@@ -158,11 +158,11 @@ function shotLines(sim, play, side) {
     else if (end.type === 'off') result = cmPick('off', ['Мимо ворот!', 'Удар не в створ.', 'Мяч прошёл рядом с воротами.']);
     else if (end.type === 'save') {
         const g = gk ? gk.name : 'Вратарь';
-        if (play.loose?.side === side) result = `${g} отбивает перед собой, мяч в игре!`;
-        else if (play.loose) {
-            const cover = cmPlayer(sim, play.loose.side, play.loose.player);
-            result = `${g} парирует удар, ${cover?.name || 'защитник'} подбирает мяч.`;
-        } else result = play.out ? `${g} отбивает мяч!` : `${g} забирает мяч!`;
+        result = `${g} ${end.saveText || 'отражает удар'}!`;
+        if (play.loose) {
+            const first = cmPlayer(sim, play.loose.side, play.loose.player);
+            result += play.loose.followUp ? ' Мяч перед воротами!' : ` ${first?.name || 'Игрок'} подбирает мяч.`;
+        }
     }
     // Огромный момент не реализован — комментатор хватается за голову
     if (result && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
@@ -212,7 +212,15 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
     const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
-    if (play?.move?.lost && !play.press) {
+    if (play?.control?.lost) {
+        const c = play.control;
+        const player = cmPlayer(sim, side, c.runner)?.name || 'Игрок';
+        const marker = cmPlayer(sim, otherSide(side), c.marker)?.name || 'Соперник';
+        const text = c.heavy ? `${player} далеко отпускает мяч, ${marker} успевает первым.`
+            : `${player} прикрывает мяч, но ${marker} выигрывает борьбу плечом в плечо.`;
+        cmSay(m, minute, text, { team: sim.sides[otherSide(side)].team, delay: plan.collectionAt ?? plan.total });
+        said = true;
+    } else if (play?.move?.lost && !play.press) {
         const marker = cmPlayer(sim, otherSide(side), play.move.marker);
         const text = end.intercepted ? 'читает передачу и перехватывает мяч' : 'останавливает обводку чистым отбором';
         cmSay(m, minute, `${marker?.name || 'Защитник'} ${text}.`, {
