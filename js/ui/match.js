@@ -18,7 +18,7 @@ let cancelInterlude = null;
 function syncMatchClock() {
     clearTimeout(simulationTimer);
     simulationTimer = null;
-    if (simStep && !isPaused && !replayPaused && !interludeOn && !celebrating && !document.hidden) {
+    if (simStep && !isPaused && !replayPaused && !interludeOn && !celebrating && !pitch.restart && !document.hidden) {
         simulationTimer = setTimeout(() => {
             simulationTimer = null;
             simStep?.();
@@ -86,6 +86,8 @@ function stopMatchTimers() {
     pendingTimers.clear();
     cancelInterlude?.();
     cancelPitchWalkout();
+    pitch.restart = null;
+    for (const id of ['touch-squad','btn-manage-match','btn-fs-manage']) $(id).disabled = false;
     isPaused = false;
     replayPaused = false;
     interludeOn = false;
@@ -177,7 +179,7 @@ function resumeAfterReplay() {
 let manageOut = null, manageIn = null;
 
 function openManagePanel() {
-    if (!simStep || !currentSim || currentSim.isOver || !userSide(currentSim.match) || interludeOn || replayPaused) return;
+    if (!simStep || !currentSim || pitch.restart || currentSim.isOver || !userSide(currentSim.match) || interludeOn || replayPaused) return;
     isPaused = true;
     syncMatchClock();
     setPauseLabel(true);
@@ -326,7 +328,7 @@ function setMatchInProgress(inProgress) {
 }
 
 const BROADCAST_PHASES = {
-    preview: 'До матча', walkout: 'Выход команд', live: 'В эфире', paused: 'Пауза', replay: 'Повтор',
+    restart: 'Розыгрыш с центра', preview: 'До матча', walkout: 'Выход команд', live: 'В эфире', paused: 'Пауза', replay: 'Повтор',
     break: 'Перерыв', extra: 'Доп. время', 'leg-break': 'Между матчами', penalties: 'Пенальти', finished: 'Матч окончен'
 };
 let broadcastPhase = 'preview';
@@ -633,9 +635,7 @@ function startSimulation(m) {
         setBroadcastPhase('live');
         commentKickoff(m, sim);
         if (sim.derby) later(() => showPitchBanner(`🔥 ${sim.derby}`), 600);
-        playSound('whistle-long');
-        nextMatchBeat = performance.now() + getMatchInterval();
-        releaseMatch();
+        startCenterRestart(sim, sim.firstKick);
     }
 
     // Удар получает несколько тактов на показ; состояние матча не продвигается раньше анимации.
@@ -644,6 +644,11 @@ function startSimulation(m) {
     const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'blocked', 'penalty-goal', 'penalty-miss'];
 
     function step() {
+        // Не симулируем следующую минуту раньше контакта мяча с воротами.
+        if (pitch.path.length) {
+            nextMatchBeat = performance.now() + 16;
+            return;
+        }
         if (shotMapSim !== sim) { shotMapSim = sim; lastRenderedShotCount = 0; }
         const previousMinute = sim.minute;
         const events = sim.step();
@@ -666,7 +671,7 @@ function startSimulation(m) {
 
         events.forEach(ev => {
             if (ev.lineupChanged) lineupChanged = true;
-            if (ev.type === 'half' || (ms >= 250 && (ev.type === 'card-red' || ev.type === 'card-yellow'))) playSound('whistle-short');
+            if (ms >= 250 && (ev.type === 'card-red' || ev.type === 'card-yellow')) playSound('whistle-short');
             if (ev.type === 'card-red' || ev.type === 'card-yellow') later(() => { showCardAnim(ev); crowdBoo(ev.type === 'card-red' ? 1.5 : 0.7); }, ms * 0.7);
             else if (ev.type === 'foul' && ms >= 250) later(() => playSound('whistle-short'), ms * 0.6);
             if (ev.type === 'stoppage') later(() => showAddedBoard(ev.added), 80);
@@ -719,7 +724,7 @@ function startSimulation(m) {
         // Перерыв и доп. время — заставка со счётом и статистикой
         if (brk && !hasPenalty) {
             holdMatch();
-            later(() => showBreak(brk, sim), ms * span * 0.9);
+            later(() => showBreak(brk, sim), Math.max(ms * span * .9, goalDelay + 100));
         }
         commentMinute(m, sim, events, plan, ms, span); // остальное в ленте — словами комментатора
         crowdIntensity(sim);
@@ -741,19 +746,19 @@ function startSimulation(m) {
     }
 
     function showBreak(event, playedSim) {
+        flushPendingPath();
         setBroadcastPhase('break');
         playSound('whistle-long');
         showInterlude(/^Перерыв/.test(event.text) ? halftimeHtml(m, playedSim) : extraTimeHtml(m, playedSim), 6000, () => {
-            pitchKickoff(true);
-            playSound('whistle-long');
             setBroadcastPhase(playedSim.phase === 'extra' ? 'extra' : 'live');
-            releaseMatch();
+            startCenterRestart(playedSim, playedSim.periodKick);
         });
     }
 
     function finishLeg(lastSim, delay) {
         holdMatch();
         later(() => {
+            flushPendingPath();
             updateScoreboard(m);
             playSound('whistle-end');
             stopCrowd();
@@ -1036,7 +1041,7 @@ function scoreHeadHtml(m, t1, t2, note = '') {
 }
 
 function halftimeHtml(m, sim) {
-    return `<div class="il-kicker">Перерыв</div>${scoreHeadHtml(m, sim.score.t1, sim.score.t2, "1-й тайм")}${goalsListHtml(sim)}${statsLineHtml(sim)}${halftimeMapsHtml(sim)}`;
+    return `<div class="il-kicker">Перерыв</div>${scoreHeadHtml(m, sim.score.t1, sim.score.t2, sim.phase === 'extra' ? '105 минут' : '1-й тайм')}${goalsListHtml(sim)}${statsLineHtml(sim)}${halftimeMapsHtml(sim)}`;
 }
 
 function extraTimeHtml(m, sim) {
@@ -1051,6 +1056,21 @@ function legBreakHtml(m, sim) {
 }
 
 // Празднование гола: живой матч ждёт, пока игроки радуются (пауза пользователя и заставки важнее)
+function startCenterRestart(sim, side, celebrate = 0) {
+    const buttons = ['touch-squad','btn-manage-match','btn-fs-manage'].map($);
+    buttons.forEach(b => b.disabled = true);
+    pitch.msPerMinute = getMatchInterval();
+    pitch.restart = { side, celebrate, elapsed: 0, done() {
+        buttons.forEach(b => b.disabled = false);
+        if (!simStep || currentSim !== sim) return;
+        setBroadcastPhase(sim.phase === 'extra' ? 'extra' : 'live');
+        nextMatchBeat = performance.now() + Math.min(280, getMatchInterval());
+        releaseMatch();
+    }};
+    setBroadcastPhase('restart');
+    syncMatchClock();
+}
+
 function holdForCelebration(ms) {
     if (!simStep || interludeOn || celebrating) return;
     celebrating = true;

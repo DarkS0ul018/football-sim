@@ -28,6 +28,13 @@ function competitionOfSettings(settings) {
     return historyCompetition({ format: formatLabel(settings) });
 }
 
+function archiveCompetitionKey(entry) {
+    const id = historyCompetition(entry);
+    const title = HISTORY_COMPETITIONS[id] || String(entry.format || '').replace(/^[^\p{L}\p{N}]+/u, '')
+        .split(',')[0].replace(/\s*·\s*сезон\s+\d+.*$/iu, '').trim() || 'Свой турнир';
+    return { brand: id || 'custom', tournament: id || `custom:${title}`, title };
+}
+
 function archiveSeason(entry) {
     const format = String(entry.format || '');
     const range = `${format} ${entry.editionSeason || ''}`.match(/\b((?:19|20)\d{2}\/\d{2}(?:\d{2})?)\b/)?.[1];
@@ -71,8 +78,9 @@ function recordTournamentInHall(champion) {
     const hall = readHall();
 
     const players = Object.values(playerStats);
-    const top = [...players].sort((a, b) => b.goals - a.goals)[0];
-    const topTeam = top && getTeamById(top.teamId);
+    const top = allTimeLeaders({ players }, 'goals', 1)[0];
+    const assist = allTimeLeaders({ players }, 'assists', 1)[0];
+    const teams = new Map([...state.teams, ...(state.extraTeams || [])].map(t => [t.id, t.name]));
     let runnerUp = null;
     if (state.settings.mode === 'league') runnerUp = sortGroup([...state.teams])[1];
     else {
@@ -80,7 +88,9 @@ function recordTournamentInHall(champion) {
         if (final) runnerUp = final.winner === final.team1 ? final.team2 : final.team1;
     }
 
+    hall.nextEdition = (Number(hall.nextEdition) || hall.tournaments.length) + 1;
     hall.tournaments.unshift({
+        editionId: hall.nextEdition,
         date: new Date().toLocaleDateString('ru-RU'),
         format: formatLabel(state.settings),
         competitionId: competitionOfSettings(state.settings),
@@ -92,7 +102,8 @@ function recordTournamentInHall(champion) {
         champion: teamRef(champion),
         runnerUp: teamRef(runnerUp),
         bronze: teamRef(state.matches.find(match => match.isThirdPlace)?.winner),
-        topScorer: top && top.goals ? { name: top.name, team: topTeam ? topTeam.name : '', goals: top.goals } : null,
+        topScorer: top && top.goals ? { name: top.name, team: teams.get(top.teamId) || '', goals: top.goals } : null,
+        topAssist: assist ? { name: assist.name, team: teams.get(assist.teamId) || '', assists: assist.assists } : null,
         userTeam: isCareer() && state.userTeam ? teamRef(state.userTeam) : null
     });
     const edition = hall.tournaments[0];
@@ -102,7 +113,6 @@ function recordTournamentInHall(champion) {
     const names = hall.playerIndex ||= [];
     const ids = new Map(names.map(([name, team], i) => [name + '|' + team, i]));
     const lines = edition.lines = [];
-    const teams = new Map([...state.teams, ...(state.extraTeams || [])].map(t => [t.id, t.name]));
     for (const p of players) {
         if (!p.matches && !p.goals && !p.assists) continue;
         const team = teams.get(p.teamId) || '';
@@ -111,11 +121,15 @@ function recordTournamentInHall(champion) {
         lines.push(ids.get(key), p.goals || 0, p.assists || 0, p.matches || 0, p.motm || 0);
     }
 
-    // Суммы ранних версий относятся ко всему архиву. Добавляем к ним только
-    // выпуски, вышедшие за лимит истории, чтобы не считать один сезон дважды.
+    // За пределами подробной истории оставляем отдельные суммы по турнирам.
+    // Старое hall.players не содержит разбивки по соревнованиям.
     while (hall.tournaments.length > HALL_LIMIT) {
         const old = hall.tournaments.pop();
-        addHallPlayers(hall.players ||= {}, hall.playerIndex, old);
+        if (!Array.isArray(old.lines)) continue;
+        const { tournament, title } = archiveCompetitionKey(old);
+        const bucket = (hall.retired ||= {})[tournament] ||= { title, count: 0, players: {} };
+        bucket.count++;
+        addHallPlayers(bucket.players, hall.playerIndex, old);
     }
     hall.titles ||= {};
     hall.titles[champion.name] = (hall.titles[champion.name] || 0) + 1;
@@ -174,6 +188,12 @@ function addHallPlayers(players, names, edition, visit) {
 function combinedHallPlayers(hall) {
     const players = Object.create(null);
     for (const [key, p] of Object.entries(hall.players || {})) players[key] = { ...p };
+    for (const bucket of Object.values(hall.retired || {})) {
+        for (const [key, row] of Object.entries(bucket.players)) {
+            const p = players[key] ||= { name: row.name, team: row.team };
+            for (const k of ['goals', 'assists', 'matches', 'motm', 'tournaments', 'titles']) p[k] = (p[k] || 0) + row[k];
+        }
+    }
     for (const edition of hall.tournaments) addHallPlayers(players, hall.playerIndex, edition);
     return players;
 }
@@ -182,5 +202,7 @@ function combinedHallPlayers(hall) {
 function allTimeLeaders(hall, by = 'goals', n = 10) {
     const val = p => by === 'total' ? p.goals + p.assists : p[by];
     const players = hall.tournaments ? combinedHallPlayers(hall) : hall.players;
-    return Object.values(players || {}).filter(p => val(p) > 0).sort((a, b) => val(b) - val(a) || b.matches - a.matches).slice(0, n);
+    return Object.values(players || {}).filter(p => val(p) > 0).sort((a, b) => val(b) - val(a)
+        || (by === 'goals' ? b.assists - a.assists : b.goals - a.goals)
+        || a.matches - b.matches || a.name.localeCompare(b.name, 'ru')).slice(0, n);
 }

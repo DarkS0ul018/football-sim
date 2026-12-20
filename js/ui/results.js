@@ -9,8 +9,8 @@ function calculateTournamentAwards() {
 
     return {
         bestPlayer: best(p => p.goals + p.assists),
-        topScorer: best(p => p.goals, players.filter(p => p.goals > 0)),
-        topAssister: best(p => p.assists, players.filter(p => p.assists > 0)),
+        topScorer: allTimeLeaders({ players }, 'goals', 1)[0] || null,
+        topAssister: allTimeLeaders({ players }, 'assists', 1)[0] || null,
         bestAttack: [...playedTeams].sort((a, b) => b.stats.gf - a.stats.gf)[0] || null,
         bestDefense: [...playedTeams].sort((a, b) => a.stats.ga / a.stats.played - b.stats.ga / b.stats.played)[0] || null
     };

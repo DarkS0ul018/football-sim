@@ -1,17 +1,30 @@
 // Общие фильтры и оформление истории турниров и трофейной комнаты.
 function archiveRecord(entry) {
-    const id = historyCompetition(entry);
-    const title = HISTORY_COMPETITIONS[id] || String(entry.format || '').replace(/^[^\p{L}\p{N}]+/u, '')
-        .split(',')[0].replace(/\s*·\s*сезон\s+\d+.*$/iu, '').trim() || 'Свой турнир';
-    return { entry, brand: id || 'custom', tournament: id || `custom:${title}`, title, season: archiveSeason(entry) };
+    return { entry, ...archiveCompetitionKey(entry), season: archiveSeason(entry) };
 }
 
-function filterArchive(records, selection) {
-    const tournaments = [...new Map(records.map(r => [r.tournament, r.title]))].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+function filterArchive(records, selection, retired = {}) {
+    const options = Object.entries(retired).map(([key, data]) => [key, data.title]);
+    const tournaments = [...new Map([...options, ...records.map(r => [r.tournament, r.title])])].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
     if (!tournaments.some(([key]) => key === selection.tournament)) selection.tournament = '';
-    const entries = records.filter(r => !selection.tournament || r.tournament === selection.tournament);
+    let entries = records.filter(r => !selection.tournament || r.tournament === selection.tournament);
+    // В разных карьерах есть свои сезоны №1. Одиночные турниры часто
+    // заканчиваются даже в один день. Разделяем их только внутри турнира.
+    if (selection.tournament) {
+        const counts = new Map();
+        for (const { season } of entries) counts.set(season.key, (counts.get(season.key) || 0) + 1);
+        entries = entries.map((record, i) => {
+            const { entry, season } = record;
+            const standalone = season.key.startsWith('completed:') || season.key === 'unknown';
+            if (!standalone && counts.get(season.key) === 1) return record;
+            const n = entries.length - i + (retired[selection.tournament]?.count || 0);
+            const key = entry.editionId ? 'run:' + entry.editionId : 'legacy:' + n;
+            const label = [standalone ? 'Розыгрыш' : season.label, '№' + n, entry.champion?.name, entry.date].filter(Boolean).join(' · ');
+            return { ...record, season: { key, label, order: season.order, n } };
+        });
+    }
     const seasons = [...new Map(entries.map(r => [r.season.key, r.season])).values()]
-        .sort((a, b) => b.order - a.order || a.label.localeCompare(b.label, 'ru'));
+        .sort((a, b) => b.order - a.order || (b.n || 0) - (a.n || 0) || a.label.localeCompare(b.label, 'ru'));
     if (!seasons.some(s => s.key === selection.season)) selection.season = '';
     const shown = entries.filter(r => !selection.season || r.season.key === selection.season);
     const select = (field, label, all, options) => `<label class="archive-filter"><span>${label}</span>
@@ -31,19 +44,27 @@ function archiveRecordHeading(record) {
     const { entry, brand, title, season } = record;
     return `<span class="competition-mark" aria-hidden="true">${homeCompetitionMark(brand)}</span>
         <span class="archive-name"><b>${escapeHtml(title)}</b>
-        <small>${escapeHtml(season.label)}${entry.date ? ` · ${escapeHtml(entry.date)}` : ''}</small></span>`;
+        <small>${escapeHtml(season.label)}${entry.date && !season.n ? ` · ${escapeHtml(entry.date)}` : ''}</small></span>`;
 }
 
 function archiveTeamLabel(team) {
     return `${crestHtml(team)} <span class="team-label-name">${escapeHtml(team.name)}</span>`;
 }
 
-function archiveRecordDetails({ entry }) {
+function archiveRecordDetails({ entry }, names) {
+    // Старые выпуски уже хранят передачи по игрокам, но без имени лидера.
+    let assist = entry.topAssist;
+    if (assist === undefined && names && entry.lines) {
+        const players = Object.create(null);
+        addHallPlayers(players, names, entry);
+        assist = allTimeLeaders({ players }, 'assists', 1)[0];
+    }
     const rows = [
         ['Чемпион', entry.champion && archiveTeamLabel(entry.champion)],
         ['Второе место', entry.runnerUp && archiveTeamLabel(entry.runnerUp)],
         ['Третье место', entry.bronze && archiveTeamLabel(entry.bronze)],
         ['Бомбардир', entry.topScorer && `${escapeHtml(entry.topScorer.name)} · Голы ${Number(entry.topScorer.goals) || 0}`],
+        ['Ассистент', assist && `${escapeHtml(assist.name)} · Передачи ${Number(assist.assists) || 0}`],
         ['Ваша команда', entry.userTeam && archiveTeamLabel(entry.userTeam)]
     ];
     return `<dl class="archive-facts">${rows.filter(([, value]) => value).map(([label, value]) =>
@@ -54,6 +75,7 @@ function bindArchiveFilters(root, selection, render) {
     root.querySelectorAll('[data-archive-filter]').forEach(select => {
         select.onchange = () => {
             const field = select.dataset.archiveFilter;
+            if (field === 'tournament') selection.season = '';
             selection[field] = select.value;
             render();
             root.querySelector(`[data-archive-filter="${field}"]`)?.focus({ preventScroll: true });
@@ -69,6 +91,10 @@ function archiveTotals(hall, shown, selection) {
         return { titles, byCompetition, bigWins, highScoring, bestSeasons, records, players: combinedHallPlayers(hall), old: [] };
     }
     const players = Object.create(null);
+    const earlier = !selection.season && hall.retired?.[selection.tournament];
+    if (earlier) {
+        for (const [key, row] of Object.entries(earlier.players)) players[key] = { ...row };
+    }
     const titles = Object.create(null);
     const old = shown.filter(r => !Array.isArray(r.entry.lines));
     const bigWins = [], highScoring = [], bestSeasons = [];
@@ -101,6 +127,6 @@ function archiveTotals(hall, shown, selection) {
             }
         }
     }
-    return { players, titles, old, bigWins: hallTopFive(bigWins), highScoring: hallTopFive(highScoring),
+    return { players, titles, old, earlier: earlier?.count || 0, bigWins: hallTopFive(bigWins), highScoring: hallTopFive(highScoring),
         bestSeasons: hallTopFive(bestSeasons) };
 }

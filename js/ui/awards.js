@@ -553,7 +553,8 @@ function trophyHtml(kind) {
 }
 
 function openTrophyRoom(mode = 'mine') {
-    const all = readHall().tournaments.map(archiveRecord).filter(r => r.entry.champion);
+    const hall = readHall();
+    const all = hall.tournaments.map(archiveRecord).filter(r => r.entry.champion);
     const mine = all.filter(({ entry }) => entry.userTeam?.name === entry.champion.name);
     document.querySelector('.trophy-overlay')?.remove();
     const el = document.createElement('div');
@@ -575,7 +576,7 @@ function openTrophyRoom(mode = 'mine') {
                     <span class="archive-trophy-title">${archiveRecordHeading(record)}</span>
                     <span class="archive-winner">${archiveTeamLabel(record.entry.champion)}</span>
                 </summary>
-                ${archiveRecordDetails(record)}
+                ${archiveRecordDetails(record, hall.playerIndex)}
             </details>`).join('')}</div>`
             : `<p class="archive-empty">${mode === 'mine' && !mine.length ? 'Здесь появятся турниры, которые вы выиграли за свою команду.' : 'Трофеев по этим фильтрам пока нет.'}</p>`}
         </div>`;
@@ -628,7 +629,7 @@ function chronicleData() {
 function chroniclePages(d) {
     const fmt = (typeof formatLabel === 'function' ? formatLabel(state.settings) : '') || 'Турнир';
     const c = d.champion;
-    const top = Object.values(playerStats).sort((a, b) => b.goals - a.goals)[0];
+    const top = allTimeLeaders({ players: playerStats }, 'goals', 1)[0];
     const score = x => `${escapeHtml(x.m.team1.name)} ${x.a.t1}:${x.a.t2} ${escapeHtml(x.m.team2.name)}`;
     const pages = [];
     pages.push(`<div class="ch-cover">

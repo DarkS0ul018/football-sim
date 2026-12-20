@@ -262,7 +262,8 @@ class MatchSimulation {
         this.isOver = false;
         this.homeSide = getHomeSide(match, leg);
         this.score = { t1: 0, t2: 0 };
-        this.attackingSide = 'team1';
+        this.firstKick = Math.random() < 0.5 ? 'team1' : 'team2';
+        this.attackingSide = this.nextPossession = this.firstKick;
         this.possessionTicks = { team1: 0, team2: 0 };
         this.events = [];
         this.newEvents = []; // события текущей минуты (есть и до первого шага — для смены тактики в паузе)
@@ -698,9 +699,10 @@ class MatchSimulation {
         if (this.stoppageLeft > 0) { this.stoppageLeft--; this.plus = (this.plus || 0) + 1; }
         else { this.minute++; this.plus = 0; }
 
-        if (this.minute === 46 || this.minute === 91) {
+        if (this.periodKick) {
             this.lastPlay = null;
-            this.nextPossession = null;
+            this.nextPossession = this.periodKick;
+            this.periodKick = null;
         }
         this.aiCoach();
         const gap = this.strength('team1') - this.strength('team2');
@@ -741,7 +743,8 @@ class MatchSimulation {
         this.weatherShift();
 
         // Конец тайма: сначала судья добавляет время, потом свисток
-        const periodEnd = this.minute === 45 ? 45 : (this.minute >= this.maxMinute ? this.maxMinute : null);
+        const interval = this.minute === 45 || (this.phase === 'extra' && this.minute === 105);
+        const periodEnd = interval ? this.minute : (this.minute >= this.maxMinute ? this.maxMinute : null);
         if (periodEnd && !this.stoppageLeft) {
             if (!this.stoppageDone[periodEnd]) {
                 this.stoppageDone[periodEnd] = true;
@@ -752,8 +755,11 @@ class MatchSimulation {
                     return this.newEvents;
                 }
             }
-            if (periodEnd === 45) this.log('half', null, `Перерыв: ${this.score.t1}:${this.score.t2}`);
-            else this.endOfPeriod();
+            if (interval) {
+                this.periodKick = otherSide(periodEnd === 45 ? this.firstKick : this.extraKick);
+                const title = periodEnd === 45 ? 'Перерыв' : 'Перерыв в дополнительное время';
+                this.log('half', null, `${title}: ${this.score.t1}:${this.score.t2}`, { periodEnd });
+            } else this.endOfPeriod();
         }
         return this.newEvents;
     }
@@ -830,8 +836,19 @@ class MatchSimulation {
         for (let i = chain.length; i < n; i++) {
             const w = stages[Math.min(i, stages.length - 1)];
             const last = chain[chain.length - 1];
-            const p = weightedPick(field.filter(x => x !== last), x => (w[x.position] || 0.1)
-                * clamp(1 + (effRating(x) - 75) * 0.012 + skillEdge(x, 'pas') * 0.035, 0.5, 1.65));
+            // Считаем по позициям в схеме, чтобы результат не зависел от
+            // частоты кадров и от того, смотрят ли матч в прямом эфире.
+            const range = last ? clamp(25 + (effRating(last) - 75) * .22 + skillEdge(last, 'pas') * .6, 18, 38) : 0;
+            const p = weightedPick(field.filter(x => x !== last), x => {
+                let weight = (w[x.position] || .1)
+                    * clamp(1 + (effRating(x) - 75) * .012 + skillEdge(x, 'pas') * .035, .5, 1.65);
+                if (last) {
+                    const d = Math.hypot(x.baseX - last.baseX, (x.baseY - last.baseY) * .66);
+                    weight *= clamp(1 - (d - range) * .024, .24, 1.16);
+                    if (x === chain.at(-2)) weight *= .65;
+                }
+                return weight;
+            });
             if (p) chain.push(p);
         }
         return chain;
@@ -1433,6 +1450,7 @@ class MatchSimulation {
     }
 
     goal(side, scorer, assister, note = '', xg = null, shotType = null, counter = false) {
+        this.nextPossession = otherSide(side);
         this.score[SIDE_KEY[side]]++;
         setLegScore(this.match, this.leg, this.score);
         this.addStat(this.sides[side].team.id, scorer.number, 'goals');
@@ -1866,6 +1884,7 @@ class MatchSimulation {
         if (this.phase === 'regular' && this.allowExtraTime && this.aggregateTied()) {
             this.phase = 'extra';
             this.maxMinute = 120;
+            this.extraKick = this.periodKick = Math.random() < 0.5 ? 'team1' : 'team2';
             this.log('half', null, 'Ничья — назначено дополнительное время');
             return;
         }

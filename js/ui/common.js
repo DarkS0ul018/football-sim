@@ -168,8 +168,9 @@ function renderScorersTable(tbodyId, headerId, statType = 'goals') {
     const type = STAT_TYPES[statType] || STAT_TYPES.goals;
     setText(headerId, type.header);
 
-    const players = Object.values(playerStats)
-        .filter(p => type.value(p) > 0)
+    const players = ['goals', 'assists', 'total'].includes(statType)
+        ? allTimeLeaders({ players: playerStats }, statType, 50)
+        : Object.values(playerStats).filter(p => type.value(p) > 0)
         .sort((a, b) => type.value(b) - type.value(a) || (b.goals + b.assists) - (a.goals + a.assists))
         .slice(0, 50);
 

@@ -135,7 +135,7 @@ async function shareTournamentImage(champion) {
         const a = final.aggregateScore;
         lines.push(`Финал: ${final.team1.name} ${a.t1}:${a.t2} ${final.team2.name}${final.penalties.kicks.length ? ` (пен. ${final.penalties.t1}:${final.penalties.t2})` : ''}`);
     }
-    const top = Object.values(playerStats).sort((a, b) => b.goals - a.goals)[0];
+    const top = allTimeLeaders({ players: playerStats }, 'goals', 1)[0];
     if (top && top.goals) lines.push(`Бомбардир: ${top.name} — ${top.goals}`);
     if (isCareer() && state.userTeam && state.userTeam.id !== champion.id) lines.push(`Моя команда «${state.userTeam.name}»: ${getUserResult().text}`);
     g.font = '500 34px Inter, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,0.85)';

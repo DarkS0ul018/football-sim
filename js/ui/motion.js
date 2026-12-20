@@ -57,7 +57,6 @@ function showMatchIntro(m, done) {
         <div class="mi-lineups">${side('home', m.team1, home, 'home')}<div class="mi-mid"><span>VS</span></div>${side('away', m.team2, away, 'away')}</div>
         <footer class="mi-anthem">🏟️ ${escapeHtml(teamShort(m.team1.name))} <span>·</span> ${escapeHtml(teamShort(m.team2.name))} · Гимн и приветствие</footer>`;
     document.body.appendChild(intro);
-    playSound('whistle-short');
     later(done, 1850);                   // команды успевают выйти и выстроиться
     later(() => intro.remove(), 2600);
 }

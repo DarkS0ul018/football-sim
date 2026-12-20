@@ -25,7 +25,16 @@ MatchSimulation.prototype.step = function () {
     const previous = this.play;
     const minute = this.minuteLabel();
     const before = this.shotLog.length;
+    const restart = this.minute === 0 ? this.firstKick : this.periodKick;
     const events = step.call(this);
+    if (restart) assert.equal(this.attackingSide, restart);
+    if (this.periodKick) {
+        const expected = this.minute === 45 ? otherSide(this.firstKick)
+            : this.minute === 90 ? this.extraKick : otherSide(this.extraKick);
+        assert.equal(this.periodKick, expected);
+    }
+    const goal = events.find(e => e.type === 'goal');
+    if (goal) assert.equal(this.nextPossession, otherSide(goal.side));
     const { move, loose, side, end } = this.play || {};
     if (loose) {
         assert.equal(end.type, 'save');
