@@ -6,13 +6,14 @@ const vm = require('node:vm');
 const storage = new Map();
 const context = vm.createContext({
     assert, escapeHtml: String, formatLabel: s => s.title,
+    TOP5_LEAGUES: { eng: { teams: ['Арсенал', 'Тоттенхэм'] }, esp: { teams: ['Барселона'] } },
     localStorage: {
         getItem: key => storage.get(key) ?? null,
         setItem: (key, value) => storage.set(key, value),
         removeItem: key => storage.delete(key)
     }
 });
-for (const name of ['core/state', 'core/halloffame', 'ui/archive']) {
+for (const name of ['core/state', 'core/halloffame', 'core/club-history', 'ui/archive']) {
     vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../js/' + name + '.js'), 'utf8'), context, { filename: name });
 }
 
@@ -78,7 +79,8 @@ assert.equal(totals('worldcup').players[national].goals, 9);
 assert.equal(totals('worldcup').old.length, 1);
 assert.equal(totals('worldcup').bigWins[0].value, 6);
 const legacy = totals('worldcup', 'edition:2022');
-assert.equal(Object.keys(legacy.players).length, 0);
+assert.equal(legacy.players['Килиан Мбаппе|Франция'].goals, 8);
+assert.equal(legacy.players['Килиан Мбаппе|Франция'].assists, 2);
 assert.equal(legacy.bestSeasons[0].value, 8);
 assert.equal(totals('euro').players[national].goals, 3);
 assert.equal(totals().players[national].goals, 12);
@@ -125,5 +127,50 @@ assert.equal(totals('ucl').titles['Барселона'], HALL_LIMIT + 1);
 assert.equal(totals('ucl', 'series:2').players[club].goals, 1);
 clearHall();
 assert.equal(readHall().tournaments.length, 0);
+
+// Пять старых английских сезонов, один новый, один испанский.
+const oldEngland = Array.from({length: 5}, (_, i) => ({
+    competitionId: 'eng', date: '01.12.2026', seriesId: 'A', seasonNumber: i+1, champion: { name: 'Арсенал' },
+    topScorer: { name: 'Кай Хаверц', team: 'Арсенал', goals: 20+i }
+}));
+const havertz = 'Кай Хаверц|Арсенал';
+const oldTotals = {
+    [havertz]: { name: 'Кай Хаверц', team: 'Арсенал', goals: 110, assists: 23, matches: 185, tournaments: 5 },
+    [club]: { name: 'Ламин Ямаль', team: 'Барселона', goals: 20, assists: 12, matches: 38, tournaments: 1 }
+};
+for (let i=0; i<35; i++) oldTotals['Игрок ' + i + '|Тоттенхэм'] =
+    { name: 'Игрок ' + i, team: 'Тоттенхэм', matches: 50, goals: i, assists: 35-i, tournaments: 3 };
+writeHall({ tournaments: [...oldEngland, { competitionId: 'esp', seasonNumber: 1 }],
+    titles: { 'Арсенал': 5, 'Барселона': 1 }, players: oldTotals });
+record('eng', 6, 'Арсенал', 29, 0, 3, 'Кай Хаверц');
+const saved = JSON.stringify(readHall());
+const eng = totals('eng');
+assert.equal(eng.players[havertz].goals, 139);
+assert.equal(eng.players[havertz].matches, 192);
+assert.equal(eng.players[havertz].assists, 23);
+assert.equal(eng.players[club], undefined);
+assert.equal(allTimeLeaders(eng, 'goals', Infinity, true).length, 38);
+assert.equal(totals('eng', 'series:6').players[havertz].goals, 29);
+const first = totals('eng', 'series:1').players[havertz];
+assert.equal(first.goals, 20);
+assert.equal(first.incomplete, true);
+assert.equal(totals().players[havertz].goals, 139);
+assert.equal(JSON.stringify(readHall()), saved);
+localStorage.setItem(MUSEUM_KEY, JSON.stringify({ clubs: { 'Арсенал': { seasons: [
+    { ...oldEngland[0], players: [{ name: 'Кай Хаверц', goals: 20, assists: 4, matches: 36 }] },
+    { ...oldEngland[1], cup: 'Финал', players: [{ name: 'Кай Хаверц', goals: 32, assists: 20, matches: 45 }] }
+] } } }));
+assert.equal(totals('eng', 'series:1').players[havertz].assists, 4);
+assert.equal(totals('eng', 'series:2').players[havertz].goals, 21);
+assert.equal(totals('eng').players[havertz].goals, 139);
+const mixed = readHall();
+mixed.tournaments.push({competitionId:'ucl', champion: { name: 'Арсенал' }});
+mixed.players[havertz].tournaments++;
+mixed.players[havertz].assists += 8;
+writeHall(mixed);
+assert.equal(totals('eng').players[havertz].assists, 4);
+assert.equal(totals('eng').players[havertz].goals, 139);
+assert.equal(totals().players[havertz].assists, 31);
+assert.equal(totals('ucl').players[havertz], undefined);
 `, context);
 console.log('PASS archive filters, totals, legacy records and history limit');

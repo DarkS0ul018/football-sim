@@ -83,20 +83,126 @@ function bindArchiveFilters(root, selection, render) {
     });
 }
 
-// Общая таблица включает старые накопительные итоги. При выборе турнира или
-// сезона используем только строки, для которых известен конкретный выпуск.
+// До появления lines игра хранила общую сумму игрока за клуб без списка
+// розыгрышей. Восстанавливаем её только если все возможные источники выбраны.
+function legacyArchivePlayers(hall, old) {
+    const rows = Object.create(null);
+    const info = { rows, totals: 0, museum: 0, partial: false, ambiguous: false };
+    if (!old.length) return info;
+    const records = hall.tournaments.map(archiveRecord);
+    const legacy = records.filter(r => !Array.isArray(r.entry.lines));
+    const selected = new Set(old.map(r => r.entry));
+    const count = Object.values(hall.titles || {}).reduce((n, k) => n + k, 0);
+    const retired = Object.values(hall.retired || {}).reduce((n, b) => n + b.count, 0);
+    const complete = count <= records.length + retired;
+    const leagues = typeof TOP5_LEAGUES === 'undefined' ? {} : TOP5_LEAGUES;
+    const national = new Set(['worldcup', 'euro', 'copa']);
+    const russian = new Set(['rpl', 'fnl', 'ruscup', 'superru']);
+    const possible = new Map();
+    function sources(team) {
+        if (possible.has(team)) return possible.get(team);
+        const original = typeof originalTeamName === 'function' ? originalTeamName(team) : team;
+        const league = Object.keys(leagues).find(id => leagues[id].teams.includes(original));
+        const nation = typeof NATIONS !== 'undefined' && Object.hasOwn(NATIONS, team);
+        const options = legacy.filter(({ tournament, entry }) => {
+            if ([entry.champion, entry.runnerUp, entry.bronze, entry.userTeam].some(t => t?.name === team)
+                || entry.topScorer?.team === team) return true;
+            if (league) return !national.has(tournament) && !russian.has(tournament)
+                && (!leagues[tournament] || league === tournament);
+            if (nation && HISTORY_COMPETITIONS[tournament]) return national.has(tournament);
+            return true;
+        });
+        possible.set(team, options);
+        return options;
+    }
+
+    const accounted = new Set();
+    if (complete) for (const [key, p] of Object.entries(hall.players || {})) {
+        let options = sources(p.team);
+        if (!options.length || !options.some(r => selected.has(r.entry))) continue;
+        // Иногда все его выступления подтверждаются записями о награде.
+        const leaders = options.filter(r => r.entry.topScorer?.name === p.name && r.entry.topScorer.team === p.team);
+        if (leaders.length && leaders.length === p.tournaments) options = leaders;
+        if (options.some(r => !selected.has(r.entry)) || p.tournaments > options.length) {
+            info.ambiguous = true;
+            continue;
+        }
+        rows[key] = { ...p };
+        accounted.add(key);
+        info.totals++;
+    }
+
+    // Для карьеры есть ещё снимки своей команды в музее. Не смешиваем
+    // параллельный кубок с лигой и не сопоставляем неоднозначные снимки.
+    const clubs = typeof readMuseum === 'function' ? readMuseum().clubs : {};
+    const snapshots = new Map();
+    for (const [team, club] of Object.entries(clubs)) {
+        for (const s of club.seasons || []) {
+            if (!s.players?.length || s.cup || s.cupWinner || s.cupTrophy) continue;
+            const id = archiveCompetitionKey({ competitionId: s.competitionId, format: s.fmt }).tournament;
+            const matches = records.filter(r => r.tournament === id && r.entry.date === s.date &&
+                (r.entry.seriesId || null) === (s.seriesId || null) &&
+                (r.entry.seasonNumber || null) === (s.seasonNumber || null) &&
+                (!r.entry.userTeam || r.entry.userTeam.name === team));
+            if (matches.length !== 1 || !selected.has(matches[0].entry)) continue;
+            const entry = matches[0].entry;
+            if (!snapshots.has(entry)) snapshots.set(entry, new Map());
+            const teams = snapshots.get(entry);
+            teams.set(team, teams.has(team) ? null : s.players);
+        }
+    }
+    for (const { entry } of old) {
+        const saved = new Set();
+        for (const [team, players] of snapshots.get(entry) || []) {
+            for (const p of players || []) {
+                const key = p.name + '|' + team;
+                if (accounted.has(key)) continue;
+                saved.add(key);
+                const row = rows[key] ||= { name: p.name, team, goals: 0, assists: 0, matches: 0, motm: 0 };
+                for (const k of ['goals', 'assists', 'matches', 'motm']) row[k] += p[k] || 0;
+                info.museum++;
+            }
+        }
+        const top = entry.topScorer;
+        if (!top) continue;
+        const key = top.name + '|' + (top.team || '');
+        if (accounted.has(key) || saved.has(key)) continue;
+        const row = rows[key] ||= { name: top.name, team: top.team || '', goals: 0, assists: 0, matches: 0 };
+        row.goals += top.goals || 0;
+        row.incomplete = true;
+        info.partial = true;
+    }
+    return info;
+}
+
+function mergeArchivePlayers(players, rows) {
+    for (const [key, row] of Object.entries(rows)) {
+        if (!players[key]) players[key] = { ...row };
+        else {
+            const p = players[key];
+            for (const k of ['goals', 'assists', 'matches', 'motm', 'titles', 'tournaments']) p[k] = (p[k] || 0) + (row[k] || 0);
+            if (row.incomplete) p.incomplete = true;
+        }
+    }
+}
+
 function archiveTotals(hall, shown, selection) {
+    const old = shown.filter(r => !Array.isArray(r.entry.lines));
+    const recovery = legacyArchivePlayers(hall, old);
     if (!selection.tournament && !selection.season) {
         const { titles, byCompetition, bigWins, highScoring, bestSeasons, records } = hall;
-        return { titles, byCompetition, bigWins, highScoring, bestSeasons, records, players: combinedHallPlayers(hall), old: [] };
+        const players = combinedHallPlayers(hall);
+        const extra = Object.entries(recovery.rows).filter(([key]) => !Object.hasOwn(hall.players || {}, key));
+        mergeArchivePlayers(players, Object.fromEntries(extra));
+        return { titles, byCompetition, bigWins, highScoring, bestSeasons, records, players, old, recovery };
     }
     const players = Object.create(null);
     const earlier = !selection.season && hall.retired?.[selection.tournament];
     if (earlier) {
         for (const [key, row] of Object.entries(earlier.players)) players[key] = { ...row };
     }
+    mergeArchivePlayers(players, recovery.rows);
     const titles = Object.create(null);
-    const old = shown.filter(r => !Array.isArray(r.entry.lines));
     const bigWins = [], highScoring = [], bestSeasons = [];
     for (const { entry, title, season } of shown) {
         const name = entry.champion?.name;
@@ -127,6 +233,6 @@ function archiveTotals(hall, shown, selection) {
             }
         }
     }
-    return { players, titles, old, earlier: earlier?.count || 0, bigWins: hallTopFive(bigWins), highScoring: hallTopFive(highScoring),
+    return { players, titles, old, recovery, earlier: earlier?.count || 0, bigWins: hallTopFive(bigWins), highScoring: hallTopFive(highScoring),
         bestSeasons: hallTopFive(bestSeasons) };
 }

@@ -14,12 +14,16 @@ function openAppHub(tab = 'device') {
     const standalone = matchMedia('(display-mode: standalone)');
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const android = /Android/i.test(navigator.userAgent);
+    const windows = /Windows/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Windows';
+    $('windows-options').open = windows;
+    $('browser-setup').hidden = windows;
+    if (!windows) $('app-device').insertBefore($('browser-setup'), $('windows-setup'));
     let installed = false, prompt, registration, checking, media, applying, snooze, countdown;
     const network = () => setText('app-network', navigator.onLine ? 'В сети' : 'Без сети');
     function installState() {
         const ready = installed || standalone.matches || navigator.standalone;
         document.documentElement.classList.toggle('is-standalone', !!ready);
-        $('app-install').hidden = ready || !prompt;
+        $('app-install').hidden = windows || ready || !prompt;
         setText('app-platform',ready ? 'Установлено' : ios ? 'Установка на iPhone и iPad'
             : android ? 'Установка на Android' : 'Установка на компьютер');
         setText('app-guide', ready ? 'Запускайте игру с иконки приложения.'
@@ -32,6 +36,7 @@ function openAppHub(tab = 'device') {
     window.addEventListener('beforeinstallprompt', event => {
         if (ios) return;
         event.preventDefault();
+        if (windows) return;
         prompt = event;
         installState();
     });

@@ -1,5 +1,5 @@
 // При каждом выпуске меняем версию. Новые файлы устанавливаются отдельно от работающей игры.
-const CACHE = 'football-sim-v32';
+const CACHE = 'football-sim-v33';
 const RUNTIME_CACHE = CACHE + '-runtime';
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
@@ -81,6 +81,7 @@ self.addEventListener('fetch', event => {
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
     const insideGame = url.href.startsWith(BASE.href);
+    if (insideGame && url.pathname.endsWith('.msi')) return;
     const font = ['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
     if ((!insideGame && !font) || request.headers.has('authorization')) return;
 

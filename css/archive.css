@@ -94,7 +94,12 @@
 .hall-leaders th:not(:first-child) { width: clamp(32px, 8vw, 54px); }
 .hall-leaders thead th { font-size: .78rem; color: var(--text-2); }
 .hall-leaders .hall-sort { color: var(--accent-ink); background: var(--accent); font-weight: 750; }
-.hall-person { display: grid; grid-template-columns: 1.45em 1fr; align-items: center; overflow-wrap: anywhere; }
+.hall-search { width: 100%; padding: 11px 12px; font: inherit; color: var(--text); background: var(--surface-2); border-radius: 12px; border: 1px solid var(--line); }
+.hall-search::placeholder { color: var(--text-2); opacity: 1; }
+.hall-list h4 small { color: var(--text-2); font: 500 .82rem var(--font-body); margin-left: 6px; }
+.hall-list > button { width: 100%; margin-top: 10px; min-height: 44px; }
+.hall-list > button[hidden] { display: none; }
+.hall-person { display: grid; grid-template-columns: max-content minmax(0,1fr); column-gap: .55em; align-items: center; overflow-wrap: anywhere; }
 .hall-person small { display: block; color: var(--text-2); font-weight: 450; margin-top: 2px; }
 .hall-person > span:first-child { color: var(--muted); font-size: .8rem; }
 @media (max-width: 500px) {

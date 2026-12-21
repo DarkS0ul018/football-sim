@@ -199,10 +199,10 @@ function combinedHallPlayers(hall) {
 }
 
 // Таблица «за все время»: goals | assists | total | motm
-function allTimeLeaders(hall, by = 'goals', n = 10) {
+function allTimeLeaders(hall, by = 'goals', n = 10, includePlayed = false) {
     const val = p => by === 'total' ? p.goals + p.assists : p[by];
     const players = hall.tournaments ? combinedHallPlayers(hall) : hall.players;
-    return Object.values(players || {}).filter(p => val(p) > 0).sort((a, b) => val(b) - val(a)
+    return Object.values(players || {}).filter(p => val(p) > 0 || (includePlayed && p.matches > 0)).sort((a, b) => val(b) - val(a)
         || (by === 'goals' ? b.assists - a.assists : b.goals - a.goals)
         || a.matches - b.matches || a.name.localeCompare(b.name, 'ru')).slice(0, n);
 }
