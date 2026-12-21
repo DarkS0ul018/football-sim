@@ -27,7 +27,9 @@ if (Read-InstallerRows 'SELECT * FROM `Property` WHERE `Property` = ''ALLUSERS''
 $dest = Join-Path $PSScriptRoot ('obj\test-' + [guid]::NewGuid().ToString('N'))
 $proc = Start-Process -FilePath 'msiexec.exe' -WindowStyle Hidden -ArgumentList @('/a', ('"' + $msi + '"'), '/qn', ('TARGETDIR="' + $dest + '"')) -Wait -PassThru
 if ($proc.ExitCode) { throw "MSI extraction failed: $($proc.ExitCode)" }
-$actual = Get-FileHash (Join-Path $dest 'Football Sim Pro\FootballSimPro.exe')
-$expected = Get-FileHash (Join-Path $PSScriptRoot 'obj\FootballSimPro.exe')
-if ($actual.Hash -ne $expected.Hash) { throw 'Incorrect launcher payload' }
+foreach ($file in 'FootballSimPro.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll') {
+    $actual = Get-FileHash (Join-Path $dest "Football Sim Pro\$file")
+    $expected = Get-FileHash (Join-Path $PSScriptRoot "obj\$file")
+    if ($actual.Hash -ne $expected.Hash) { throw "Incorrect payload: $file" }
+}
 Write-Output 'PASS Windows MSI, per-user setup, shortcut targets, maintenance actions and payload'

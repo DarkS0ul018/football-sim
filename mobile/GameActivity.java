@@ -1,0 +1,205 @@
+package io.github.darks0ul018.footballsim.game;
+
+import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.util.Base64;
+import android.view.WindowInsets;
+import android.webkit.*;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.Collections;
+
+public final class GameActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String APK = "https://darks0ul018.github.io/football-sim/downloads/FootballSimPro.apk";
+    private static final int OPEN = 10, SAVE = 11;
+    private WebView game;
+    private ValueCallback<Uri[]> chooser;
+    private byte[] pending;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xff091428);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        game = new WebView(this);
+        game.setBackgroundColor(0xff091428);
+        root.addView(game);
+        setContentView(root);
+        WebSettings settings = game.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        game.addJavascriptInterface(new Files(), "FootballDevice");
+        game.setWebViewClient(new LocalGame());
+        game.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result,
+                    FileChooserParams params) {
+                if (chooser != null) chooser.onReceiveValue(null);
+                chooser = result;
+                String type = "application/json";
+                for (String t : params.getAcceptTypes()) if (t.startsWith("image/")) type = "image/*";
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(type), OPEN);
+                } catch (RuntimeException ex) {
+                    result.onReceiveValue(null);
+                    chooser = null;
+                    message("Не удалось открыть выбор файла.");
+                }
+                return true;
+            }
+        });
+        game.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private static String mime(String file) {
+        if (file.endsWith(".js")) return "application/javascript";
+        if (file.endsWith(".css")) return "text/css";
+        if (file.endsWith(".json") || file.endsWith(".webmanifest")) return "application/json";
+        if (file.endsWith(".html")) return "text/html";
+        if (file.endsWith(".svg")) return "image/svg+xml";
+        if (file.endsWith(".jpg") || file.endsWith(".jpeg")) return "image/jpeg";
+        if (file.endsWith(".webp")) return "image/webp";
+        if (file.endsWith(".png")) return "image/png";
+        return "application/octet-stream";
+    }
+
+    private final class LocalGame extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority())
+                    && "/index.html".equals(url.getPath())) return false;
+            if (request.hasGesture() && "https".equals(url.getScheme()) && "github.com".equals(url.getHost())) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, url)); }
+                catch (RuntimeException ex) { message("Не удалось открыть ссылку."); }
+            }
+            return true;
+        }
+
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            if ("https".equals(url.getScheme()) && !request.isForMainFrame()
+                    && ("api.github.com".equals(url.getAuthority()) ||
+                       ("darks0ul018.github.io".equals(url.getAuthority())
+                        && "/football-sim/downloads/version.json".equals(url.getPath())))) return null;
+            String path = url.getPath();
+            if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority()) && path != null
+                    && path.startsWith("/") && !path.contains("..") && !path.contains("\\")) {
+                try {
+                    String type = mime(path);
+                    return new WebResourceResponse(type, type.startsWith("image/") ? null : "UTF-8",
+                        200, "OK", Collections.singletonMap("Cache-Control", "no-store"),
+                        getAssets().open(path.substring(1)));
+                } catch (IOException ignored) { }
+            }
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not found",
+                    Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private void message(String text) {
+        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+    }
+
+    public final class Files {
+        @JavascriptInterface public void save(String name, String data) {
+            if (data == null || data.length() > 24000000 || name == null
+                    || !name.matches("[a-zA-Z0-9_-]{1,96}\\.(json|png)")) {
+                message("Не удалось подготовить файл.");
+                return;
+            }
+            final byte[] bytes;
+            try { bytes = Base64.decode(data, Base64.DEFAULT); }
+            catch (IllegalArgumentException ex) { message("Ошибка данных."); return; }
+            runOnUiThread(() -> {
+                if (pending != null) return;
+                pending = bytes;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(name.endsWith(".png") ? "image/png" : "application/json")
+                        .putExtra(Intent.EXTRA_TITLE, name), SAVE);
+                } catch (RuntimeException ex) { pending = null; message("Не удалось открыть выбор папки."); }
+            });
+        }
+
+        @JavascriptInterface public void update() {
+            runOnUiThread(() -> new android.app.AlertDialog.Builder(GameActivity.this)
+                .setTitle("Обновление Football Sim Pro")
+                .setMessage("Скачать APK? После загрузки откройте файл и подтвердите обновление приложения.")
+                .setNegativeButton("Позже", null)
+                .setPositiveButton("Скачать", (dialog, button) -> {
+                    try {
+                        if (Build.VERSION.SDK_INT < 29) {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK)));
+                            return;
+                        }
+                        DownloadManager manager = getSystemService(DownloadManager.class);
+                        manager.enqueue(new DownloadManager.Request(Uri.parse(APK + "?update=" + System.currentTimeMillis()))
+                            .setTitle("Football Sim Pro")
+                            .setMimeType("application/vnd.android.package-archive")
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                                "FootballSimPro-" + System.currentTimeMillis() + ".apk"));
+                        message("Откройте скачанный APK в папке загрузок.");
+                    } catch (RuntimeException ex) { message("Не удалось начать загрузку. Скачайте APK с сайта игры."); }
+                }).show());
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+        if (uri != null && !"content".equals(uri.getScheme())) uri = null;
+        if (requestCode == OPEN && chooser != null) {
+            chooser.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            chooser = null;
+        }
+        if (requestCode == SAVE) {
+            final byte[] bytes = pending;
+            final Uri dest = uri;
+            pending = null;
+            if (dest != null && bytes != null) new Thread(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
+                    if (out == null) throw new IOException();
+                    out.write(bytes);
+                } catch (IOException | RuntimeException e) { message("Не удалось записать файл."); return; }
+                message("Файл сохранён.");
+            }).start();
+        }
+    }
+
+    @Override public void onBackPressed() {
+        game.evaluateJavascript("(function(){const d=document.querySelector('dialog[open]');"
+            + "if(d){if(d.id==='entry-screen')return false;d.close();return true;}"
+            + "if(history.state?.overlay){history.back();return true;}"
+            + "if(typeof isFieldFullscreen==='function'&&isFieldFullscreen()){exitFieldFullscreen();return true;}"
+            + "const b=document.querySelector('.screen.active .btn-back:not(:disabled)');"
+            + "if(b&&b.offsetWidth){b.click();return true;}return false;})()",
+            handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
+    }
+    @Override protected void onPause() { game.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); game.onResume(); }
+    @Override protected void onDestroy() { game.destroy(); super.onDestroy(); }
+}

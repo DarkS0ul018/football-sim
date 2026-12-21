@@ -159,6 +159,7 @@ function exportAllData() {
     const payload = { app: 'football-sim-pro', version: 1, date: new Date().toISOString(), data };
     const stamp = new Date().toISOString().slice(0, 10);
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    if (window.InstalledGame?.save(blob, `football-sim-${stamp}.json`)) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `football-sim-${stamp}.json`;

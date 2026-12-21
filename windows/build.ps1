@@ -26,9 +26,22 @@ try {
     $writer.Write([IO.File]::ReadAllBytes("$root\icons\icon-192.png"))
 } finally { $writer.Dispose() }
 
-& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /optimize+ /platform:anycpu "/win32icon:$icon" "/out:$work\FootballSimPro.exe" /reference:System.Windows.Forms.dll "$PSScriptRoot\Launcher.cs"
+$version = (Get-Content "$out\version.json" -Raw | ConvertFrom-Json).version
+$payload = node "$root\tools\package-game.cjs" windows
+if ($LASTEXITCODE) { throw 'Packaging failed' }
+$sdk = "$work\webview2"
+if (!(Test-Path "$sdk.zip")) {
+    Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3405.78/microsoft.web.webview2.1.0.3405.78.nupkg' -OutFile "$sdk.zip"
+}
+if ((Get-FileHash "$sdk.zip").Hash -ne 'D035807B2AABA871E8C014759626F566E96934E6CE6F0587056EE81D5228C373') { throw 'Incorrect SDK checksum' }
+Expand-Archive "$sdk.zip" -DestinationPath $sdk -Force
+Copy-Item "$sdk\lib\net462\Microsoft.Web.WebView2.Core.dll","$sdk\lib\net462\Microsoft.Web.WebView2.WinForms.dll","$sdk\runtimes\win-x86\native\WebView2Loader.dll" $work -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = Join-Path $work ([guid]::NewGuid().ToString('N') + '.zip')
+[IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip)
+& "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /optimize+ /platform:x86 "/win32icon:$icon" "/out:$work\FootballSimPro.exe" "/resource:$zip,Game.zip" "/reference:$work\Microsoft.Web.WebView2.Core.dll" "/reference:$work\Microsoft.Web.WebView2.WinForms.dll" /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll "$PSScriptRoot\Launcher.cs"
 if ($LASTEXITCODE) { throw 'Launcher compilation failed' }
-& "$WixBin\candle.exe" -nologo "-dBinaryDir=$work" -out "$work\Game.wixobj" "$PSScriptRoot\FootballSim.wxs"
+& "$WixBin\candle.exe" -nologo "-dBinaryDir=$work" "-dRelease=$version" -out "$work\Game.wixobj" "$PSScriptRoot\FootballSim.wxs"
 if ($LASTEXITCODE) { throw 'WiX compilation failed' }
 & "$WixBin\light.exe" -nologo -ext WixUIExtension -cultures:ru-ru -spdb -out "$out\FootballSimPro-Setup.msi" "$work\Game.wixobj"
 if ($LASTEXITCODE) { throw 'MSI build failed' }

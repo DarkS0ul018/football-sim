@@ -157,6 +157,7 @@ async function shareCanvas(canvas, filename, text) {
     } catch (e) {
         if (e && e.name === 'AbortError') return; // пользователь закрыл окно
     }
+    if (window.InstalledGame?.save(blob, filename)) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;

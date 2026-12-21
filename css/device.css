@@ -26,7 +26,8 @@
 .hub-content p { margin: 6px 0 10px; }
 .hub-content h3 { color: var(--text); }
 .hub-content a, .hub-content summary { color: var(--accent); cursor: pointer; font-weight: 650; }
-#windows-options summary { font-size: 1.05rem; }
+.install-btn.has-update { outline: 2px solid var(--accent); outline-offset: 2px; }
+#windows-options summary, #android-options summary { font-size: 1.05rem; }
 #windows-options small { display: block; color: var(--text-2); }
 #app-hub .windows-download { display: flex; justify-content: center; align-items: center; min-height: 46px; padding: 10px 12px; text-decoration: none; border-radius: 12px; background: var(--accent); color: var(--accent-ink); }
 .hub-content ol { padding-left: 1.25rem; }

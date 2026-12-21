@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="{C522B283-CD7C-46A0-8498-6E63764F79D6}" Language="1049" Codepage="1251"
-           Name="Football Sim Pro" Version="1.0.0" Manufacturer="Football Sim Pro"
+  <Product Id="{2DBDFB7A-BD32-4AF9-B69A-77521CF9EC0A}" Language="1049" Codepage="1251"
+           Name="Football Sim Pro" Version="$(var.Release).0.0" Manufacturer="Football Sim Pro"
            UpgradeCode="{214F39D6-CB96-4693-B726-74E098E6F10E}">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
              SummaryCodepage="1251" />
@@ -23,6 +23,9 @@
                 <Shortcut Id="DesktopGame" Directory="DesktopFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon.ico" Advertise="no" />
                 <Shortcut Id="StartGame" Directory="ProgramMenuFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon.ico" Advertise="no" />
               </File>
+              <File Id="Core" Source="$(var.BinaryDir)\Microsoft.Web.WebView2.Core.dll" />
+              <File Id="WinForms" Source="$(var.BinaryDir)\Microsoft.Web.WebView2.WinForms.dll" />
+              <File Id="Loader" Source="$(var.BinaryDir)\WebView2Loader.dll" />
               <RemoveFolder Id="RemoveGameDir" On="uninstall" />
             </Component>
           </Directory>
@@ -49,7 +52,7 @@
         <Control Id="Mark" Type="Icon" IconSize="48" X="16" Y="14" Width="42" Height="42" Text="SetupIcon" />
         <Control Id="Title" Type="Text" X="62" Y="18" Width="265" Height="32" Transparent="yes" Text="{\GameTitle}Football Sim Pro" />
         <Control Id="Overview" Type="Text" X="18" Y="60" Width="314" Height="90"
-                 Text="Ярлыки игры появятся на рабочем столе и в меню «Пуск». Для первого запуска нужен интернет.&#13;&#10;&#13;&#10;Игра откроется в отдельном окне Chrome или Edge. Чтобы выбрать браузер с вашими сохранениями, удерживайте Shift при запуске игры." />
+                 Text="Ярлыки появятся на рабочем столе и в меню «Пуск». Игра работает офлайн в собственном окне. Требуется Microsoft Edge WebView2 Runtime.&#13;&#10;&#13;&#10;Для переноса прогресса сохраните файл на сайте игры и откройте его в приложении в разделе «Сохранения»." />
         <Control Id="Install" Type="PushButton" X="126" Y="156" Width="109" Height="26" Default="yes" Text="Установить">
           <Condition Action="hide">Installed</Condition>
           <Publish Event="EndDialog" Value="Return">1</Publish>
@@ -73,7 +76,7 @@
         <Control Id="Installed" Type="Text" X="18" Y="18" Width="295" Height="56" Text="Готово! Запустите Football Sim Pro с рабочего стола или найдите игру через поиск в меню «Пуск».">
           <Condition Action="hide">REMOVE~="ALL"</Condition>
         </Control>
-        <Control Id="Removed" Type="Text" X="18" Y="18" Width="295" Height="56" Text="Приложение удалено. Сохранения остались в браузере.">
+        <Control Id="Removed" Type="Text" X="18" Y="18" Width="295" Height="56" Text="Приложение удалено. Локальные данные игры остались на компьютере.">
           <Condition Action="hide">NOT (REMOVE~="ALL")</Condition>
         </Control>
         <Control Id="Close" Type="PushButton" X="214" Y="85" Width="98" Height="26" Default="yes" Cancel="yes" Text="Закрыть">

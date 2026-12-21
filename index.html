@@ -922,13 +922,25 @@
             <button type="button" data-hub="cloud" aria-pressed="false">Сохранения</button>
         </div>
         <div id="app-device" class="hub-content">
+            <section id="android-setup">
+                <details id="android-options">
+                    <summary>Приложение для Android</summary>
+                    <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
+                </details>
+            </section>
+            <section id="native-info" hidden>
+                <h3 id="native-title">Football Sim Pro</h3>
+                <p>Игра работает прямо на устройстве. Для переноса прогресса из браузера откройте «Сохранения».</p>
+            </section>
             <section id="windows-setup">
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
                     <a class="windows-download" href="downloads/FootballSimPro-Setup.msi" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>При повторном запуске файла выберите «Восстановить ярлыки» или «Удалить».</p>
-                    <p>При первом запуске нужен интернет. Игра использует Chrome или Edge. Чтобы выбрать браузер с вашими сохранениями, удерживайте Shift при запуске игры.</p>
+                    <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>
                 </details>
             </section>
@@ -944,12 +956,21 @@
                 <button id="app-media" hidden>Дозагрузить графику</button>
             </section>
             <section>
-                <h3>Автообновления</h3>
+                <h3>Обновления</h3>
                 <p id="app-version" role="status">Проверяем версию…</p>
                 <button id="app-check">Проверить обновления</button>
             </section>
         </div>
         <div id="app-cloud" class="hub-content" hidden>
+            <section>
+                <h3>Перенос сохранений</h3>
+                <p>Сохраните файл в прежней версии игры. Затем откройте его в приложении на новом устройстве. Перед заменой прогресса игра запросит подтверждение.</p>
+                <div class="hub-actions">
+                    <button id="backup-download">Сохранить в файл</button>
+                    <button id="backup-upload">Загрузить из файла</button>
+                    <input type="file" id="backup-input" accept=".json,application/json" hidden>
+                </div>
+            </section>
             <section>
                 <h3>Синхронизация</h3>
                 <p id="cloud-status" role="status">Не подключено</p>
@@ -1080,6 +1101,7 @@
     <script src="js/ui/motion.js"></script>
     <script src="js/main.js"></script>
     <script src="js/core/cloud.js"></script>
+    <script src="js/installed.js"></script>
     <script src="js/pwa.js"></script>
 </body>
 </html>

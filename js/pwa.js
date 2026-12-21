@@ -16,8 +16,17 @@ function openAppHub(tab = 'device') {
     const android = /Android/i.test(navigator.userAgent);
     const windows = /Windows/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Windows';
     $('windows-options').open = windows;
-    $('browser-setup').hidden = windows;
-    if (!windows) $('app-device').insertBefore($('browser-setup'), $('windows-setup'));
+    $('android-options').open = android;
+    $('browser-setup').hidden = windows || android;
+    if (windows) $('app-device').prepend($('windows-setup'));
+    else if (!android) $('app-device').prepend($('browser-setup'));
+    $('backup-download').onclick = exportAllData;
+    $('backup-upload').onclick = () => $('backup-input').click();
+    $('backup-input').onchange = e => {
+        const input = e.target, file = input.files[0];
+        input.value = '';
+        if (file) { hub.close(); importAllData(file); }
+    };
     let installed = false, prompt, registration, checking, media, applying, snooze, countdown;
     const network = () => setText('app-network', navigator.onLine ? 'В сети' : 'Без сети');
     function installState() {
@@ -36,7 +45,7 @@ function openAppHub(tab = 'device') {
     window.addEventListener('beforeinstallprompt', event => {
         if (ios) return;
         event.preventDefault();
-        if (windows) return;
+        if (windows || android || InstalledGame.platform) return;
         prompt = event;
         installState();
     });
@@ -60,6 +69,12 @@ function openAppHub(tab = 'device') {
     installState();
     GameCloud.init();
     network();
+    if (InstalledGame.platform) {
+        window.addEventListener('online', network);
+        window.addEventListener('offline', network);
+        window.addEventListener('football-home', () => GameCloud.schedule());
+        return InstalledGame.init();
+    }
 
     function send(worker, type, timeout = 4000) {
         return new Promise(resolve => {
