@@ -14,9 +14,10 @@ for (const name of ['js', 'css', 'icons', 'assets', 'manifest.webmanifest', 'dat
         return !path.basename(file).startsWith('.');
     }});
 }
-const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://api.github.com https://darks0ul018.github.io; frame-src 'none'; object-src 'none'; base-uri 'none'";
+const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://api.github.com https://darks0ul018.github.io; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     .replace(/^.*<link[^>]+https:\/\/fonts\..*$/gm, '')
+    .replace(/^.*<meta http-equiv="Content-Security-Policy".*$/gm, '')
     .replace('<head>', '<head>\n    <meta name="game-release" content="' + version + '">\n    <meta http-equiv="Content-Security-Policy" content="' + policy + '">');
 if (!html.includes('name="game-release"')) throw Error('No release marker');
 for (const [,file] of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) {

@@ -484,6 +484,26 @@ function renderLineups(sim) {
 function updateStatsDisplay(sim) {
     const s = sim.stats;
     const p1 = Math.max(0, Math.min(100, s.possession.team1));
+    const air = $('air-stats');
+    if (air) {
+        const metrics = [['Владение', p1 + '%', (100 - p1) + '%'], ['Удары', s.shots.team1, s.shots.team2],
+            ['В створ', s.shotsOnTarget.team1, s.shotsOnTarget.team2], ['Угловые', s.corners.team1, s.corners.team2]];
+        if (!air.childElementCount) {
+            for (const [label] of metrics) {
+                const item = document.createElement('span');
+                item.append(document.createElement('b'), document.createTextNode(label), document.createElement('b'));
+                air.append(item);
+            }
+        }
+        metrics.forEach(([,left,right],i) => {
+            const item = air.children[i];
+            if (item.firstChild.textContent !== String(left)) item.firstChild.textContent = left;
+            if (item.lastChild.textContent !== String(right)) item.lastChild.textContent = right;
+            const a = parseFloat(left), b = parseFloat(right);
+            const share = (a + b ? 100 * a / (a + b) : 50).toFixed(1) + '%';
+            if (item.style.getPropertyValue('--share') !== share) item.style.setProperty('--share', share);
+        });
+    }
     $('possession-bar-1').style.width = p1 + '%';
     $('possession-bar-2').style.width = (100 - p1) + '%';
     setText('possession-1', p1 + '%');
@@ -587,6 +607,17 @@ function openMatchScreen(match) {
     const tagOf = t => isDuo() && isHuman(t) ? ` <span class="duo-tag p${humanIndex(t) + 1}">${humanLabel(t)}</span>` : '';
     setHtml('match-team-1', escapeHtml(match.team1.name) + tagOf(match.team1));
     setHtml('match-team-2', escapeHtml(match.team2.name) + tagOf(match.team2));
+    const codes = [match.team1, match.team2].map(t => {
+        const words = t.name.toUpperCase().match(/[\p{L}\p{N}]+/gu) || [];
+        return words.length > 1 ? words[0].slice(0,2) + words.at(-1)[0] : words.join('');
+    });
+    let letters = 3;
+    while (letters < 5 && codes[0].slice(0, letters) === codes[1].slice(0, letters)) letters++;
+    codes.forEach((code,i) => {
+        const team = $('match-team-' + (i + 1));
+        team.dataset.short = code.slice(0,letters);
+        team.title = team.textContent;
+    });
     $('score-1').classList.remove('broadcast-scored');
     $('score-2').classList.remove('broadcast-scored');
     updateScoreboard(match);
@@ -939,8 +970,13 @@ function initMatchScreen() {
     $('btn-fs-manage').onclick = $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;
     $('btn-highlights').onclick = () => openMatchReplay(highlights.goals);
-    $('btn-broadcast-moments').onclick = () => setBroadcastMoments($('broadcast-moments').hidden);
+    $('btn-broadcast-moments').onclick = () => {
+        const open = $('broadcast-moments').hidden;
+        if (matchMedia('(orientation:portrait)').matches) setPref('portraitMoments',open);
+        setBroadcastMoments(open);
+    };
     $('btn-collapse-moments').onclick = () => {
+        if (matchMedia('(orientation:portrait)').matches) setPref('portraitMoments',false);
         setBroadcastMoments(false);
         $('btn-broadcast-moments').focus();
     };
@@ -1146,7 +1182,7 @@ function enterFieldFullscreen() {
         box.classList.add('pseudo-fs');
         updateFullscreenControls();
     };
-    if (!box.requestFullscreen && !box.webkitRequestFullscreen) { pseudo(); return; }
+    if (window.InstalledGame?.platform || (!box.requestFullscreen && !box.webkitRequestFullscreen)) { pseudo(); return; }
     fullscreenPending = true;
     try {
         const result = box.requestFullscreen ? box.requestFullscreen({ navigationUI: 'hide' }) : box.webkitRequestFullscreen();
@@ -1176,12 +1212,22 @@ function toggleFieldFullscreen() { isFieldFullscreen() ? exitFieldFullscreen() :
 function updateFullscreenControls() {
     const on = isFieldFullscreen();
     const box = fieldBox();
+    if (on && !box.classList.contains('fs-on') && matchMedia('(orientation:portrait) and (min-height:720px)').matches) {
+        setBroadcastMoments(prefs.portraitMoments !== false);
+    }
     box?.classList.toggle('fs-on', on);
+    const moments = $('broadcast-moments');
+    if (on && moments.parentElement !== $('broadcast-frame')) $('broadcast-frame').append(moments);
+    if (!on && moments.parentElement !== $('field-viewport')) $('field-viewport').append(moments);
     const panel = $('manage-overlay');
     if (on && panel.parentElement !== box) box.append(panel);
     if (!on && panel.parentElement === box) document.body.append(panel);
     document.body.classList.toggle('fs-lock', box?.classList.contains('pseudo-fs') || false);
     $('btn-broadcast-moments').hidden = !on;
+    $('btn-air-stats').hidden = !on;
+    $('air-stats').hidden = prefs.airStats === false;
+    $('btn-air-stats').setAttribute('aria-pressed',String(prefs.airStats !== false));
+    if (window.InstalledGame?.platform) InstalledGame.syncDisplay();
     if (!on) setBroadcastMoments(false);
     const label = on ? 'Выйти из полноэкранного режима' : 'На весь экран';
     for (const button of [$('btn-fullscreen'), $('btn-replay-fullscreen')].filter(Boolean)) {
@@ -1193,6 +1239,10 @@ function updateFullscreenControls() {
 }
 
 (function initFieldFullscreen() {
+    $('btn-air-stats')?.addEventListener('click', () => {
+        setPref('airStats', prefs.airStats === false);
+        updateFullscreenControls();
+    });
     $('btn-fullscreen')?.addEventListener('click', toggleFieldFullscreen);
     const changed = () => {
         if (nativeFullscreenElement() === fieldBox()) fullscreenPending = false;

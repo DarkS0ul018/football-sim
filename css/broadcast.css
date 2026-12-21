@@ -503,3 +503,109 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 #field-hud:has(> .added-board) > :is(.analyst-card, .stats-plate),
 #field-hud:has(> .analyst-card) > .stats-plate,
 #field-hud:has(> :is(.offside-flag, .pitch-banner, .var-box)) > :is(.analyst-card, .stats-plate) { display: none; }
+
+/* Режиссёрский экран. Результат и статистика вне игрового поля. */
+.broadcast:not(.fs-on) #air-stats, .broadcast.fs-on :is(.fan-band,.stats-plate) { display:none; }
+.broadcast.fs-on { overflow:hidden; background:radial-gradient(ellipse at center,#153143,#060e19 77%); }
+.broadcast.fs-on .broadcast-frame {
+    display:grid; width:100%; min-width:0; gap:5px; align-items:center;
+    grid-template:"score score" auto "pitch moments" minmax(0,1fr) "controls controls" auto / minmax(0,1fr) auto;
+}
+.broadcast.fs-on .broadcast-scoreboard {
+    grid-area:score; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    padding:5px 10px; gap:6px; margin:0; border-top-width:2px; min-width:0;
+}
+.broadcast.fs-on .broadcast-meta { gap:8px; padding:0; margin:0; border:0; }
+.broadcast.fs-on .broadcast-brand > div { max-width:15vw; }
+.broadcast.fs-on .broadcast-brand > div > * { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.broadcast.fs-on .broadcast-scoreline { display:flex; align-items:stretch; gap:0; min-width:0; }
+.broadcast.fs-on .broadcast-score { display:contents; }
+.broadcast.fs-on .broadcast-digits {
+    background:var(--broadcast-lime); color:var(--broadcast-ink); padding:3px 12px; font:850 1.3rem/1 var(--font-body);
+}
+.broadcast.fs-on .broadcast-clock {
+    order:3; display:flex; align-items:center; justify-content:center; padding:0 10px;
+    background:#e9f4ff; color:#071528; font:800 1rem/1 var(--font-body); font-variant-numeric:tabular-nums;
+    min-width:5ch; border-radius:0 5px 5px 0; white-space:nowrap;
+}
+.broadcast.fs-on .broadcast-team { background:#091629; padding:3px 10px; gap:7px; border-radius:0; }
+.broadcast.fs-on .broadcast-team .crest { --size:28px; }
+.broadcast.fs-on .broadcast-team h2 { font-size:.94rem; max-width:11vw; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.broadcast.fs-on .broadcast-aggregate:not([hidden]) { order:4; flex-basis:100%; margin:0; padding:0; font-size:.72rem; }
+#air-stats:not([hidden]) { display:flex; align-items:center; justify-content:center; gap:clamp(6px,1vw,18px); }
+#air-stats span { display:flex; align-items:center; white-space:nowrap; gap:5px; color:#bbcfe2; font:600 .68rem/1.2 var(--font-body); }
+#air-stats b { color:#fff; font-size:.86rem; font-variant-numeric:tabular-nums; }
+#air-stats b:first-child { color:#92eaff; }
+.broadcast.fs-on .field-viewport {
+    grid-area:pitch; height:100%; width:100%; min-width:0; min-height:0;
+    aspect-ratio:auto; container-type:size; background:transparent;
+}
+.broadcast.fs-on .stadium { width:min(100cqw,154.41cqh); height:auto; max-height:100%; padding:clamp(4px,1vmin,11px); }
+.broadcast.fs-on .broadcast-moments { grid-area:moments; position:static; width:clamp(192px,23vw,324px); min-height:0; max-height:100%; align-self:stretch; overflow:auto; }
+.broadcast.fs-on .broadcast-toolbar {
+    grid-area:controls; min-width:0; justify-content:center; padding:0; gap:5px;
+}
+.broadcast.fs-on #btn-fullscreen { margin-left:0; order:-1; color:#94ecff; }
+.broadcast.fs-on .broadcast-toolbar button { min-height:39px; }
+.broadcast.fs-on .broadcast-toolbar button[hidden] { display:none; }
+@media (max-width:1450px) {
+    .broadcast.fs-on .broadcast-meta .broadcast-brand > div, .broadcast.fs-on #air-stats span:last-child { display:none; }
+    .broadcast.fs-on .broadcast-team h2 { font-size:0; max-width:none; }
+    .broadcast.fs-on .broadcast-team h2::before { content:attr(data-short); font:800 .95rem/1 var(--font-body); letter-spacing:.04em; }
+    .broadcast.fs-on .broadcast-team h2 .duo-tag { display:none; }
+}
+@media (max-width:1020px), (max-height:520px) {
+    .broadcast.fs-on .broadcast-toolbar { gap:4px; }
+    .broadcast.fs-on .broadcast-toolbar button { min-height:35px; min-width:32px; padding:4px 6px; font-size:.72rem; }
+    .broadcast.fs-on #btn-fullscreen { font-size:1.15rem; }
+    .broadcast.fs-on .broadcast-speed input, .broadcast.fs-on #btn-camera span { display:none; }
+    .broadcast.fs-on .broadcast-speed { gap:2px; }
+    .broadcast.fs-on .broadcast-team { padding:2px 5px; gap:4px; }
+    .broadcast.fs-on .broadcast-team .crest { --size:22px; }
+    .broadcast.fs-on .broadcast-clock { padding:0 6px; font-size:.85rem; }
+    .broadcast.fs-on .broadcast-digits { font-size:1.08rem; padding:3px 7px; }
+    .broadcast.fs-on .broadcast-scoreboard { gap:4px; padding:3px 5px; }
+    .broadcast.fs-on #air-stats span:nth-child(3) { display:none; }
+}
+@media (max-width:760px) and (orientation:landscape) {
+    .broadcast.fs-on .broadcast-meta .broadcast-brand { display:none; }
+    .broadcast.fs-on #air-stats span:nth-child(2) { display:none; }
+    .broadcast.fs-on .broadcast-toolbar { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; }
+    .broadcast.fs-on .broadcast-toolbar > * { flex-shrink:0; }
+}
+@media (orientation:portrait) {
+    .broadcast.fs-on .broadcast-frame { grid-template:"score" auto "pitch" minmax(0,1fr) "moments" auto "controls" auto / minmax(0,1fr); }
+    .broadcast.fs-on .broadcast-scoreboard { justify-content:center; padding:6px; gap:7px; }
+    .broadcast.fs-on .broadcast-meta { width:100%; justify-content:space-between; }
+    .broadcast.fs-on .broadcast-meta .broadcast-brand > div { display:block; max-width:52vw; }
+    .broadcast.fs-on #match-stage-info { display:none; }
+    .broadcast.fs-on .broadcast-scoreline { justify-content:center; width:100%; }
+    .broadcast.fs-on .broadcast-team { flex:1; justify-content:center; }
+    .broadcast.fs-on #air-stats { width:100%; justify-content:space-evenly; gap:4px; }
+    .broadcast.fs-on #air-stats span:nth-child(3) { display:flex; }
+    .broadcast.fs-on .broadcast-moments { width:100%; height:clamp(88px,19dvh,200px); }
+    .broadcast.fs-on .broadcast-toolbar button { min-height:41px; flex:auto; }
+    .broadcast.fs-on .broadcast-toolbar { gap:5px; }
+}
+@media (max-width:370px) {
+    .broadcast.fs-on #air-stats span:nth-child(3) { display:none; }
+}
+@media (orientation:portrait) and (min-height:720px) {
+    .broadcast.fs-on .broadcast-team, .broadcast.fs-on .broadcast-team.away { flex-direction:row; padding:6px; gap:7px; }
+    .broadcast.fs-on .broadcast-team.away { flex-direction:row-reverse; }
+    .broadcast.fs-on .broadcast-team h2 { font-size:.8rem; max-width:19vw; }
+    .broadcast.fs-on .broadcast-team h2::before { content:none; }
+    .broadcast.fs-on #air-stats:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 18px; padding:3px; }
+    .broadcast.fs-on #air-stats span:nth-child(n) { display:flex; justify-content:space-between; padding-bottom:7px;
+        background:linear-gradient(to right,#73dafa var(--share),#d6b7ff var(--share)) bottom / 100% 3px no-repeat; }
+    .broadcast.fs-on .broadcast-moments { height:min(22dvh,220px); }
+}
+@media (max-width:580px) and (orientation:landscape) {
+    .broadcast.fs-on .broadcast-team,.broadcast.fs-on .broadcast-team.away { flex-direction:row; }
+    .broadcast.fs-on .broadcast-meta { display:none; }
+    .broadcast.fs-on .broadcast-team .team-logo { display:none; }
+}
+@media (min-width:1451px) and (max-width:1700px) {
+    .broadcast.fs-on .broadcast-meta .broadcast-brand > div { max-width:10vw; }
+    .broadcast.fs-on .broadcast-team h2 { max-width:9vw; }
+}

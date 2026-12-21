@@ -172,7 +172,7 @@ function fetchPublishedData(onChange) {
             return res.json();
         })
         .then(data => {
-            if (!data || typeof data.teams !== 'object') return;
+            if (!data?.teams || typeof data.teams !== 'object' || Array.isArray(data.teams)) return;
             if (JSON.stringify(data.teams) === JSON.stringify(readPublishedData().teams)) return;
             writePublishedData(data);
             applyCustomData();
@@ -378,6 +378,7 @@ function importCustomData(json) {
     if (!data || typeof data.teams !== 'object') throw new Error('В файле нет раздела «teams»');
     const teams = {};
     Object.entries(data.teams).forEach(([name, o]) => {
+        if (!name.trim() || Object.hasOwn(Object.prototype, name) || /[<>]/.test(name)) throw new Error('Недопустимое имя команды');
         if (!o || typeof o !== 'object') return;
         // Сборная: стандартная или своя (у своей должны быть флаг и код)
         const nation = o.type === 'national' && (isNationName(name) || (cleanFlag(o.flag) && cleanCode(o.code)));

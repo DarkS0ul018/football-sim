@@ -1,13 +1,18 @@
 package io.github.darks0ul018.footballsim.game;
 
 import android.app.Activity;
-import android.app.DownloadManager;
+import android.view.View;
+import android.view.WindowInsetsController;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.security.MessageDigest;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.util.Base64;
 import android.view.WindowInsets;
 import android.webkit.*;
@@ -25,6 +30,27 @@ public final class GameActivity extends Activity {
     private WebView game;
     private ValueCallback<Uri[]> chooser;
     private byte[] pending;
+    private boolean immersive = true, updating;
+
+    @SuppressWarnings("deprecation")
+    private void displayMode() {
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = decor.getWindowInsetsController();
+            if (c == null) return;
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (immersive) c.hide(WindowInsets.Type.systemBars());
+            else c.show(WindowInsets.Type.systemBars());
+        } else {
+            decor.setSystemUiVisibility(immersive ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) displayMode();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,6 +74,9 @@ public final class GameActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
+        settings.setSafeBrowsingEnabled(true);
+        settings.setGeolocationEnabled(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         game.addJavascriptInterface(new Files(), "FootballDevice");
@@ -102,7 +131,7 @@ public final class GameActivity extends Activity {
             if ("https".equals(url.getScheme()) && !request.isForMainFrame()
                     && ("api.github.com".equals(url.getAuthority()) ||
                        ("darks0ul018.github.io".equals(url.getAuthority())
-                        && "/football-sim/downloads/version.json".equals(url.getPath())))) return null;
+                        && "/football-sim/downloads/release.json".equals(url.getPath())))) return null;
             String path = url.getPath();
             if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority()) && path != null
                     && path.startsWith("/") && !path.contains("..") && !path.contains("\\")) {
@@ -144,27 +173,64 @@ public final class GameActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void update() {
+        @JavascriptInterface public void fullscreen(boolean full) {
+            runOnUiThread(() -> { immersive = full; displayMode(); });
+        }
+
+        @JavascriptInterface public void update(String hash) {
+            if (hash == null || !hash.matches("[a-f0-9]{64}")) return;
             runOnUiThread(() -> new android.app.AlertDialog.Builder(GameActivity.this)
                 .setTitle("Обновление Football Sim Pro")
-                .setMessage("Скачать APK? После загрузки откройте файл и подтвердите обновление приложения.")
+                .setMessage("Скачать и проверить APK? После проверки выберите папку и откройте файл для установки.")
                 .setNegativeButton("Позже", null)
                 .setPositiveButton("Скачать", (dialog, button) -> {
-                    try {
-                        if (Build.VERSION.SDK_INT < 29) {
-                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK)));
-                            return;
-                        }
-                        DownloadManager manager = getSystemService(DownloadManager.class);
-                        manager.enqueue(new DownloadManager.Request(Uri.parse(APK + "?update=" + System.currentTimeMillis()))
-                            .setTitle("Football Sim Pro")
-                            .setMimeType("application/vnd.android.package-archive")
-                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
-                                "FootballSimPro-" + System.currentTimeMillis() + ".apk"));
-                        message("Откройте скачанный APK в папке загрузок.");
-                    } catch (RuntimeException ex) { message("Не удалось начать загрузку. Скачайте APK с сайта игры."); }
+                    if (updating || pending != null) return;
+                    updating = true;
+                    message("Загружаем обновление…");
+                    new Thread(() -> download(hash)).start();
                 }).show());
+        }
+    }
+
+    private void download(String expected) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection)new URL(APK + "?update=" + System.currentTimeMillis()).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            if (conn.getResponseCode() != 200) throw new IOException();
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            try (InputStream stream = conn.getInputStream()) {
+                byte[] buffer = new byte[16384];
+                for (int n; (n = stream.read(buffer)) != -1;) {
+                    if (body.size() + n > 32*1024*1024) throw new IOException();
+                    digest.update(buffer, 0, n);
+                    body.write(buffer, 0, n);
+                }
+            }
+            StringBuilder actual = new StringBuilder();
+            for (byte b : digest.digest()) actual.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            if (!actual.toString().equals(expected)) {
+                message("Файл не прошёл проверку. Загрузка отменена.");
+                return;
+            }
+            byte[] apk = body.toByteArray();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || pending != null) return;
+                pending = apk;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/vnd.android.package-archive")
+                        .putExtra(Intent.EXTRA_TITLE, "FootballSimPro.apk"), SAVE);
+                } catch (RuntimeException e) { pending = null; message("Не удалось выбрать папку."); }
+            });
+        } catch (Exception ex) { message("Ошибка загрузки. Повторите попытку позже."); }
+        finally {
+            if (conn != null) conn.disconnect();
+            runOnUiThread(() -> updating = false);
         }
     }
 

@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://api.github.com https://darks0ul018.github.io; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#091428">
     <meta name="description" content="Футбольные турниры, карьера и кубок: живые матчи, тактика, статистика.">
@@ -12,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Football Sim">
     <title>Football Sim Pro</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23b8f24a'/><text x='50' y='72' text-anchor='middle' font-size='64'>⚽</text></svg>">
+    <link rel="icon" href="icons/favicon-32.png" type="image/png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
@@ -542,6 +543,7 @@
                                     </div>
                                 </div>
                                 <div class="broadcast-aggregate" id="sb-legs" hidden></div>
+                                <div id="air-stats" aria-label="Статистика матча"></div>
                             </div>
                             <div class="broadcast-toolbar" aria-label="Управление трансляцией">
                                 <button id="btn-sim-match" type="button" class="broadcast-start"><span aria-hidden="true">▶</span> Начать матч</button>
@@ -558,6 +560,7 @@
                                 <button type="button" id="btn-hl-mode" title="Ускорить спокойные минуты">Хайлайты</button>
                                 <button type="button" id="btn-camera" title="Переключить камеру (C)"></button>
                                 <button type="button" id="btn-fullscreen" aria-pressed="false" aria-label="На весь экран" title="На весь экран (F)">⛶</button>
+                                <button type="button" id="btn-air-stats" aria-controls="air-stats" aria-pressed="true" hidden>Статистика</button>
                                 <button type="button" id="btn-broadcast-moments" aria-expanded="false" aria-controls="broadcast-moments" hidden>Моменты</button>
                                 <button id="btn-highlights" class="broadcast-review" type="button" style="display:none;"><span class="btn-text">Обзор голов</span></button>
                             </div>
@@ -1101,6 +1104,7 @@
     <script src="js/ui/motion.js"></script>
     <script src="js/main.js"></script>
     <script src="js/core/cloud.js"></script>
+    <script src="js/release.js"></script>
     <script src="js/installed.js"></script>
     <script src="js/pwa.js"></script>
 </body>

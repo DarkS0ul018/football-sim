@@ -517,6 +517,7 @@ function initEditorScreen() {
     $('editor-import-file').onchange = e => {
         const file = e.target.files[0];
         if (!file) return;
+        if (file.size > 20 * 1024 * 1024) { e.target.value = ''; notify('Файл команд больше 20 МБ.'); return; }
         const reader = new FileReader();
         reader.onload = () => {
             try {

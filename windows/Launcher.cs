@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Collections.Generic;
 using Microsoft.Web.WebView2.Core;
@@ -22,13 +24,37 @@ internal sealed class GameWindow : Form {
     GameWindow() {
         Text = "Football Sim Pro";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Width = 1280;
-        Height = 820;
-        StartPosition = FormStartPosition.CenterScreen;
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Width = Math.Min(1280, area.Width);
+        Height = Math.Min(820, area.Height);
+        StartPosition = FormStartPosition.Manual;
+        Location = new System.Drawing.Point(area.X + (area.Width - Width)/2, area.Y + (area.Height - Height)/2);
         game.DefaultBackgroundColor = System.Drawing.Color.FromArgb(9,20,40);
         game.Dock = DockStyle.Fill;
         Controls.Add(game);
         Shown += LoadGame;
+        SetDisplay(true);
+    }
+
+    System.Drawing.Rectangle savedBounds;
+    bool previouslyMaximized;
+
+    void SetDisplay(bool full) {
+        if (full == (FormBorderStyle == FormBorderStyle.None)) return;
+        SuspendLayout();
+        if (full) {
+            previouslyMaximized = WindowState == FormWindowState.Maximized;
+            savedBounds = previouslyMaximized ? RestoreBounds : Bounds;
+            var monitor = Screen.FromControl(this);
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = monitor.Bounds;
+        } else {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            Bounds = savedBounds;
+            if (previouslyMaximized) WindowState = FormWindowState.Maximized;
+        }
+        ResumeLayout();
     }
 
     static string Mime(string path) {
@@ -62,6 +88,16 @@ internal sealed class GameWindow : Form {
             await game.EnsureCoreWebView2Async(env);
             var view = game.CoreWebView2;
             view.Settings.IsStatusBarEnabled = false;
+            view.Settings.AreHostObjectsAllowed = false;
+            view.Settings.IsPasswordAutosaveEnabled = false;
+            view.Settings.IsGeneralAutofillEnabled = false;
+            view.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            view.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
+            view.DownloadStarting += (s,e) => {
+                string ext = Path.GetExtension(e.ResultFilePath).ToLowerInvariant();
+                if (!e.DownloadOperation.Uri.StartsWith("blob:" + Origin + "/", StringComparison.Ordinal)
+                    || (ext != ".json" && ext != ".png")) e.Cancel = true;
+            };
             view.Settings.AreDevToolsEnabled = false;
             view.Settings.AreDefaultContextMenusEnabled = false;
             view.AddWebResourceRequestedFilter(Origin + "/*", CoreWebView2WebResourceContext.All);
@@ -70,10 +106,10 @@ internal sealed class GameWindow : Form {
                 byte[] data;
                 bool ok = files.TryGetValue(path, out data);
                 e.Response = env.CreateWebResourceResponse(new MemoryStream(data ?? new byte[0], false),
-                    ok ? 200 : 404, ok ? "OK" : "Not Found", "Content-Type: " + Mime(path) + "\r\nCache-Control: no-store");
+                    ok ? 200 : 404, ok ? "OK" : "Not Found", "Content-Type: " + Mime(path) + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
             };
             view.NavigationStarting += (s,e) => {
-                e.Cancel = e.Uri != Origin + "/index.html" && !e.Uri.StartsWith("blob:" + Origin + "/");
+                e.Cancel = e.Uri != Origin + "/index.html";
             };
             view.NewWindowRequested += (s,e) => {
                 e.Handled = true;
@@ -81,12 +117,14 @@ internal sealed class GameWindow : Form {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true });
             };
             view.WebMessageReceived += (s,e) => {
-                if (e.Source == Origin + "/index.html" && e.WebMessageAsJson == "\"update\"")
-                    BeginInvoke(new Action(DownloadUpdate));
-            };
-            view.ContainsFullScreenElementChanged += (s,e) => {
-                FormBorderStyle = view.ContainsFullScreenElement ? FormBorderStyle.None : FormBorderStyle.Sizable;
-                WindowState = view.ContainsFullScreenElement ? FormWindowState.Maximized : FormWindowState.Normal;
+                if (e.Source != Origin + "/index.html") return;
+                string msg;
+                try { msg = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+                if (msg == "fullscreen" || msg == "window") {
+                    SetDisplay(msg == "fullscreen");
+                } else if (Regex.IsMatch(msg, @"\Aupdate:[0-9a-f]{64}\z")) {
+                    BeginInvoke(new Action(() => DownloadUpdate(msg.Substring(7))));
+                }
             };
             view.Navigate(Origin + "/index.html");
         } catch (Exception ex) {
@@ -96,14 +134,21 @@ internal sealed class GameWindow : Form {
         }
     }
 
-    async void DownloadUpdate() {
+    async void DownloadUpdate(string expected) {
         if (downloading) return;
         downloading = true;
         try {
-            using (var dialog = new SaveFileDialog { FileName = "FootballSimPro-Setup.msi", Filter = "Windows Installer|*.msi" }) {
+            using (var dialog = new SaveFileDialog { FileName = "FootballSimPro-Setup.msi", Filter = "Windows Installer|*.msi", DefaultExt = "msi", AddExtension = true }) {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (!String.Equals(Path.GetExtension(dialog.FileName), ".msi", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Выберите расширение .msi");
                 using (var client = new System.Net.WebClient()) {
+                    System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
                     byte[] data = await client.DownloadDataTaskAsync("https://darks0ul018.github.io/football-sim/downloads/FootballSimPro-Setup.msi?update=" + DateTime.UtcNow.Ticks);
+                    using (var sha = SHA256.Create()) {
+                        var hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                        if (hash != expected) throw new InvalidDataException("Файл не прошёл проверку.");
+                    }
                     File.WriteAllBytes(dialog.FileName, data);
                     MessageBox.Show("Закройте игру и запустите скачанный установщик.", Text);
                 }

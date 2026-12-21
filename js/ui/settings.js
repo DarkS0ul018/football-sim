@@ -38,6 +38,13 @@ function openSettings() {
             <button type="button" data-app="cloud">Синхронизация</button>
         </div>
         <div class="set-group">
+            ${window.InstalledGame?.platform ? `<div class="set-label">Режим экрана</div>
+            <div class="set-seg">
+                <button type="button" data-window="full" class="${prefs.fullscreen !== false ? 'active' : ''}">Полный экран</button>
+                <button type="button" data-window="normal" class="${prefs.fullscreen === false ? 'active' : ''}">${InstalledGame.platform === 'Android' ? 'С панелями Android' : 'Оконный'}</button>
+            </div>
+            <small class="muted set-note">${InstalledGame.platform === 'Android' ? 'Проведите от края экрана, чтобы временно показать системные панели.' : 'F11 переключает режим окна. В матче клавиша F разворачивает трансляцию.'}</small>
+        </div><div class="set-group">` : ''}
             <div class="set-label">Тема</div>
             <div class="set-seg">${[['dark', '🌙 Тёмная'], ['light', '☀️ Светлая']].map(([v, l]) => `<button type="button" data-theme="${v}" class="${prefs.theme === v ? 'active' : ''}">${l}</button>`).join('')}</div>
         </div>
@@ -88,7 +95,8 @@ function openSettings() {
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.app) { openAppHub(b.dataset.app); return; }
-        if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }
+        if (b.dataset.window) { setPref('fullscreen', b.dataset.window === 'full'); InstalledGame.syncDisplay(); }
+        else if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }
         else if (b.dataset.accent) { setPref('accent', b.dataset.accent); applyPrefs(); }
         else if (b.dataset.sound) setSoundMode(b.dataset.sound);
         else if (b.dataset.sp) setPref('spMode', b.dataset.sp);
@@ -171,6 +179,7 @@ function exportAllData() {
 
 async function importAllData(file) {
     if (matchInProgress) { notify('Завершите матч, прежде чем загружать сохранения.'); return; }
+    if (file.size > 20 * 1024 * 1024) return notify('Слишком большой файл сохранений (максимум 20 МБ).');
     let payload;
     try { payload = JSON.parse(await file.text()); } catch (e) { notify('⚠️ Это не файл сохранений игры'); return; }
     if (!payload || payload.app !== 'football-sim-pro' || payload.version !== 1 || !payload.data || typeof payload.data !== 'object') { notify('⚠️ Это не файл сохранений игры'); return; }
@@ -178,12 +187,21 @@ async function importAllData(file) {
     const count = Object.keys(incoming).length;
     if (!count) { notify('⚠️ В файле нет сохранений'); return; }
     try {
+        for (const [key, value] of Object.entries(incoming)) {
+            if ([SOUND_KEY, 'footballSimPro.lastTile'].includes(key)) continue;
+            const data = JSON.parse(value, (name, entry) => {
+                if (['__proto__','prototype','constructor'].includes(name)) throw Error();
+                return entry;
+            });
+            if (data === null || typeof data !== 'object') throw Error();
+            if (key === PREFS_KEY && data.speed != null && !Number.isFinite(data.speed)) throw Error();
+        }
         if (Object.hasOwn(incoming, SLOTS_KEY)) {
             const slots = JSON.parse(incoming[SLOTS_KEY]);
             if (!Array.isArray(slots) || slots.some(slot => typeof slot?.id !== 'string'
                 || !JSON.parse(incoming[SLOT_PREFIX + slot.id]))) throw new Error('Нет данных сохранения');
         }
-    } catch (error) { notify('⚠️ В файле повреждён список сохранений.'); return; }
+    } catch (error) { notify('⚠️ В файле повреждены данные сохранений.'); return; }
     const when = payload.date ? new Date(payload.date).toLocaleString('ru-RU') : 'неизвестно';
     const ok = typeof askConfirm === 'function'
         ? await askConfirm(`Загрузить сохранения из файла (${count} записей, от ${when})? Текущие сохранения на этом устройстве будут заменены.`, { ok: 'Загрузить', danger: true })

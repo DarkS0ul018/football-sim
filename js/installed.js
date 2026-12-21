@@ -5,7 +5,12 @@ window.InstalledGame = (() => {
     const windows = location.origin === 'https://footballsim.example';
     const platform = release && (android ? 'Android' : windows ? 'Windows' : '');
     const site = 'https://darks0ul018.github.io/football-sim/downloads/';
-    let busy = false, newer = 0;
+    let busy = false, newer = 0, hash = '';
+    function syncDisplay() {
+        const full = !!(prefs.fullscreen !== false || isFieldFullscreen());
+        if (android) FootballDevice.fullscreen(full);
+        if (windows) window.chrome.webview.postMessage(full ? 'fullscreen' : 'window');
+    }
 
     function save(blob, filename) {
         if (!android) return false;
@@ -24,11 +29,20 @@ window.InstalledGame = (() => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 9000);
         try {
-            const response = await fetch(site + 'version.json?check=' + Date.now(),
+            const response = await fetch(site + 'release.json?check=' + Date.now(),
                 {cache: 'no-store', credentials: 'omit', signal: controller.signal});
             if (!response.ok) throw Error();
-            const {version} = await response.json();
-            if (!Number.isSafeInteger(version) || version < 1) throw Error();
+            const manifest = await response.json();
+            if (!await verifyGameRelease(manifest).catch(() => false)) {
+                newer = 0;
+                hash = '';
+                $('btn-install').classList.remove('has-update');
+                button.textContent = 'Проверить обновления';
+                setText('app-version','Подпись обновления не подтверждена. Загрузка заблокирована.');
+                return;
+            }
+            const {version} = manifest;
+            hash = android ? manifest.apk : manifest.msi;
             newer = version > release ? version : 0;
             setText('app-version', newer
                 ? `Доступна версия ${newer}. Скачайте и откройте файл после матча. Установите поверх текущей версии, чтобы сохранить прогресс.`
@@ -45,6 +59,14 @@ window.InstalledGame = (() => {
     }
 
     function init() {
+        syncDisplay();
+        window.addEventListener('keydown', e => {
+            if (e.key !== 'F11' || e.repeat || isFieldFullscreen()) return;
+            e.preventDefault();
+            setPref('fullscreen', prefs.fullscreen === false);
+            syncDisplay();
+            if (document.querySelector('.settings-overlay')) openSettings();
+        });
         document.documentElement.classList.add('is-standalone');
         for (const id of ['windows-setup', 'android-setup', 'browser-setup']) $(id).hidden = true;
         $('native-info').hidden = false;
@@ -53,12 +75,12 @@ window.InstalledGame = (() => {
         $('app-check').onclick = () => {
             if (!newer) return check();
             if (matchInProgress) return notify('Завершите матч перед обновлением.');
-            if (android) FootballDevice.update();
-            else window.chrome.webview.postMessage('update');
+            if (android) FootballDevice.update(hash);
+            else window.chrome.webview.postMessage('update:' + hash);
         };
         window.addEventListener('online', check);
         setInterval(() => { if (!document.hidden && navigator.onLine) check(); }, 1800000);
         check();
     }
-    return { platform, init, save };
+    return { platform, init, save, syncDisplay };
 })();

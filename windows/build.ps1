@@ -10,20 +10,22 @@ $writer = [IO.BinaryWriter]::new([IO.File]::Create($icon))
 try {
     $writer.Write([uint16]0)
     $writer.Write([uint16]1)
-    $writer.Write([uint16]2)
-    $offset = 38
-    foreach ($size in 32,192) {
-        $path = if ($size -eq 32) { "$root\icons\favicon-32.png" } else { "$root\icons\icon-192.png" }
-        $writer.Write([byte[]]@($size,$size,0,0))
+    $sizes = @(16,24,32,48,64,96,128,192,256)
+    $writer.Write([uint16]$sizes.Count)
+    $offset = 6 + 16 * $sizes.Count
+    $paths = foreach ($size in $sizes) {
+        $path = if ($size -eq 32) { "$root\icons\favicon-32.png" } else { "$root\icons\icon-$size.png" }
+        $pixel = $size % 256
+        $writer.Write([byte[]]@($pixel,$pixel,0,0))
         $writer.Write([uint16]1)
         $writer.Write([uint16]32)
         $length = [int](Get-Item $path).Length
         $writer.Write($length)
         $writer.Write([int]$offset)
         $offset += $length
+        $path
     }
-    $writer.Write([IO.File]::ReadAllBytes("$root\icons\favicon-32.png"))
-    $writer.Write([IO.File]::ReadAllBytes("$root\icons\icon-192.png"))
+    foreach ($path in $paths) { $writer.Write([IO.File]::ReadAllBytes($path)) }
 } finally { $writer.Dispose() }
 
 $version = (Get-Content "$out\version.json" -Raw | ConvertFrom-Json).version
