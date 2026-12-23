@@ -173,6 +173,13 @@ public final class GameActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void quit() {
+            runOnUiThread(() -> {
+                if (updating || pending != null) { message("Дождитесь завершения работы с файлом."); return; }
+                finishAndRemoveTask();
+            });
+        }
+
         @JavascriptInterface public void fullscreen(boolean full) {
             runOnUiThread(() -> { immersive = full; displayMode(); });
         }

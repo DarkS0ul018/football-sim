@@ -395,31 +395,45 @@ function speedScale() {
     return 1000 / Math.max(80, pitch.msPerMinute);
 }
 
+// Скорости по обеим осям в продольных единицах поля. Игрок сначала
+// гасит инерцию, затем отталкивается в направлении новой цели.
+function advanceRunner(p, dt, scale, sprint) {
+    const fit = .72 + .28 * clampv((p.fitness ?? 100) / 100, 0, 1);
+    const pace = p._pace || (p._pace = 1 + clampv(skillEdge(p, 'pac'), -9, 9) * .02);
+    const tempo = Math.min(3, Math.sqrt(scale));
+    const top = 16 * scale * fit * pace * sprint * (p.position === 'GK' ? .72 : 1);
+    const grip = pitch.sim?.weather === 'storm' ? .8 : pitch.sim?.weather === 'rain' ? .91 : 1;
+    const drive = 82 * scale * tempo * fit * pace * grip;
+    // Подшаг сохраняет одинаковую длину торможения при падении FPS.
+    const steps = Math.max(1, Math.ceil(dt * 60)), h = dt / steps;
+    let vx = p.vx || 0, vy = p.vy || 0;
+    for (let i = 0; i < steps; i++) {
+        const dx = p.tx - p.x, dy = (p.ty - p.y) * .66;
+        const d = Math.hypot(dx, dy);
+        if (d < .045) { p.x = p.tx; p.y = p.ty; vx = vy = 0; break; }
+        const speed = Math.hypot(vx, vy);
+        const facing = speed < .1 ? 1 : clampv((vx * dx + vy * dy) / (speed * d), -1, 1);
+        const desired = Math.min(top * (.68 + .32 * facing), Math.sqrt(2 * drive * d), d * 6 * tempo);
+        const ax = desired * dx / d - vx, ay = desired * dy / d - vy;
+        const accel = drive * (facing < 0 || speed > desired ? 1.55 : 1);
+        const fraction = Math.min(1, accel * h / Math.max(.001, Math.hypot(ax, ay)));
+        vx += ax * fraction;
+        vy += ay * fraction;
+        if ((vx * dx + vy * dy) * h >= d * d && Math.abs(vx * dy - vy * dx) * h < .2 * d) {
+            p.x = p.tx; p.y = p.ty; vx = vy = 0; break;
+        }
+        p.x = clampv(p.x + vx * h, 0, 100);
+        p.y = clampv(p.y + vy * h / .66, 0, 100);
+    }
+    p.vx = vx; p.vy = vy;
+}
+
 function stepPlayers(dt) {
-    const sim = pitch.sim;
-    const vmax = 16 * speedScale();
-    const tempo = Math.min(3, Math.sqrt(speedScale()));
+    const sim = pitch.sim, scale = speedScale();
     ['team1', 'team2'].forEach(side => sim.sides[side].onPitch.forEach(p => {
         if (p.tx === undefined) return;
-        const dx = p.tx - p.x, dy = (p.ty - p.y) * 0.66; // поле вытянуто: по вертикали те же % короче
-        const dist = Math.hypot(dx, dy);
-        // Скорость меняется плавно (разгон, торможение, повороты), а не скачком
-        let wantX = 0, wantY = 0;
-        if (dist > 0.05) {
-            const fit = (0.75 + 0.25 * ((p.fitness ?? 100) / 100)) * (p._pace || (p._pace = 1 + clamp(skillEdge(p, 'pac'), -9, 9) * 0.02));
-            const ov = pitch.overrides && pitch.overrides.get(p);
-            const sprint = ov ? (ov.follow ? 2.3 : 2.1) : 1; // рывок: бег в зону удара, погоня за соперником
-            const v = Math.min(vmax * fit * sprint * (p.position === 'GK' ? 0.7 : 1), dist * 4.4 * tempo); // плавное торможение у цели
-            wantX = dx / dist * v; wantY = dy / dist * v;
-        }
-        const turning = (p.vx || 0) * dx + (p.vy || 0) * dy < 0;
-        const acc = 1 - Math.exp(-dt * tempo * (turning ? 11 : 7));
-        p.vx = (p.vx || 0) + (wantX - (p.vx || 0)) * acc;
-        p.vy = (p.vy || 0) + (wantY - (p.vy || 0)) * acc;
-        // не проскакиваем цель
-        const stepX = p.vx * dt, stepY = p.vy * dt;
-        if (dist < 0.05 || stepX * dx + stepY * dy >= dist * dist) { p.x = p.tx; p.y = p.ty; p.vx = p.vy = 0; }
-        else { p.x += stepX; p.y += stepY / 0.66; }
+        const ov = pitch.overrides?.get(p);
+        advanceRunner(p, dt, scale, ov ? (ov.follow ? 2.3 : 2.1) : 1);
         const el = p.el && p.el.isConnected ? p.el : (p.el = $(playerElId(p)));
         if (el) {
             // Позицию пишем, только если игрок заметно сдвинулся (меньше работы браузеру)
@@ -463,6 +477,8 @@ function releaseBall(seg) {
         seg.motion = meetBall(p, { x: seg.x, y: seg.y });
     }
     const d = seg.distance = Math.hypot(seg.x - seg.fromX, (seg.y - seg.fromY) * .66);
+    const wet = ['rain','storm'].includes(pitch.sim?.weather);
+    seg.drag = seg.shot ? .09 : seg.loft ? .14 : wet ? .18 : .28;
     seg.loft ??= seg.carry ? 0 : seg.shot ? Math.min(6, d * .18) : d > 22 ? Math.min(18, d * .32) : 0;
 }
 
@@ -491,15 +507,20 @@ function stepBall(dtMs) {
         const k = Math.min(1, seg.t / duration);
         seg.runUp?.(k);
         seg.motion?.(k);
-        const e = seg.carry ? k * k * (3 - 2 * k) : k * (1 + (seg.shot ? .12 : .28) * (1 - k));
+        const e = seg.carry ? k * k * (3 - 2 * k) : k * (1 + seg.drag * (1 - k));
         const arc = k === 1 ? 0 : Math.sin(Math.PI * k);
         const height = seg.bounce ? bounceHeight(k, seg.fromHeight || 0, seg.bounce)
             : (seg.fromHeight || 0) * (1 - e) + (seg.toHeight || 0) * e + seg.loft * arc;
+        // Подкрутка перпендикулярна полёту, а при ведении мяч отрывается
+        // от стопы короткими толчками и возвращается к следующему касанию.
         const bend = (seg.spin || 0) * Math.min(3.2, seg.distance * .085) * arc;
-        const touch = seg.carry && seg.dur > 165 ? arc * (.85 + .45 * Math.sin(4 * Math.PI * k)) : 0;
+        const touches = Math.max(1, Math.round(seg.distance / 3.5));
+        const touch = seg.carry && seg.dur > 100 ? .85 * Math.abs(Math.sin(touches * Math.PI * k)) : 0;
         const progress = Math.min(1, e + touch / Math.max(1, seg.distance));
-        placeBall(seg.fromX + (seg.x - seg.fromX) * progress,
-            seg.fromY + (seg.y - seg.fromY) * progress + bend, 0, height);
+        const dx = seg.x - seg.fromX, dy = seg.y - seg.fromY;
+        const normal = bend / Math.max(.01, seg.distance);
+        placeBall(seg.fromX + dx * progress - dy * .66 * normal,
+            seg.fromY + dy * progress + dx * normal, 0, height);
         if (k < 1) return;
         path.shift();
         seg.onArrive?.();
@@ -540,7 +561,8 @@ function pathDurationPlan(wps, ms, span, start = pitch.ball) {
         const d = Math.hypot(w.x - from.x, (w.y - from.y) * 0.66) + 4;
         from = w;
         const shot = w.shot || w.goal || w.save || w.post || w.miss;
-        return w.collect ? Math.max(9, d * 1.25) : d * (shot ? .72 : w.carry ? 1.45 : 1);
+        const pace = w.flight?.pace || w.control?.pace || (shot ? 23 : w.carry ? 8 : w.loft ? 19 : 15);
+        return w.collect ? Math.max(6, d * (w.bounce ? 1.7 : .95)) : d * 15 / pace;
     });
     const total = weights.reduce((sum, n) => sum + n, 0);
     return wps.map((w, i) => w.wait ? w.wait * waitScale : (total ? moveBudget * weights[i] / total : 0));
@@ -577,11 +599,14 @@ function playerAction(p, pose, duration, direction = 1) {
 function shotResponse(target, keeper, goalX, direction) {
     if (!keeper) return null;
     const saved = target.save;
-    const y = saved ? target.y : 50 + (target.y - 50) * 0.6;
-    const reach = meetBall(keeper, { x: saved ? target.x : goalX - direction * 1.8, y }, saved ? 0.1 : 0.32);
+    const flight = target.flight;
+    const setY = flight?.setY ?? 50;
+    const y = saved ? target.y : setY + (target.y - setY) * (flight ? clampv(.32 + flight.reach * .12, .38, .78) : .6);
+    const delay = flight ? clampv(flight.delay + (saved ? 0 : .12), .1, .84) : saved ? .1 : .32;
+    const reach = meetBall(keeper, { x: saved ? target.x : goalX - direction * Math.max(.8, 99 - (flight?.setR ?? 97.2)), y }, delay);
     let reacted = false;
     return k => {
-        if (!reacted && k >= 0.16) {
+        if (!reacted && k >= delay) {
             reacted = true;
             const dive = Math.abs(y - keeper.y) > 2 || Math.abs(y - 50) > 3 || target.deflect || !saved;
             playerAction(keeper, target.style || (dive ? 'dive' : 'catch'), 580, y >= keeper.y ? 1 : -1);
@@ -834,7 +859,8 @@ function animateMinute(sim, events, ms, span = 1) {
                 else wps.push({ x: goalX, y: Math.random() < 0.5 ? 38 : 62, miss: true });
             }
         } else if (end.type === 'goal') {
-            wps.push({ x: goalX, y: 44 + Math.random() * 12, goal: true });
+            wps.push({ x: goalX, y: end.flight?.aim ?? 50, goal: true,
+                toHeight:(end.flight?.height ?? .75) * 8, loft:end.flight?.loft ?? 3 });
         } else if (end.type === 'save') {
             const gk = byNum(foes, end.keeper) || foes.find(p => p.position === 'GK');
             const hit = end.contact || { r: 96, y: 50, height: 0 };
@@ -884,6 +910,18 @@ function animateMinute(sim, events, ms, span = 1) {
     const direction = side === 'team1' ? 1 : -1;
     const keeper = foes.find(p => p.position === 'GK');
     const strike = wps.findIndex(w => w.shot || w.goal || w.save || w.post || w.miss);
+    if (strike >= 0 && end?.flight) {
+        const flight = end.flight;
+        wps[strike].flight = flight;
+        if (wps[strike].save) wps[strike].loft = flight.loft;
+        if (keeper && !wps[strike].blocked && strike > 0) {
+            const prepare = meetBall(keeper, spot(flight.setR, flight.setY));
+            const previous = wps[strike - 1];
+            // Выход навстречу сокращает угол до удара, а не во время сейва.
+            previous.readyKeeper = prepare;
+            if (previous.closeDown) delete previous.closeDown;
+        }
+    }
     if (strike > 0 && end?.header) {
         // Подача приходит на высоту головы, удар продолжается с этой же высоты.
         const height = window.innerWidth < 760 ? 15 : 23;
@@ -931,12 +969,12 @@ function animateMinute(sim, events, ms, span = 1) {
     pitch.lastLoose = play.loose || null;
     pitch.path = wps.map((w, i) => ({
         x: w.x, y: w.y,
-        runUp: w.runUp, motion: w.motion, carry: w.carry,
+        runUp: w.runUp, motion: w.readyKeeper ? k => { w.motion?.(k); w.readyKeeper(k); } : w.motion, carry: w.carry,
         loft: w.loft ?? (w.toHeight ? 15 : undefined), bounce: w.bounce, fromHeight: w.fromHeight, toHeight: w.toHeight,
         follow: !w.motion && !w.fixed && !w.corner && !w.penaltySpot && !w.wait
             ? w.receiver || (team.includes(w.player) ? w.player : null) : null,
         spin: i === strike && end?.foot && !end.header && play.kind !== 'penalty'
-            ? direction * (end.foot === 'left' ? -1 : 1) : 0,
+            ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
         dur: durations[i],
         onStart: () => {

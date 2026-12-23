@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="{59A81AF8-05DD-4B12-BAB6-F5CA7AA75848}" Language="1049" Codepage="1251"
+  <Product Id="{36AE6BF4-45C0-4586-80C9-A72E650DC71F}" Language="1049" Codepage="1251"
            Name="Football Sim Pro" Version="$(var.Release).0.0" Manufacturer="Football Sim Pro"
            UpgradeCode="{214F39D6-CB96-4693-B726-74E098E6F10E}">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
              SummaryCodepage="1251" />
     <MajorUpgrade DowngradeErrorMessage="Уже установлена более новая версия Football Sim Pro." />
+    <Property Id="MsiLogging" Value="voicewarmup" />
     <MediaTemplate EmbedCab="yes" />
-    <Binary Id="SetupIcon" SourceFile="$(var.BinaryDir)\football.ico" />
-    <Icon Id="GameIcon35.ico" SourceFile="$(var.BinaryDir)\football.ico" />
-    <Property Id="ARPPRODUCTICON" Value="GameIcon35.ico" />
+    <Icon Id="GameIcon36.ico" SourceFile="$(var.BinaryDir)\football.ico" />
+    <Property Id="ARPPRODUCTICON" Value="GameIcon36.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://darks0ul018.github.io/football-sim/" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="DesktopFolder" />
@@ -20,8 +20,8 @@
               <RegistryValue Root="HKCU" Key="Software\Football Sim Pro" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
               <RemoveRegistryKey Root="HKCU" Key="Software\Football Sim Pro" Action="removeOnUninstall" />
               <File Id="Launcher" Source="$(var.BinaryDir)\FootballSimPro.exe">
-                <Shortcut Id="DesktopGame" Directory="DesktopFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon35.ico" Advertise="no" />
-                <Shortcut Id="StartGame" Directory="ProgramMenuFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon35.ico" Advertise="no" />
+                <Shortcut Id="DesktopGame" Directory="DesktopFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon36.ico" Advertise="no" />
+                <Shortcut Id="StartGame" Directory="ProgramMenuFolder" Name="Football Sim Pro" WorkingDirectory="INSTALLFOLDER" Icon="GameIcon36.ico" Advertise="no" />
               </File>
               <File Id="Core" Source="$(var.BinaryDir)\Microsoft.Web.WebView2.Core.dll" />
               <File Id="WinForms" Source="$(var.BinaryDir)\Microsoft.Web.WebView2.WinForms.dll" />
@@ -49,15 +49,14 @@
       <TextStyle Id="GameTitle" FaceName="Segoe UI" Size="16" Bold="yes" />
       <Property Id="DefaultUIFont" Value="GameText" />
       <Dialog Id="SetupGame" Width="350" Height="196" Title="Football Sim Pro">
-        <Control Id="Mark" Type="Icon" IconSize="48" X="16" Y="14" Width="42" Height="42" Text="SetupIcon" />
-        <Control Id="Title" Type="Text" X="62" Y="18" Width="265" Height="32" Transparent="yes" Text="{\GameTitle}Football Sim Pro" />
+        <Control Id="Title" Type="Text" X="18" Y="18" Width="310" Height="32" Transparent="yes" Text="{\GameTitle}Football Sim Pro  $(var.Release)" />
         <Control Id="Overview" Type="Text" X="18" Y="60" Width="314" Height="90"
-                 Text="Ярлыки появятся на рабочем столе и в меню «Пуск». Игра работает офлайн в собственном окне. Требуется Microsoft Edge WebView2 Runtime.&#13;&#10;&#13;&#10;Для переноса прогресса сохраните файл на сайте игры и откройте его в приложении в разделе «Сохранения»." />
+                 Text="Перед установкой закройте игру. Установщик обновит предыдущую версию и сохранит локальный прогресс. Для запуска нужен Microsoft Edge WebView2 Runtime.&#13;&#10;&#13;&#10;Для переноса прогресса сохраните файл на сайте игры и откройте его в приложении в разделе «Сохранения»." />
         <Control Id="Install" Type="PushButton" X="126" Y="156" Width="109" Height="26" Default="yes" Text="Установить">
           <Condition Action="hide">Installed</Condition>
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
-        <Control Id="Repair" Type="PushButton" X="18" Y="156" Width="143" Height="26" Text="Восстановить ярлыки">
+        <Control Id="Repair" Type="PushButton" X="18" Y="156" Width="143" Height="26" Text="Восстановить игру">
           <Condition Action="hide">NOT Installed</Condition>
           <Publish Property="REINSTALL" Value="ALL" Order="1">1</Publish>
           <Publish Property="REINSTALLMODE" Value="amus" Order="2">1</Publish>

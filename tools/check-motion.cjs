@@ -1,0 +1,58 @@
+// node tools/check-motion.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const env = vm.createContext({localStorage:{getItem:()=>null}, document:{getElementById:()=>null},
+    $:()=>null, TextEncoder, TextDecoder, window:{}, location:{protocol:'http:'}, console});
+for (const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\.js)"/g)) {
+    vm.runInContext(read(file),env,{filename:file});
+}
+vm.runInContext(read('js/ui/pitch.js'),env);
+vm.runInContext("state.settings={simMode:'realistic'};pitch.overrides=new Map()",env);
+const athlete = (fitness=100) => ({x:20,y:45,tx:85,ty:45,fitness,position:'FWD',name:'Test',rating:82});
+const run = (p, fps, seconds) => {
+    for(let i=0;i<Math.round(fps*seconds);i++) env.advanceRunner(p,1/fps,1,1);
+    return p;
+};
+const runner = run(athlete(),60,1);
+assert.ok(runner.x > run(athlete(25),60,1).x);
+assert.ok(Math.abs(runner.x-run(athlete(),30,1).x)<.05);
+assert.ok(Math.abs(runner.x-run(athlete(),120,1).x)<.25);
+runner.tx = 12;
+const before = runner.x;
+run(runner,60,1/60);
+assert.ok(runner.x > before, 'a runner needs braking distance to reverse direction');
+run(runner,60,4);
+assert.ok(Math.abs(runner.x-12)<.06);
+const marker={...athlete(),position:'DEF'};
+const block = new Map([[marker,{r:68,y:50}]]);
+const from={r:55,y:50}, to={r:86,y:50};
+assert.equal(env.passWindow(from,to,block,16).player,marker);
+assert.equal(env.passWindow(from,to,block,16,true),null);
+block.get(marker).y=63;
+assert.equal(env.passWindow(from,to,block,16),null);
+const keeper={...athlete(),position:'GK',name:'Keeper'};
+const shot = {r:87,y:38};
+const timed = (rating,opts={}) => {
+    vm.runInContext('Math.random=()=>.44',env);
+    return env.strikePlan(athlete(),{...keeper,rating},shot,opts);
+};
+const skilled=timed(92), novice=timed(62);
+assert.ok(skilled.reaction<novice.reaction && skilled.reach>novice.reach);
+assert.ok(timed(92,{weak:true,rushed:true}).accuracy<skilled.accuracy);
+assert.ok(timed(92,{header:true}).pace<skilled.pace);
+assert.ok(timed(92,{duel:true}).setR<skilled.setR);
+assert.ok(skilled.aim>44.6 && skilled.aim<55.4 && skilled.height<2.44);
+const save={x:skilled.setR,y:skilled.contactY,save:true,flight:skilled};
+keeper.x=skilled.setR;keeper.y=skilled.setY;
+const react=env.shotResponse(save,keeper,99,1);
+react(skilled.delay*.9);
+assert.equal(keeper.y,skilled.setY);
+react(1);
+assert.equal(keeper.y,save.y);
+const durations=env.pathDurationPlan([{x:20,y:50,carry:true},{x:40,y:50,control:{pace:16}},{x:60,y:50,shot:true,flight:{pace:27}}],620,2,{x:0,y:50});
+assert.ok(durations[0]>durations[1] && durations[1]>durations[2]);
+assert.ok(Math.abs(durations.reduce((a,b)=>a+b)-620*2*.9)<1e-6);
+console.log('PASS acceleration, turn, fatigue, 30/60/120 fps, interception, shot pace and keeper timing');

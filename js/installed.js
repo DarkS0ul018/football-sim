@@ -12,6 +12,19 @@ window.InstalledGame = (() => {
         if (windows) window.chrome.webview.postMessage(full ? 'fullscreen' : 'window');
     }
 
+    async function quit() {
+        if (matchInProgress) return notify('Сначала завершите матч или выйдите из него через паузу.');
+        if (GameCloud.busy) return notify('Дождитесь завершения синхронизации.');
+        const message = platform ? 'Закрыть Football Sim Pro?' : 'Завершить сеанс и вернуться на начальный экран?';
+        if (!await askConfirm(message, {ok:'Выйти',cancel:'Остаться'}) || matchInProgress || GameCloud.busy) return;
+        if (android) FootballDevice.quit();
+        else if (windows) window.chrome.webview.postMessage('quit');
+        else {
+            try { sessionStorage.removeItem('footballSimPro.entered'); } catch {}
+            location.reload();
+        }
+    }
+
     function save(blob, filename) {
         if (!android) return false;
         const reader = new FileReader();
@@ -82,5 +95,5 @@ window.InstalledGame = (() => {
         setInterval(() => { if (!document.hidden && navigator.onLine) check(); }, 1800000);
         check();
     }
-    return { platform, init, save, syncDisplay };
+    return { platform, init, save, syncDisplay, quit };
 })();

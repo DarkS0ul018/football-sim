@@ -188,7 +188,8 @@ function renderHome() {
         { id: 'duo', icon: 'users', title: 'Вдвоём', sub: 'Две команды на одном устройстве' },
         { id: 'custom', icon: 'sliders', title: 'Свой турнир', sub: 'Формат и участники на ваш выбор' },
         { id: 'editor', icon: 'edit', title: 'Редактор команд', sub: 'Составы, рейтинги и эмблемы' },
-        { id: 'settings', icon: 'gear', title: 'Настройки', sub: 'Тема, звук и резервные копии' }
+        { id: 'settings', icon: 'gear', title: 'Настройки', sub: 'Тема, звук и резервные копии' },
+        { id: 'exit', icon: 'exit', title: 'Выход из игры', sub: 'Завершить сеанс' }
     ];
     $('home-modes').innerHTML = modes.map(m => `<button type="button" class="season-tool" data-mode="${m.id}">
         <span class="season-tool-icon">${icon(m.icon, 20)}</span>
@@ -308,6 +309,7 @@ function initHome() {
         else if (m === 'custom') showScreen('setup');
         else if (m === 'editor') { editor.returnTo = 'home'; openEditor(); }
         else if (m === 'settings') openSettings();
+        else if (m === 'exit') InstalledGame.quit();
     });
     $('screen-home').addEventListener('click', e => {
         const b = e.target.closest('[data-home-section]');

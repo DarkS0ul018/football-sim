@@ -120,7 +120,12 @@ internal sealed class GameWindow : Form {
                 if (e.Source != Origin + "/index.html") return;
                 string msg;
                 try { msg = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
-                if (msg == "fullscreen" || msg == "window") {
+                if (msg == "quit") {
+                    BeginInvoke(new Action(() => {
+                        if (downloading) MessageBox.Show("Дождитесь окончания загрузки обновления.", Text);
+                        else Close();
+                    }));
+                } else if (msg == "fullscreen" || msg == "window") {
                     SetDisplay(msg == "fullscreen");
                 } else if (Regex.IsMatch(msg, @"\Aupdate:[0-9a-f]{64}\z")) {
                     BeginInvoke(new Action(() => DownloadUpdate(msg.Substring(7))));
@@ -149,7 +154,15 @@ internal sealed class GameWindow : Form {
                         var hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
                         if (hash != expected) throw new InvalidDataException("Файл не прошёл проверку.");
                     }
-                    File.WriteAllBytes(dialog.FileName, data);
+                    // Never leave an incomplete MSI at the destination if a write fails.
+                    string temp = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".part";
+                    try {
+                        File.WriteAllBytes(temp, data);
+                        if (File.Exists(dialog.FileName)) File.Replace(temp, dialog.FileName, null);
+                        else File.Move(temp, dialog.FileName);
+                    } finally {
+                        if (File.Exists(temp)) File.Delete(temp);
+                    }
                     MessageBox.Show("Закройте игру и запустите скачанный установщик.", Text);
                 }
             }

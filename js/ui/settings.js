@@ -82,6 +82,7 @@ function openSettings() {
             </div>
             <small class="muted set-note">В файл попадают все сохранения, карьера, серии, редактор команд, рекорды, достижения и настройки. На другом устройстве откройте игру → Настройки → «Загрузить из файла».</small>
         </div>
+        <button type="button" class="btn-secondary set-done" data-quit="1">Выход из игры</button>
         <button type="button" class="btn-primary set-done" data-done="1">Готово</button>
     </div>`;
     document.body.appendChild(el);
@@ -94,6 +95,7 @@ function openSettings() {
         }
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.quit) { el.remove(); InstalledGame.quit(); return; }
         if (b.dataset.app) { openAppHub(b.dataset.app); return; }
         if (b.dataset.window) { setPref('fullscreen', b.dataset.window === 'full'); InstalledGame.syncDisplay(); }
         else if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }

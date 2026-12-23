@@ -1,5 +1,6 @@
 // ===== ЗНАЧКИ: единый линейный стиль вместо разнородных эмодзи в навигации и кнопках =====
 const ICON_PATHS = {
+    exit: '<path d="M12 2v10M6.5 5.5a9 9 0 1 0 11 0"/>',
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-6h4v6"/>',
     chart: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4M16 3v4"/>',
