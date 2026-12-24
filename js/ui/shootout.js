@@ -254,13 +254,14 @@ function showPenaltyMoment(m, sim, info, onDone) {
     overlay.style.display = 'flex';
     const dirs = ['left', 'center', 'right'];
     const pick = () => dirs[Math.floor(Math.random() * 3)];
-    const shotDir = Math.random() < 0.15 ? 'center' : (Math.random() < 0.5 ? 'left' : 'right');
+    const shotDir = info.direction || (Math.random() < 0.15 ? 'center' : (Math.random() < 0.5 ? 'left' : 'right'));
     let diveDir = pick(), note = '';
     if (info.scored) { while (diveDir === shotDir && Math.random() < 0.85) diveDir = pick(); note = 'гол'; }
     else if (info.outcome === 'save') { diveDir = shotDir; note = 'вратарь угадал'; }
     else { while (diveDir === shotDir) diveDir = pick(); note = info.outcome === 'post' ? 'штанга' : 'мимо ворот'; }
     const pace = Math.max(0.25, Math.min(1, (typeof getMatchInterval === 'function' ? getMatchInterval() : 600) / 600));
     setTimeout(async () => {
+        info.onStrike?.(shotDir);
         await soAnimateKick({ side, shotDir, diveDir, scored: info.scored, note }, pace);
         setText('so-last', `${info.taker}: ${KICK_DIR_LABELS[shotDir]}, вратарь — ${KICK_DIR_LABELS[diveDir]}`);
         setTimeout(() => {

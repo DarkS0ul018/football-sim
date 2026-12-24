@@ -12,6 +12,18 @@ for (const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\
 vm.runInContext(read('js/ui/pitch.js'),env);
 vm.runInContext("state.settings={simMode:'realistic'};pitch.overrides=new Map()",env);
 const athlete = (fitness=100) => ({x:20,y:45,tx:85,ty:45,fitness,position:'FWD',name:'Test',rating:82});
+const a={...athlete(),vx:7,vy:2}, b={...athlete(45),x:21,vx:-7,vy:4};
+env.shoulderContact(a,b,1/60,1);
+assert.ok(a.vx<b.vx && a.x<20 && b.x>21);
+assert.equal(a.vy,2);
+assert.equal(b.vy,4);
+assert.ok(b.x-21>20-a.x);
+const fixed={...athlete(),vx:0,vy:0};
+const pitch=vm.runInContext('pitch',env);
+pitch.holder=fixed;
+env.shoulderContact(fixed,{...athlete(),vx:-6,vy:-2},1/60,1);
+assert.deepEqual(fixed,{...athlete(),vx:0,vy:0});
+pitch.holder=null;
 const run = (p, fps, seconds) => {
     for(let i=0;i<Math.round(fps*seconds);i++) env.advanceRunner(p,1/fps,1,1);
     return p;

@@ -495,6 +495,19 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .player[data-action="catch"] .pf-arm-l { --raise: -65deg; }
     .player[data-action="catch"] .pf-arm-r { --raise: 65deg; }
     .player[data-action="tackle"] { --pose: slideChallenge; }
+    .player[data-action="tackle"] .pf-leg-r { animation:extendBoot var(--action-time) ease-out; }
+    .player[data-action="tackle"] .pf-leg-l { animation:plantFoot var(--action-time) ease-in; }
+    .player[data-action="jockey"] { --pose:checkStep; }
+    .player[data-action="jockey"] .pf-leg-r,
+    .player[data-action="poke"] .pf-leg-r { --swing:-50deg; animation:kickTouch var(--action-time) ease-out; }
+    .player[data-action="poke"] { --pose:leanIn; }
+    .player[data-action="intercept"] { --pose:cutLane; }
+    .player[data-action="intercept"] .pf-leg-l { animation:cushionTouch var(--action-time) ease-out; }
+    .player[data-action="aerial"] { --pose:contestHeader; }
+    .player[data-action="aerial"] .pf-arm,
+    .player[data-action="stumble"] .pf-arm { animation:balanceArms var(--action-time) ease-out; }
+    .player[data-action="throwIn"] { --pose:windUp; }
+    .player[data-action="throwIn"] .pf-arm { animation:throwArms var(--action-time) ease-out both; }
     .player[data-action="stumble"] { --pose: regainBalance; }
     .fan-sec[data-reaction="cheer"] .fan-banner { animation: fansRise .4s ease-in-out 3; }
     .fan-sec[data-reaction="sigh"] .fan-banner { animation: fansSink .8s ease-in-out; }
@@ -545,6 +558,22 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 @keyframes leanIn { 35% { rotate: calc(var(--reaction-dir) * 25deg); } 80% { rotate: calc(var(--reaction-dir) * -10deg); } }
 @keyframes cushionTouch { 18% { transform: rotate(-37deg); } 74% { transform: rotate(12deg); } }
 @keyframes slideChallenge { 28%, 55% { rotate: calc(var(--reaction-dir) * -60deg); translate: 0 5px; } }
+@keyframes extendBoot { 20%,57% { rotate:-78deg; } 80% { rotate:15deg; } }
+@keyframes checkStep {
+    32% { rotate:calc(var(--reaction-dir) * 21deg); translate:0 2px; }
+    70% { rotate:calc(var(--reaction-dir) * -13deg); }
+}
+@keyframes cutLane {
+    30% { rotate:calc(var(--reaction-dir) * -16deg); translate:0 2px; }
+    65% { rotate:calc(var(--reaction-dir) * 19deg); }
+}
+@keyframes contestHeader {
+    12% { translate:0 2px; }
+    43% { translate:0 -8px; rotate:calc(var(--reaction-dir) * -14deg); }
+    58% { translate:0 -7px; rotate:calc(var(--reaction-dir) * 20deg); }
+    84% { translate:0 2px; }
+}
+@keyframes throwArms { 66%,100% { rotate:var(--raise); } }
 @keyframes regainBalance { 35% { rotate: calc(var(--reaction-dir) * 24deg); translate: 0 2px; } 70% { rotate: calc(var(--reaction-dir) * -12deg); } }
 @keyframes fansRise { 45% { translate: 0 -3px; } }
 @keyframes fansSink { 45% { translate: 0 3px; opacity: .63; } }

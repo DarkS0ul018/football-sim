@@ -705,9 +705,6 @@ function startSimulation(m) {
 
         events.forEach(ev => {
             if (ev.lineupChanged) lineupChanged = true;
-            if (ms >= 250 && (ev.type === 'card-red' || ev.type === 'card-yellow')) playSound('whistle-short');
-            if (ev.type === 'card-red' || ev.type === 'card-yellow') later(() => { showCardAnim(ev); crowdBoo(ev.type === 'card-red' ? 1.5 : 0.7); }, ms * 0.7);
-            else if (ev.type === 'foul' && ms >= 250) later(() => playSound('whistle-short'), ms * 0.6);
             if (ev.type === 'stoppage') later(() => showAddedBoard(ev.added), 80);
             if (ev.type === 'injury') later(() => showInjuryStop(ev), ms * 0.4);
             if (ev.type === 'weather' && ev.weather) {
@@ -726,8 +723,16 @@ function startSimulation(m) {
 
         const plan = animateMinute(sim, events, ms, span) || {};
         nextMatchBeat = Math.max(nextMatchBeat, beatStarted + (plan.total || 0));
-        if (events.some(ev => ev.type === 'var' && ev.outcome === 'no-pen'))
-            later(() => showVarCheck('ФОЛ ЗА ШТРАФНОЙ'), plan.finishAt ?? ms * span * 0.75);
+        if (plan.cues && sim.play?.end?.type === 'foul') plan.cues.foul = () => {
+            if (ms >= 250) playSound('whistle-short');
+            for (const ev of events) {
+                if (ev.type === 'card-red' || ev.type === 'card-yellow') {
+                    showCardAnim(ev);
+                    crowdBoo(ev.type === 'card-red' ? 1.5 : .7);
+                }
+                if (ev.type === 'var' && ev.outcome === 'no-pen') showVarCheck('ФОЛ ЗА ШТРАФНОЙ');
+            }
+        };
         // Трибуны поднимаются, пока мяч летит к воротам (кроме пенальти — там свой показ)
         if (isShot && plan.finishAt != null && plan.finishAt > 600 && !events.some(e => /пенальти/.test(e.text || '') || e.type === 'penalty-miss'))
             later(() => crowdRise(Math.min(1.6, plan.finishAt / 1000 * 0.45)), plan.finishAt * 0.5);
@@ -739,14 +744,20 @@ function startSimulation(m) {
         const hasPenalty = !!penEv?.player;
         const brk = !sim.isOver && events.find(e => e.type === 'half' && (/^Перерыв/.test(e.text) || /дополнительное время/.test(e.text)));
         events.forEach(ev => {
-            if (ev.type === 'goal' && ev !== penEv) later(() => { showSimEvent(m, ev); updateScoreboard(m); celebrateGoal(ev.side); renderLineups(sim); }, goalDelay);
+            if (ev.type === 'goal' && ev !== penEv) {
+                const goal = () => { showSimEvent(m, ev); updateScoreboard(m); celebrateGoal(ev.side); renderLineups(sim); };
+                if (plan.cues) plan.cues.finish = goal;
+                else later(goal,goalDelay);
+            }
         });
         if (hasPenalty) {
             holdMatch();
             const penSim = sim;
-            later(() => {
+            const showKick = () => {
                 if (simStep !== step) return;
-                showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal', outcome: penEv.outcome }, () => {
+                const direction = penSim.play.out ? (penSim.play.out.at.y < 50 ? 'left' : 'right') : null;
+                const onStrike = dir => { if (simStep === step) playPenaltyFlight(penSim,dir,plan.cues || {}); };
+                showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal', outcome: penEv.outcome, direction, onStrike }, () => {
                     if (simStep !== step) return;
                     if (!penSim.isOver && !brk) releaseMatch();
                     showSimEvent(m, penEv);
@@ -754,7 +765,9 @@ function startSimulation(m) {
                     if (penSim.isOver) finishLeg(penSim, 300);
                     else if (brk) showBreak(brk, penSim);
                 });
-            }, Math.max(plan.total || 0, Math.min(1500, ms * 1.2)));
+            };
+            if (plan.cues) plan.cues.penalty = showKick;
+            else later(showKick,ms);
         }
         // Перерыв и доп. время — заставка со счётом и статистикой
         if (brk && !hasPenalty) {

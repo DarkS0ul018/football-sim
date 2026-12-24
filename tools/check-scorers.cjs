@@ -86,7 +86,8 @@ MatchSimulation.prototype.step = function () {
         assert.ok(run.r > Math.max(50, run.line, run.ball.r));
         assert.equal(this.shotLog.length, before);
         assert.equal(this.nextPossession, otherSide(side));
-        assert.ok(!this.play.press && !this.pendingRestart);
+        assert.ok(!this.play.press);
+        assert.deepEqual(this.pendingRestart,{type:'freekick',side:otherSide(side),indirect:true,location:{r:100-run.r,y:run.y}});
     }
     if (this.play?.press) {
         assert.equal(end.type, 'tackle');

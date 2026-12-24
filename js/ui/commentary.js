@@ -158,7 +158,7 @@ function shotLines(sim, play, side) {
         shot = `${passer.name} навешивает — ${sh} ${end.header ? 'бьёт головой' : 'бьёт с лёта'}!`;
     else if (end.at.r < 80) shot = passer ? `${passer.name} отдаёт пас — ${sh} бьёт издали!` : `${sh} бьёт издали!`;
     else if (passer) shot = `${passer.name} отдаёт, и ${sh} ${finish}!`;
-    else shot = cmPick('shot', [`${sh} бьёт!`, `${sh} пробивает из штрафной!`, `${sh} решается на удар!`, `${sh} обыгрывает защитника и бьёт!`]);
+    else shot = `${sh} ${finish}!`;
 
     let result = null;
     if (end.type === 'wall') result = cmPick('wall', ['В стенку!', 'Стенка выстояла — мяч отскакивает.', 'Защитники в стенке приняли удар на себя.']);
@@ -205,6 +205,13 @@ function commentMinute(m, sim, events, plan, ms, span) {
     const team = sim.sides[side].team;
     const fast = ms < 350; // высокая скорость: одна короткая фраза на эпизод
     const end = play && play.end;
+    // У одного касания может быть несколько последствий (фол,
+    // карточка, пенальти). Сохраняем их порядок при любой скорости.
+    const when = (key,fn,delay) => {
+        if (!plan.cues) return later(fn,delay || 0);
+        const previous = plan.cues[key];
+        plan.cues[key] = () => { previous?.(); fn(); };
+    };
     let said = false;
 
     // Отметка «уступала по ходу матча» — до гола этой минуты (счёт движка уже обновлён, поэтому смотрим на счёт до голов)
@@ -235,11 +242,24 @@ function commentMinute(m, sim, events, plan, ms, span) {
             }
         }
     }
-    if (play?.control?.lost) {
+    if (play?.kind === 'throw-in') {
+        const [a,b] = play.chain.map(n=>cmPlayer(sim,side,n));
+        if (a && b && !fast) cmSay(m,minute,`${a.name} вводит из-за боковой, мяч принимает ${b.name}.`,{team,delay:plan.total});
+        said = true;
+    } else if (play?.duel && !end.intercepted && !play.control?.lost && end.type === 'tackle') {
+        const rival = otherSide(side);
+        const name = cmPlayer(sim,rival,end.defender)?.name || 'Защитник';
+        const action = {tackle:'выбивает мяч в подкате',shoulder:'выигрывает борьбу корпусом',poke:'успевает выбить мяч из-под ноги'}[play.duel.action];
+        const text = play.move?.jockey?.read ? `${name} делает ложный выпад и ${action}.` : `${name} ${action}.`;
+        if (plan.cues && (!fast || play.out)) plan.cues.contact = () => cmSay(m,minute,text,{team:sim.sides[rival].team});
+        said = true;
+    } else if (play?.control?.lost) {
         const c = play.control;
         const player = cmPlayer(sim, side, c.runner)?.name || 'Игрок';
         const marker = cmPlayer(sim, otherSide(side), c.marker)?.name || 'Соперник';
-        const text = c.heavy ? `${player} далеко отпускает мяч, ${marker} успевает первым.`
+        const text = play.duel?.action === 'tackle' ? `${marker} в подкате прерывает атаку.`
+            : c.heavy ? `${player} далеко отпускает мяч, ${marker} успевает первым.`
+            : play.duel?.action === 'poke' ? `${marker} выбивает мяч в момент приёма.`
             : `${player} прикрывает мяч, но ${marker} выигрывает борьбу плечом в плечо.`;
         cmSay(m, minute, text, { team: sim.sides[otherSide(side)].team, delay: plan.collectionAt ?? plan.total });
         said = true;
@@ -263,7 +283,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
         }
         if (result) {
             const type = end.type === 'save' ? 'shot' : 'shot-off';
-            cmSay(m, minute, fast ? `${shot} ${result}` : result, { type, team, delay: finishAt + 40, cls: 'c-result' });
+            when('finish',()=>cmSay(m, minute, fast ? `${shot} ${result}` : result, { type, team, cls: 'c-result' }),finishAt);
         }
         said = true;
     }
@@ -274,14 +294,20 @@ function commentMinute(m, sim, events, plan, ms, span) {
             if (ev.shotType === 'penalty') return;
             const flavor = goalFlavor(sim, ev);
             const delay = (plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85) + 5; // сразу за строкой гола
-            if (flavor) cmSay(m, minute, flavor, { team: ev.team, delay, cls: 'c-goal' });
+            if (flavor) when('finish',()=>cmSay(m,minute,flavor,{team:ev.team,cls:'c-goal'}),delay);
             said = true;
         } else if (['corner', 'throw-in', 'goal-kick'].includes(ev.type)) {
-            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.outAt ?? plan.total ?? 0 });
+            when('out',()=>cmSay(m,minute,ev.text,{type:ev.type,team:ev.team}),plan.outAt ?? plan.total);
             said = true;
         } else if (['foul', 'penalty-awarded', 'block', 'post'].includes(ev.type) || (ev.type === 'var' && ev.outcome === 'no-pen')) {
             const delay = (plan.finishAt ?? plan.total ?? 0) + (ev.type === 'foul' ? 0 : 20);
-            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay });
+            when(end?.type==='foul' ? 'foul' : 'finish',()=>cmSay(m,minute,ev.text,{type:ev.type,team:ev.team}),delay);
+            said = true;
+        } else if (ev.type==='var' && end?.cancelled) {
+            when('finish',()=>showSimEvent(m,ev),plan.finishAt);
+            said = true;
+        } else if (['card-red','card-yellow'].includes(ev.type) && end?.type==='foul') {
+            when('foul',()=>showSimEvent(m,ev),plan.finishAt);
             said = true;
         } else if (['clearance', 'offside', 'counterpress'].includes(ev.type)) {
             cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: ev.type === 'clearance' ? plan.finishAt : plan.total ?? 0 });
@@ -337,17 +363,15 @@ function quietLine(sim, play, side) {
     const team = sim.sides[side].team;
     const opp = sim.sides[otherSide(side)].team;
     const poss = sim.stats.possession[side];
-    const lines = [
-        `${q(team)} контролирует мяч в середине поля.`,
-        `${q(opp)} отходит назад и закрывает центр.`,
-        `Борьба в центре поля, мяч переходит из ног в ноги.`,
-        `${q(team)} ищет вариант для продолжения атаки.`
-    ];
+    const at = play?.control?.finish || play?.points?.at(-1);
+    const lines = [`${q(team)} ищет вариант для продолжения атаки.`];
+    if (at?.r >= 38 && at.r <= 62) lines.push(`${q(team)} контролирует мяч в середине поля.`);
+    if (at?.r > 62) lines.push(`${q(opp)} отходит назад и закрывает центр.`);
     if (poss >= 58) lines.push(`${q(team)} владеет мячом ${poss}% времени.`);
     if (sim.minute > 70) lines.push('Игроки заметно устали — темп падает.');
     if (sim.minute >= 80 && sim.score.t1 === sim.score.t2) lines.push('Концовка! Кто вырвет победу?');
     const keeper = cmPlayer(sim, side, play && play.chain[0]);
-    if (keeper && keeper.position === 'DEF') lines.push(`${keeper.name} спокойно разыгрывает от своих ворот.`);
+    if (keeper && keeper.position === 'DEF' && at?.r < 30) lines.push(`${keeper.name} спокойно разыгрывает от своих ворот.`);
     return cmPick('quiet', lines);
 }
 

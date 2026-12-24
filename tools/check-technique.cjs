@@ -36,7 +36,7 @@ const skilled=sample(94,100,false), tired=sample(70,32,false), wet=sample(94,100
 assert.ok(skilled.quick>tired.quick && skilled.sold>tired.sold && skilled.quick>wet.quick);
 const styles={}, actions={};
 let firstTime=0;
-for(let i=0;i<80;i++){
+for(let i=0;i<160;i++){
     const game=fixture();
     const seen={team1:[0,0,0,0],team2:[0,0,0,0]};
     while(!game.isOver){
@@ -60,7 +60,9 @@ for(let i=0;i<80;i++){
             assert.ok(move.route.every(t=>t.n===move.runner));
             assert.equal(move.route[1].y,move.feint.y);
         }
-        for(const a of [release,move?.feint,play.control]) if(a) actions[a.action]=(actions[a.action] || 0)+1;
+        const technique = [release?.action,move?.feint?.action,play.control?.action,play.duel?.action,
+            play.duel?.stumble && 'stumble',move?.jockey && 'jockey',play.aerial && 'aerial',play.kind==='throw-in' && 'throwIn'];
+        for(const a of technique) if(a) actions[a]=(actions[a] || 0)+1;
         if(move?.firstTime){
             firstTime++;
             assert.equal(move.type,'cutback');
@@ -89,4 +91,4 @@ for(let i=0;i<80;i++){
 for(const key of Object.keys(STRIKE_NAMES)) assert.ok(styles[key],key);
 for(const key of Object.keys(BALL_ACTIONS)) assert.ok(actions[key],key);
 assert.ok(firstTime>0);
-console.log('PASS 80 games, release decisions, footwork and shot physics', {styles,actions,firstTime,skilled,tired,wet});
+console.log('PASS 160 games, challenges, release decisions, footwork and shot physics', {styles,actions,firstTime,skilled,tired,wet});

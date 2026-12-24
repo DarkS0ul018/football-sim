@@ -140,6 +140,7 @@ function packReplayFrames(frames) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
         if (frame.pose) poses.push([i,...frame.pose]);
+        if (frame.rivalPose) poses.push([i,...frame.rivalPose]);
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
             if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
@@ -176,12 +177,13 @@ function unpackReplayFrames(data) {
         players: roster.map(([side, n, gk], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk, ...point(i * stride + (j + 1) * 2) }))
     }));
     if (Array.isArray(data[3])) {
-        for (const pose of data[3].slice(0,length)) {
+        for (const pose of data[3].slice(0,length*2)) {
             if (!Array.isArray(pose)) continue;
             const [i,j,action,sign,left] = pose;
             if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
                 typeof action !== 'string' || (action !== 'strike' && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
-            frames[i].pose = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
+            const key = frames[i].pose ? 'rivalPose' : 'pose';
+            frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
         }
     }
     return frames;
@@ -403,8 +405,9 @@ function drawReplay(run, fraction) {
         if (!el) return;
         const next = to.players[i]?.id === p.id ? to.players[i] : to.players.find(q => q.id === p.id) || p;
         paint(el, p, next);
-        if (from.pose?.[0] === i && from !== to) {
-            const [,action,sign,left] = from.pose;
+        const pose = from.pose?.[0] === i ? from.pose : from.rivalPose;
+        if (pose?.[0] === i && from !== to) {
+            const [,action,sign,left] = pose;
             el.dataset.action = action;
             el.dataset.foot = left ? 'left' : 'right';
             el.style.setProperty('--reaction-dir',sign);
