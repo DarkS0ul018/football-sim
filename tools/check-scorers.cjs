@@ -141,12 +141,16 @@ MatchSimulation.prototype.step = function () {
         assert.notEqual(shot.creator, move.support.n);
         if (shot.result === 'goal') switchedGoals++;
     }
-    assert.equal(shot.shotType, type);
+    assert.equal(shot.shotType, move.layoff ? 'square' : type);
     assert.notEqual(shot.player, shot.creator);
     if (type === 'one-two') assert.equal(route[0].n, shot.player);
     if (type === 'cutback') assert.ok(route.at(-2).r > shot.r);
     if (type === 'one-on-one') assert.notEqual(shot.result, 'blocked');
-    if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
+    if (move.layoff) {
+        assert.equal(shot.creator,move.runner);
+        assert.equal(shot.player,move.layoff.receiver);
+        assert.ok(shot.r<=move.layoff.at.r);
+    } else if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
     if (type === 'rebound') {
         assert.equal(previous.loose, move.loose);
         assert.ok(['save', 'blocked', 'post', 'wall'].includes(previous.end.type));

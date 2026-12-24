@@ -122,27 +122,43 @@ console.log('PASS Messi both directions, all shapes, goal kicks', {kicks,longs,m
 
 // Мяч уже у форварда перед воротами. Первая точка следующего
 // эпизода должна оставаться у него, даже на максимальной скорости.
-const close = {shots:0,tackles:0};
+const close = {shots:0,tackles:0,passes:0};
 for (const side of ['team1','team2']) for (let i=0;i<36;i++) {
     const game=fixture(false), ms=[100,500,1000][i%3];
     const player=game.sides[side].onPitch.find(p=>p.position==='FWD');
     const at={r:87,y:45+i%11};
+    const defense=game.sides[otherSide(side)];
+    defense.coach.base.line=defense.line=['high','low','mid'][i%3];
+    if(i%3===1) defense.onPitch.find(p=>p.position==='DEF').baseY=at.y;
     game.minute=20;
     game.nextPossession=side;
     game.lastPlay=game.startPlay(side,'keep',[player],at);
     Object.assign(player,{x:abs(side,at.r),y:at.y});
     Object.assign(pitch,{kickoff:false,holder:player,path:[],ball:coords(player)});
     const events=game.step();
-    assert.deepEqual(game.play.chain,[player.number]);
-    assert.deepEqual(game.play.end.at,at);
+    assert.equal(game.play.chain[0],player.number);
+    const {choice,end}=game.play;
     assert.notEqual(game.play.out?.type,'throw-in');
-    if(game.play.end.type==='tackle') close.tackles++;
-    else {assert.equal(game.play.end.shooter,player.number);close.shots++;}
+    if(choice?.action==='pass'){
+        assert.deepEqual(choice.at,at);
+        assert.notEqual(choice.receiver,player.number);
+        if(!end.intercepted){
+            assert.equal(end.shooter,choice.receiver);
+            assert.equal(game.shotLog.at(-1).creator,player.number);
+            assert.deepEqual(end.at,choice.to);
+        }
+        close.passes++;
+    }else{
+        assert.deepEqual(game.play.chain,[player.number]);
+        assert.deepEqual(end.at,at);
+        if(end.type==='tackle') close.tackles++;
+        else {assert.equal(end.shooter,player.number);close.shots++;}
+    }
     animateMinute(game,events,ms);
     assert.ok(dist(pitch.path[0],player)<.001);
     while(pitch.path.length)stepBall(16);
 }
-assert.ok(close.shots && close.tackles);
+assert.ok(close.shots && close.tackles && close.passes);
 console.log('PASS attack continues from last touch',close);
 for(const side of ['team1','team2']) for(const outcome of ['save','post','off','goal']){
     const game=fixture(false), taker=game.sides[side].onPitch[5];
@@ -169,6 +185,7 @@ console.log('PASS live penalty transitions on both sides');
 let worst=0, jumps=0, longest=0, mins=0, duration=0;
 const matches = 48;
 const restarts = {},duels = {};
+const flow={links:0,outlets:0,turnovers:0,sweeps:0,layoffs:0};
 for(let g=0;g<matches;g++){
     const game=fixture(g%2);
     resetCommentary(game);
@@ -221,7 +238,22 @@ for(let g=0;g<matches;g++){
         assert.deepEqual(coords(pitch.ball),start);
         assert.ok(all.every((p,i)=>dist(p,before[i])<.01));
         if(!plan)continue;
-        const {side,out,duel,end}=game.play;
+        const {side,out,duel,end,link,distribution,turnover,move}=game.play;
+        if(link){
+            flow.links++;
+            assert.equal(pitch.holder?.number,link[0].n);
+            assert.equal(pitch.holder?.side,side);
+            assert.ok(dist(start,{x:abs(side,link[0].r),y:link[0].y})<.01,
+                JSON.stringify({start,link,kind:previous.kind,end:previous.end?.type}));
+        }
+        if(move?.layoff) flow.layoffs++;
+        if(end?.type==='sweep'){
+            flow.sweeps++;
+            assert.equal(end.hands,inPenaltyArea(end.at));
+            assert.ok(move.race.arrival<=move.race.time);
+            assert.ok(!game.play.chain.includes(move.runner));
+            assert.ok(!events.some(e=>['goal','shot','shot-off'].includes(e.type)));
+        }
         const beforeExit=exits;
         commentMinute(game.match,game,events,plan,ms,1);
         assert.equal(exits,beforeExit);
@@ -252,6 +284,17 @@ for(let g=0;g<matches;g++){
                 assert.ok(Number.isFinite(d));
             });
         }
+        if(distribution || turnover){
+            const point=distribution?.to || {r:100-turnover.r,y:turnover.y,n:turnover.n};
+            const opp=otherSide(side);
+            if(distribution) flow.outlets++;
+            else flow.turnovers++;
+            assert.equal(pitch.possession,opp);
+            assert.equal(pitch.holder?.number,point.n);
+            assert.equal(pitch.holder?.side,opp);
+            assert.ok(dist(pitch.ball,{x:abs(opp,point.r),y:point.y})<.01);
+            assert.deepEqual(game.possessionStart(opp),point);
+        }
         if(out) {
             assert.equal(exits,beforeExit+1);
             assert.equal(pitch.holder,null);
@@ -280,6 +323,8 @@ for(let g=0;g<matches;g++){
     }
 }
 for (const kind of ['goal-kick','throw-in','corner']) assert.ok(restarts[kind],kind);
+assert.ok(Object.values(flow).every(n=>n>0));
+console.log('PASS possession links, goalkeeper exits and counters',flow);
 for (const action of ['tackle','poke','shoulder','intercept']) assert.ok(duels[action],action);
 console.log('PASS correct restart, timing and contact', {restarts,duels,exits});
 for (const action of ['quick','shield','stepover','fakeShot','turn','bodyFeint','lowDrive','power','volley','chip','curl']) {

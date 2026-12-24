@@ -19,6 +19,29 @@ const fixture = () => new MatchSimulation(new Match(1,...state.teams));
 const test = fixture();
 const runner = test.sides.team1.onPitch.find(p=>p.position==='FWD');
 const back = test.sides.team2.onPitch.find(p=>p.position==='DEF');
+const keeper=test.goalkeeper('team2');
+const partner=test.sides.team1.onPitch.find(p=>p.position==='FWD' && p!==runner);
+const empty=new Map([[keeper,{r:97,y:62}]]);
+const free=[{player:partner,to:{r:89,y:50}}];
+const wide={r:90,y:68};
+assert.equal(test.finishChoice(runner,wide,empty,free,false).action,'pass');
+assert.equal(test.finishChoice(runner,{r:90,y:50},empty,[{player:partner,to:{r:89,y:68}}],false).action,'shoot');
+const closed=new Map([...empty,[back,{r:89.5,y:59}]]);
+assert.equal(test.finishChoice(runner,wide,closed,free,false).action,'shoot');
+assert.equal(test.finishChoice(runner,wide,empty,[{player:partner,to:{r:93,y:50}}],false).action,'shoot');
+test.sides.team2.line='high';
+test.sides.team2.roles={[keeper.number]:'sweeper'};
+delete keeper._role;
+const race=r=>test.keeperRace('team1',{r:36,y:50},{r,y:50},partner,runner,{r:69,y:50});
+const feet=race(82);
+assert.ok(feet.won && !feet.hands && !inPenaltyArea(feet.at));
+test.sides.team2.roles[keeper.number]='keeper';
+delete keeper._role;
+assert.ok(!race(82)?.won);
+const hands=race(94);
+assert.ok(hands.won && hands.hands && inPenaltyArea(hands.at));
+assert.equal(test.keeperRace('team1',{r:36,y:50},{r:94,y:50},partner,runner,{offside:true}),null);
+console.log('PASS shooting lane, open teammate, cut pass, keeper roles and penalty area boundary');
 const start = {r:60,y:40}, arrival = {r:70,y:44}, target = {r:82,y:52};
 function sample(rating,fitness,wet){
     seed = 160;
@@ -56,8 +79,8 @@ for(let i=0;i<160;i++){
             s[2]++;
             if(!move.lost) s[3]++;
             assert.equal(move.type,'dribble');
-            assert.equal(play.chain.length,1);
-            assert.ok(move.route.every(t=>t.n===move.runner));
+            assert.equal(play.chain.length,move.layoff?2:1);
+            assert.ok(move.route.every((t,i)=>t.n===(move.layoff && i===move.route.length-1 ? move.layoff.receiver : move.runner)));
             assert.equal(move.route[1].y,move.feint.y);
         }
         const technique = [release?.action,move?.feint?.action,play.control?.action,play.duel?.action,

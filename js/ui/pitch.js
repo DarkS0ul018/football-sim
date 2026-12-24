@@ -139,6 +139,24 @@ const ROLE = {
 function clampv(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 // Целевые точки всех игроков на текущий кадр
+// Ближний игрок задерживает контратаку, остальные возвращаются за
+// линию мяча. Два партнёра открываются по разные стороны от перехвата.
+function gainPossession(side,holder) {
+    if (pitch.possession===side) return;
+    pitch.possession=side;
+    const sim=pitch.sim;
+    const {x,y}=pitch.ball;
+    const distance=p=>Math.hypot(p.x-x,(p.y-y)*.66);
+    const field=s=>sim.sides[s].onPitch.filter(p=>p.position!=='GK' && p!==holder)
+        .sort((a,b)=>distance(a)-distance(b));
+    const [near,cover]=field(otherSide(side));
+    const outlets=field(side);
+    const first=outlets[0];
+    const second=first && outlets.find(p=>(p.y-y)*(first.y-y)<0);
+    pitch.transition={sim,side,x,y,near,cover,first,second,remaining:1};
+    pitch.overrides.clear();
+}
+
 function computeTargets() {
     const sim = pitch.sim;
     if (!sim) return;
@@ -211,6 +229,24 @@ function computeTargets() {
             }
         }
     });
+    const change=pitch.transition;
+    if (change && change.sim===sim && change.side===pitch.possession && !pitch.kickoff && !pitch.setupWalk) {
+        const {side,x,y,remaining,near,cover,first,second}=change;
+        const dir=side==='team1'?1:-1;
+        const aim=(p,dx,ty)=>{
+            if (!p || p===pitch.holder) return;
+            p.tx+= (clampv(x+dir*dx,3,97)-p.tx)*remaining;
+            p.ty+= (clampv(ty,5,95)-p.ty)*remaining;
+        };
+        if (sim.sides[otherSide(side)].style!=='defense') aim(near,2,y);
+        aim(cover,9,y+(50-y)*.4);
+        for(const p of sim.sides[otherSide(side)].onPitch) {
+            if(p===near || p===cover || !['MID','DEF'].includes(p.position)) continue;
+            if((p.tx-x)*dir<5) aim(p,p.position==='DEF'?16:7,50+(p.baseY-50)*.65);
+        }
+        aim(first,7,y+(first?.y>y?14:-14));
+        aim(second,16,y+(second?.y>y?19:-19));
+    }
     // Персональные задания на эту минуту (из розыгрыша): бьющий бежит в зону удара,
     // подающий — к флажку, нарушитель — к сопернику, которого сфолит
     if (pitch.overrides && !pitch.kickoff) {
@@ -460,6 +496,7 @@ function shoulderContact(a,b,dt,scale) {
 
 function stepPlayers(dt) {
     const sim = pitch.sim, scale = speedScale() ** .72;
+    if (pitch.transition && (pitch.transition.remaining-=dt*scale*.72)<=0) pitch.transition=null;
     if (!pitch.kickoff && !pitch.setupWalk && !pitch.restart && dt>0) {
         for (const a of sim.sides.team1.onPitch) {
             for (const b of sim.sides.team2.onPitch) shoulderContact(a,b,dt,scale);
@@ -749,6 +786,7 @@ function animateMinute(sim, events, ms, span = 1) {
 
     if (pitch.possession !== side) reshuffleJitter();
     pitch.possession = side;
+    if (play.restart || pitch.transition?.sim!==sim || pitch.transition?.side!==side) pitch.transition=null;
     pitch.overrides = new Map();
     if (!team.length) return;
     for (const p of [...team, ...foes]) p._approach = false;
@@ -928,7 +966,8 @@ function animateMinute(sim, events, ms, span = 1) {
             if (i === 1 && type === 'one-two' && receiver) {
                 p.run = () => pitch.overrides.set(receiver, spot(Math.min(line - 1, node.r + 6), lane));
             }
-            if (final && !lost) {
+            if (final && play.move.layoff) p.loft=0;
+            if (final && !lost && partner!==player) {
                 if (partner) p.support = track(p, partner, spot(support.r, support.y));
                 if (shadow) {
                     const followed = play.move.switched ? support : node;
@@ -963,13 +1002,17 @@ function animateMinute(sim, events, ms, span = 1) {
                 receiver: defender, receivingSide: opp, interception: true });
         }
     } else if (play.kind !== 'penalty') {
-        const contact = !play.control && end && (end.type === 'foul' || end.type === 'tackle') ? chain.pop() : null;
+        const contact = !play.control && end && !end.intercepted && (end.type === 'foul' || end.type === 'tackle') ? chain.pop() : null;
         chain.forEach((p,i) => {
             const point = play.points?.[i];
-            const held = !i && pitch.holder === p;
+            const held = !i && pitch.holder === p && !play.link?.[1];
             const target = held ? pitch.ball : point ? spot(point.r,point.y) : lead(p);
             wps.push({x:target.x,y:target.y,player:p,fixed:true,planned:true,carry:held});
         });
+        if (end?.intercepted) {
+            wps.push({...spot(end.at.r,end.at.y),receiver:byNum(foes,end.defender),
+                receivingSide:opp,interception:true,planned:true,fixed:true,loft:0});
+        }
         if (contact) {
             const where = spot(end.at.r, end.at.y);
             pitch.overrides.set(contact, where);
@@ -988,6 +1031,11 @@ function animateMinute(sim, events, ms, span = 1) {
             if (!chain.length && !held) wps.push({ ...lead(shooter), player: shooter, planned:true, fixed:true });
             wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed:true, planned:true, carry:!chain.length });
         }
+        if (play.choice?.action==='pass' && !end.intercepted) {
+            const pass=wps.at(-2);
+            Object.assign(pass,spot(play.choice.at.r,play.choice.at.y),{label:'Пас под удар'});
+            wps.at(-1).loft=0;
+        }
     }
     // Снимок на замахе пасующего. Согласованный шаг вперёд или
     // запоздавший защитник видны до вылета мяча, в том числе при ускорении.
@@ -995,7 +1043,7 @@ function animateMinute(sim, events, ms, span = 1) {
     if (run) {
         const runner = byNum(team, end?.player ?? play.move?.runner);
         const passIndex = play.run ? wps.length - 1
-            : play.move.route.findLastIndex(p => p.n !== play.move.runner);
+            : play.move.route.findLastIndex(p => p.n !== play.move.runner && p.n !== play.move.layoff?.receiver);
         const kick = wps[passIndex];
         if (kick && runner) {
             Object.assign(kick, spot(run.ball.r, run.ball.y), { fixed: true, planned: true });
@@ -1006,6 +1054,22 @@ function animateMinute(sim, events, ms, span = 1) {
                 open(k);
             };
             if (run.offside) wps.push({ ...spot(run.r, run.y), planned: true, fixed: true, player: runner, offside: true });
+        }
+    }
+    const race=play.move?.race;
+    if (race) {
+        const keeper=byNum(foes,race.n), runner=byNum(team,play.move.runner);
+        const kick=wps.findLastIndex(w=>w.player!==runner);
+        const pass=wps[kick];
+        if (pass && keeper) {
+            pass.readyKeeper=track(pass,keeper,spot(race.start.r,race.start.y));
+            const target=spot(race.at.r,race.at.y);
+            if (race.won) {
+                const sweep={...target,planned:true,fixed:true,receiver:keeper,receivingSide:opp,
+                    sweep:true,loft:0};
+                sweep.challenge=track(sweep,runner,spot(race.at.r-2.7,race.at.y+(race.at.y<50?-2:2)));
+                wps.push(sweep);
+            } else if (wps[kick+1]) wps[kick+1].closeDown=track(wps[kick+1],keeper,target);
         }
     }
     // Сначала пас в точку встречи, затем касание и короткое движение за мячом.
@@ -1130,6 +1194,21 @@ function animateMinute(sim, events, ms, span = 1) {
         wps.push({ ...edge, out:type, fixed:true, fromHeight: end?.contact?.height,
             toHeight: end?.saveStyle === 'tip' ? 23 : 0, loft: end?.saveStyle === 'tip' ? 4 : undefined });
     }
+    if (play.distribution) {
+        const {from,to,long,throwing}=play.distribution;
+        const keeper=byNum(foes,from.n);
+        const receiver=byNum(foes,to.n);
+        const hold={x:abs(opp,from.r),y:from.y,fixed:true,wait:throwing?320:410,loft:0,
+            toHeight:throwing?9:0,fromHeight:end.contact?.height || 0};
+        hold.motion=track(hold,keeper,hold);
+        wps.push(hold,{x:abs(opp,to.r),y:to.y,fixed:true,planned:true,receiver,receivingSide:opp,
+            keeperPass:keeper,thrown:throwing,loft:long?16:throwing?5:0,fromHeight:hold.toHeight});
+    }
+    if (play.turnover) {
+        const {r,y,n}=play.turnover;
+        wps.push({...spot(r,y),planned:true,fixed:true,receiver:byNum(foes,n),receivingSide:opp,
+            interception:true,turnover:true,loft:0});
+    }
     if (!wps.length) return;
 
     if (play.move?.jockey && wps[0].jockey) {
@@ -1162,6 +1241,14 @@ function animateMinute(sim, events, ms, span = 1) {
         wps.splice(i+1,0,prep);
     }
 
+    if (play.link) {
+        const pivot=play.link[1];
+        if (pivot) wps.unshift({...spot(pivot.r,pivot.y),player:byNum(team,pivot.n),planned:true,fixed:true,loft:6});
+        else if (pitch.holder && pitch.holder===wps[0].player) {
+            wps[0].carry=true;
+            wps[0].loft=0;
+        }
+    }
     // Сходятся к передаче, затем контакт, затем самостоятельный полёт мяча.
     const direction = side === 'team1' ? 1 : -1;
     const keeper = foes.find(p => p.position === 'GK');
@@ -1244,19 +1331,6 @@ function animateMinute(sim, events, ms, span = 1) {
         }
     }
 
-    // При смене владения в открытой игре ближайший соперник встречает
-    // неточную передачу, затем начинается цепочка новой команды.
-    if (pitch.holder && foes.includes(pitch.holder) && !play.restart && !play.move?.loose) {
-        const d = p => Math.hypot(p.x - pitch.ball.x, (p.y - pitch.ball.y) * .66);
-        const first = team.filter(p => p.position !== 'GK').sort((a,b) => d(a) - d(b))[0];
-        if (first) {
-            const target = { x:first.x + (pitch.ball.x - first.x) * .32, y:first.y + (pitch.ball.y - first.y) * .32 };
-            const touch = { ...target, receiver:first, receivingSide:side, fixed:true, interception:true, loft:0 };
-            touch.motion = track(touch, first, target);
-            wps.unshift(touch);
-            if (strike >= 0) strike++;
-        }
-    }
     // Игрок начинает открываться до передачи. Задания для стенки,
     // рывка из-за спины и прочих комбинаций имеют приоритет.
     for (const w of wps) {
@@ -1302,7 +1376,7 @@ function animateMinute(sim, events, ms, span = 1) {
             if (w.distribution) pitch.overrides.clear();
             w.run?.();
             if (play.move && !play.move.lost && !fast && i === strike - 1) {
-                const label = play.move.overlap ? 'Забегание и прострел' : play.move.cutInside ? 'Смещение в центр' : ATTACK_NAMES[play.move.type];
+                const label = play.move.layoff ? 'Пас под удар' : play.move.overlap ? 'Забегание и прострел' : play.move.cutInside ? 'Смещение в центр' : ATTACK_NAMES[play.move.type];
                 showBallTag(label, Math.min(780, durations[i] + 240));
             }
             if (shooter && i === strike && play.restart?.mode !== 'direct') {
@@ -1310,6 +1384,8 @@ function animateMinute(sim, events, ms, span = 1) {
                 recordPose(shooter,pose,direction,end.foot);
                 playerAction(shooter,pose,pose === 'power' ? 390 : 320,direction,end.foot);
                 if (!fast && STRIKE_NAMES[pose]) showBallTag(STRIKE_NAMES[pose],520);
+            } else if (w.keeperPass) {
+                playerAction(w.keeperPass,w.thrown?'rollOut':'pass',320,-direction);
             } else if (w.quick) {
                 recordPose(w.quick,'quick',direction);
                 playerAction(w.quick,'quick',175,direction);
@@ -1366,6 +1442,12 @@ function animateMinute(sim, events, ms, span = 1) {
                 return;
             }
             if (w.receiver) {
+                if (w.sweep || w.turnover) {
+                    playerAction(w.receiver,w.sweep && race.hands?'low':'intercept',350,-direction);
+                    if (w.sweep && !fast) showBallTag(race.hands?'Вратарь на выходе':'Вынос ногой',560);
+                    cues.intercept?.();
+                    recordFrame(w.receiver);
+                }
                 if (w.recovery || w.thrown) recordFrame(w.receiver);
                 if (w.clearance) playerAction(w.receiver,'header',320);
                 if (w.rival) {
@@ -1379,7 +1461,7 @@ function animateMinute(sim, events, ms, span = 1) {
                 }
                 if (w.interception && !fast && !play.press) showBallTag(play.move?.cover?.won ? 'Подстраховка' : 'Перехват');
                 pitch.holder = w.receiver;
-                pitch.possession = w.receivingSide;
+                gainPossession(w.receivingSide,w.receiver);
                 highlightPlayer(w.receiver);
                 if (w.collect) {
                     recordFrame(w.receiver, w.bounce);
@@ -1422,7 +1504,7 @@ function animateMinute(sim, events, ms, span = 1) {
                     standReaction(side, 'sigh');
                 } else if (!fast) showBallTag('отскок');
                 pitch.holder = w.deflect ? null : w.player || null;
-                if (!w.deflect) pitch.possession = opp;
+                if (!w.deflect) gainPossession(opp,w.player);
                 highlightPlayer(null);
                 if (!fast) playSound('save');
             } else if (w.miss) {

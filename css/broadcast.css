@@ -507,6 +507,8 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .player[data-action="aerial"] .pf-arm,
     .player[data-action="stumble"] .pf-arm { animation:balanceArms var(--action-time) ease-out; }
     .player[data-action="throwIn"] { --pose:windUp; }
+    .player[data-action="rollOut"] { --pose:overBall; }
+    .player[data-action="rollOut"] .pf-arm-r { animation:keeperRoll var(--action-time) ease-out; }
     .player[data-action="throwIn"] .pf-arm { animation:throwArms var(--action-time) ease-out both; }
     .player[data-action="stumble"] { --pose: regainBalance; }
     .fan-sec[data-reaction="cheer"] .fan-banner { animation: fansRise .4s ease-in-out 3; }
@@ -574,6 +576,7 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     84% { translate:0 2px; }
 }
 @keyframes throwArms { 66%,100% { rotate:var(--raise); } }
+@keyframes keeperRoll { 20% { rotate:58deg; } 75% { rotate:-78deg; } }
 @keyframes regainBalance { 35% { rotate: calc(var(--reaction-dir) * 24deg); translate: 0 2px; } 70% { rotate: calc(var(--reaction-dir) * -12deg); } }
 @keyframes fansRise { 45% { translate: 0 -3px; } }
 @keyframes fansSink { 45% { translate: 0 3px; opacity: .63; } }

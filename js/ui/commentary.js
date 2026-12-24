@@ -140,6 +140,7 @@ function shotLines(sim, play, side) {
         lowDrive:'бьёт низом',chip:'пытается перебросить вратаря',volley:'бьёт с лёта'}[end.flight?.style] || 'бьёт';
     let shot;
     if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
+    else if (play.choice?.action==='pass') shot = `${passer.name} отдаёт под удар — ${sh} ${finish}!`;
     else if (play.move?.cutInside && end.foot) {
         const foot = end.foot === 'left' ? 'левой' : 'правой';
         shot = `${sh} бьёт ${foot} ногой${end.at.r < 80 ? ' издали' : ''}!`;
@@ -222,7 +223,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
     const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
-    if (play?.build && !play.press && !play.control?.lost) {
+    if (play?.build && !play.press && !play.control?.lost && !play.turnover) {
         const leg = play.build.at(-1);
         const cut = leg.interception;
         const rival = otherSide(side);
@@ -242,7 +243,14 @@ function commentMinute(m, sim, events, plan, ms, span) {
             }
         }
     }
-    if (play?.kind === 'throw-in') {
+    if (end?.type==='sweep' || play?.turnover) {
+        const opp=otherSide(side);
+        const player=cmPlayer(sim,opp,play.turnover?.n ?? end.keeper);
+        const action=play.turnover ? 'читает следующий пас и перехватывает мяч' :
+            end.hands ? 'выходит из ворот и забирает передачу в руки' : 'опережает форварда и играет ногой';
+        when('intercept',()=>cmSay(m,minute,`${player?.name || 'Игрок'} ${action}.`,{team:sim.sides[opp].team}),plan.total);
+        said=true;
+    } else if (play?.kind === 'throw-in') {
         const [a,b] = play.chain.map(n=>cmPlayer(sim,side,n));
         if (a && b && !fast) cmSay(m,minute,`${a.name} вводит из-за боковой, мяч принимает ${b.name}.`,{team,delay:plan.total});
         said = true;
@@ -277,7 +285,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
         const shotAt = plan.shotAt ?? ms * span * 0.5;
         const finishAt = plan.finishAt ?? ms * span * 0.8;
         if (!fast) {
-            const build = buildupLine(sim, play, side);
+            const build = play.choice?.action==='pass' ? null : buildupLine(sim, play, side);
             if (build) cmSay(m, minute, build, { team });
             cmSay(m, minute, shot, { team, delay: Math.max(0, shotAt - 150), cls: 'c-shot' });
         }
