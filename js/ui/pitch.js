@@ -482,6 +482,18 @@ function releaseBall(seg) {
         seg.motion = meetBall(p, { x: seg.x, y: seg.y });
     }
     const d = seg.distance = Math.hypot(seg.x - seg.fromX, (seg.y - seg.fromY) * .66);
+    // При передаче на ход точка приёма уточняется только здесь.
+    // Держим скорость мяча в тех же пределах, что и при планировании.
+    const tempo = speedScale() ** .72;
+    if (!seg.shot) seg.dur = Math.max(seg.dur, d * 1000 / ((seg.carry ? 34 : 80) * tempo));
+    // За время предыдущего паса игрок мог уйти в стенку или подстраховать
+    // партнёра. Проверяем оставшийся путь в момент вылета мяча.
+    if (seg.arrivals?.length) {
+        for (const {player,target} of seg.arrivals) {
+            const remaining = Math.hypot(player.x - target.x, (player.y - target.y) * .66);
+            seg.dur = Math.max(seg.dur, remaining * 1000 / (43 * tempo));
+        }
+    }
     const wet = ['rain','storm'].includes(pitch.sim?.weather);
     seg.drag = seg.shot ? .09 : seg.loft ? .14 : wet ? .18 : .28;
     seg.loft ??= seg.carry ? 0 : seg.shot ? Math.min(6, d * .18) : d > 22 ? Math.min(18, d * .32) : 0;
@@ -587,7 +599,9 @@ function timePitchRuns(wps, durations, ms, start = pitch.ball) {
         const travel = distance(from,to);
         let time = Math.max(shot ? 140 : 65, travel * 1000 / (shot ? 120 : w.carry ? 34 : 80));
         for (const {player,target} of w.arrivals || []) {
-            const run = distance(positions.get(player) || player,target);
+            const staging = pitch.overrides?.get(player);
+            const run = positions.has(player) ? distance(positions.get(player),target)
+                : Math.max(distance(player,target), staging?.x != null ? distance(staging,target) : 0);
             time = Math.max(time, run * 1000 / 43);
             positions.set(player,target);
         }
@@ -766,6 +780,44 @@ function animateMinute(sim, events, ms, span = 1) {
             cameraPunch(setup / 1000 + 0.8);
         }
         if (shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
+    } else if (play.build) {
+        // Пасующие, свободный партнёр и страхующий двигаются к тем
+        // точкам, для которых симуляция проверяла окно передачи.
+        let called = false;
+        for (const leg of play.build) {
+            const from = leg.from;
+            const source = byNum(team,from.n);
+            const w = { ...spot(from.r,from.y), player:source, fixed:true, planned:true,
+                carry:!wps.length && pitch.holder === source };
+            const assignments = [];
+            for (const [q,squad] of [[leg.marker,foes],[leg.cover,foes],[leg.support,team]]) {
+                if (!q) continue;
+                const p = byNum(squad,q.n);
+                if (p) assignments.push([p,spot(q.r,q.y)]);
+            }
+            w.run = () => {
+                for (const [p,target] of assignments) pitch.overrides.set(p,target);
+                if (leg.marker && !fast && !called) {
+                    called = true;
+                    showBallTag('Прессинг',480);
+                }
+            };
+            wps.push(w);
+        }
+        const last = play.build.at(-1), cut = last.interception;
+        if (cut) {
+            wps.push({ ...spot(cut.r,cut.y), planned:true, fixed:true, receiver:byNum(foes,cut.n),
+                receivingSide:opp, interception:true, loft:0 });
+        } else {
+            wps.push({ ...spot(last.to.r,last.to.y), player:byNum(team,last.to.n), fixed:true, planned:true });
+        }
+        for (let i=0; i<play.build.length; i++) {
+            const leg = play.build[i];
+            if (leg.interception) continue;
+            const w = wps[i+1];
+            w.loft = Math.hypot(leg.to.r - leg.from.r,(leg.to.y - leg.from.y) * .66) > 25 ? 13 : 0;
+            w.label = leg.switchPlay ? 'Перевод на фланг' : leg.escaped ? 'Выход из прессинга' : null;
+        }
     } else if (play.move) {
         const { type, route, runner, lane, line, lost, marker } = play.move;
         const defender = byNum(foes, marker);
@@ -777,6 +829,11 @@ function animateMinute(sim, events, ms, span = 1) {
         if (receiver && type !== 'dribble') {
             // До паса нападающий держится перед линией обороны.
             pitch.overrides.set(receiver, spot(Math.min(line - 1, route.at(-1).r - 5), lane));
+        }
+        const cover = play.move.cover;
+        if (cover && cover.n !== play.move.marker) {
+            const back = byNum(foes,cover.n);
+            if (back) pitch.overrides.set(back,spot(cover.r,cover.y));
         }
         if (defender) {
             const gate = type === 'cutback' && !shadow ? route.at(lost ? -1 : -2).y : lane;
@@ -894,6 +951,10 @@ function animateMinute(sim, events, ms, span = 1) {
         wps.push({ ...point, fixed: true, carry: true, loft: 0, player: holder, press,
             motion: k => { challenge?.(k); cover?.(k); escape?.(k); },
             receiver: press.won ? first : holder, receivingSide: press.won ? side : opp });
+        if (press.outlet) {
+            const {r,y,n} = press.outlet;
+            wps.push({x:abs(opp,r), y, planned:true, fixed:true, receiver:byNum(foes,n), receivingSide:opp});
+        }
     }
 
     // Финал эпизода
@@ -924,7 +985,8 @@ function animateMinute(sim, events, ms, span = 1) {
             if (blocker) pitch.overrides.set(blocker, block);
             wps.push({ ...block, blocked: true, blocker, shot: true, toHeight: end.contact.height, loft: 0 });
         } else if (end.type === 'cleared') {
-            wps.push(spot(end.at.r, end.at.y), spot(62, end.at.y < 50 ? 27 : 73));
+            wps.push({ ...spot(end.at.r,end.at.y), fixed:true, planned:true, loft:16, toHeight:end.contact.height,
+                receiver:byNum(foes,end.blocker), receivingSide:opp, clearance:true });
         } else if (end.type === 'post') {
             // Штанга или перекладина: мяч звенит о каркас и отскакивает обратно в поле
             wps.push({ ...spot(end.contact.r, end.contact.y), post: true, bar: !!end.bar,
@@ -937,8 +999,18 @@ function animateMinute(sim, events, ms, span = 1) {
     if (play.loose) {
         const ball = play.loose;
         const winner = byNum(sim.sides[ball.side].onPitch, ball.player);
-        wps.push({ ...spot(ball.r, ball.y), receiver: winner, receivingSide: ball.side, planned: true,
-            fixed: true, collect: true, pickup: true, loft: 0, bounce: ball.bounce, fromHeight: ball.contact.height });
+        const aerial = ball.rival?.aerial;
+        const pickup = { ...spot(ball.r, ball.y), receiver:winner, receivingSide:ball.side, planned:true,
+            fixed:true, collect:true, pickup:true, fromHeight:ball.contact.height,
+            loft:aerial ? 6 : 0, bounce:aerial ? 0 : ball.bounce, toHeight:aerial ? 12 : 0 };
+        if (ball.rival) {
+            pickup.rival = byNum(sim.sides[ball.rival.side].onPitch,ball.rival.n);
+            pickup.challenge = track(pickup,pickup.rival,spot(ball.r + (ball.side === side ? 1 : -1),
+                clampv(ball.y + (ball.y < 50 ? 1.4 : -1.4),2,98)));
+        }
+        wps.push(pickup);
+        if (aerial) wps.push({ ...spot(ball.r,ball.y), fixed:true, receiver:winner, receivingSide:ball.side,
+            fromHeight:12, loft:0, wait:Math.max(55,ms*.15) });
     }
     if (play.out?.type === 'throw-in' || play.out?.type === 'corner') {
         const { type, at, side: receivingSide } = play.out;
@@ -1049,7 +1121,7 @@ function animateMinute(sim, events, ms, span = 1) {
         spin: i === strike && end?.foot && !end.header && play.kind !== 'penalty'
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
-        dur: durations[i],
+        dur: durations[i], arrivals:w.arrivals,
         onStart: () => {
             if (w.wait) return;
             if (w.distribution) pitch.overrides.clear();
@@ -1071,6 +1143,7 @@ function animateMinute(sim, events, ms, span = 1) {
         },
         onArrive: () => {
             if (w.banner) showPitchBanner(w.banner);
+            if (!fast && w.label && !w.control?.lost) showBallTag(w.label,500);
             if (w.out) {
                 pitch.holder = null;
                 highlightPlayer(null);
@@ -1090,11 +1163,17 @@ function animateMinute(sim, events, ms, span = 1) {
                 return;
             }
             if (w.receiver) {
+                if (w.clearance) playerAction(w.receiver,'header',320);
+                if (w.rival) {
+                    playerAction(w.receiver,w.toHeight ? 'header' : 'shield',340);
+                    playerAction(w.rival,w.toHeight ? 'header' : 'shoulder',320,-direction);
+                    if (!fast) showBallTag(w.toHeight ? 'Борьба в воздухе' : 'Борьба за подбор',500);
+                }
                 if (w.press && !fast) {
                     if (w.press.won) playerAction(w.receiver, 'tackle', 330, direction);
                     showBallTag(w.press.won ? 'возврат мяча' : 'выход из прессинга');
                 }
-                if (w.interception && !fast && !play.press) showBallTag('перехват');
+                if (w.interception && !fast && !play.press) showBallTag(play.move?.cover?.won ? 'Подстраховка' : 'Перехват');
                 pitch.holder = w.receiver;
                 pitch.possession = w.receivingSide;
                 highlightPlayer(w.receiver);
@@ -1185,6 +1264,8 @@ function animateMinute(sim, events, ms, span = 1) {
         acc += seg.dur;
         if ((w.goal || w.save || w.miss || w.blocked || w.post || w.shot || w.foul) && finishAt === null) finishAt = acc;
         if (w.collect && collectionAt === null) collectionAt = acc;
+        if (w.clearance) finishAt = acc;
+        if (w.pickup) collectionAt = acc;
         if (w.out || w.miss) outAt = acc;
         if (w.goal && goalAt === null) goalAt = acc;
     });

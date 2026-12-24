@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="{D7FE63FA-12D4-4891-9CE2-BDA814327922}" Language="1049" Codepage="1251"
+  <Product Id="{EB48F695-BDB4-45C1-85AB-294A1AC78842}" Language="1049" Codepage="1251"
            Name="Football Sim Pro" Version="$(var.Release).0.0" Manufacturer="Football Sim Pro"
            UpgradeCode="{214F39D6-CB96-4693-B726-74E098E6F10E}">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"

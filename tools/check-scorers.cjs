@@ -18,7 +18,7 @@ for (const [, file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?
 state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', teamType: 'world' };
 const stats = {}, types = {};
 const moves = {};
-const contacts = { controls: 0, heavy: 0, errors: 0, shields: 0, dispossessed: 0, save: 0, blocked: 0, post: 0, wall: 0 };
+const contacts = { controls: 0, heavy: 0, errors: 0, shields: 0, dispossessed: 0, save: 0, blocked: 0, post: 0, wall: 0, cleared: 0 };
 const saves = new Set();
 const actions = { overlaps: 0, cuts: 0, left: 0, right: 0, weak: 0, distance: 0 };
 let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
@@ -58,8 +58,16 @@ MatchSimulation.prototype.step = function () {
         if (end.saveStyle === 'tip') assert.equal(this.play.out.type, 'corner');
     }
     if (loose) {
-        assert.ok(['save', 'blocked', 'post', 'wall'].includes(end.type));
+        assert.ok(['save', 'blocked', 'post', 'wall', 'cleared'].includes(end.type));
         contacts[end.type]++;
+        if (end.type === 'cleared') {
+            assert.ok(['corner','freekick'].includes(this.play.kind));
+            assert.ok(!loose.followUp);
+        }
+        if (loose.rival) {
+            assert.equal(loose.rival.side,otherSide(loose.side));
+            assert.ok(this.sides[loose.rival.side].onPitch.some(p => p.number === loose.rival.n));
+        }
         assert.ok(!!loose.contact && loose.contact === end.contact);
         assert.ok(0 < loose.r && loose.r < 100 && 0 < loose.y && loose.y < 100);
         assert.ok(this.sides[loose.side].onPitch.some(p => p.number === loose.player));

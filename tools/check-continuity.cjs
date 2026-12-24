@@ -107,7 +107,8 @@ assert.ok(longs && longs<kicks);
 console.log('PASS Messi both directions, all shapes, goal kicks', {kicks,longs,maxStep});
 
 let worst=0, jumps=0, longest=0, mins=0, duration=0;
-for(let g=0;g<6;g++){
+const matches = 48;
+for(let g=0;g<matches;g++){
     const game=fixture(g%2);
     const ms=[100,500,1000][g%3];
     Object.assign(pitch,{kickoff:false,holder:null,path:[],ball:{x:50,y:50}});
@@ -151,6 +152,6 @@ for(let g=0;g<6;g++){
 }
 assert.equal(jumps,0);
 assert.ok(longest < 14);
-assert.ok(mins >= 540);
+assert.ok(mins >= matches * 90);
 assert.ok(duration < mins*4);
-console.log('PASS six matches at three speeds, 16 ms frames', {mins,worst,jumps,longest});
+console.log('PASS three speeds, 16 ms frames', {matches,mins,worst,jumps,longest});

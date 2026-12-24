@@ -208,10 +208,11 @@ function combinedView(sims) {
     if (sims.length < 2) return sims[0] || null;
     const last = sims[sims.length - 1];
     const m = last.match;
-    const sum = key => ({ team1: sims.reduce((a, s) => a + s.stats[key].team1, 0), team2: sims.reduce((a, s) => a + s.stats[key].team2, 0) });
+    const sum = key => ({ team1: sims.reduce((a, s) => a + (s.stats[key]?.team1 ?? 0), 0), team2: sims.reduce((a, s) => a + (s.stats[key]?.team2 ?? 0), 0) });
     const pos1 = Math.round(sims.reduce((a, s) => a + s.stats.possession.team1, 0) / sims.length);
     const stats = {
         possession: { team1: pos1, team2: 100 - pos1 },
+        pressExits: sum('pressExits'), pressTests: sum('pressTests'), secondBalls: sum('secondBalls'),
         offsides: sum('offsides'), traps: sum('traps'), counterpresses: sum('counterpresses'), recoveries: sum('recoveries'),
         shots: sum('shots'), shotsOnTarget: sum('shotsOnTarget'), corners: sum('corners'), fouls: sum('fouls'),
         yellowCards: sum('yellowCards'), redCards: sum('redCards'), xg: sum('xg'),

@@ -159,10 +159,6 @@ function shotLines(sim, play, side) {
     else if (end.type === 'save') {
         const g = gk ? gk.name : 'Вратарь';
         result = `${g} ${end.saveText || 'отражает удар'}!`;
-        if (play.loose) {
-            const first = cmPlayer(sim, play.loose.side, play.loose.player);
-            result += play.loose.followUp ? ' Мяч перед воротами!' : ` ${first?.name || 'Игрок'} подбирает мяч.`;
-        }
     }
     // Огромный момент не реализован — комментатор хватается за голову
     if (result && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
@@ -212,6 +208,26 @@ function commentMinute(m, sim, events, plan, ms, span) {
     if (pre.t2 < pre.t1) cm.trailed.team2 = true;
 
     const shotEnd = end && ['goal', 'save', 'off', 'wall', 'blocked', 'post'].includes(end.type);
+    if (play?.build && !play.press && !play.control?.lost) {
+        const leg = play.build.at(-1);
+        const cut = leg.interception;
+        const rival = otherSide(side);
+        if (cut) {
+            const defender = cmPlayer(sim,rival,cut.n);
+            cmSay(m,minute,`${defender?.name || 'Защитник'} ${cut.n === leg.cover?.n ? 'страхует партнёра и перехватывает мяч' : 'перекрывает линию паса'}.`,
+                {team:sim.sides[rival].team,delay:plan.total});
+            said = true;
+        } else if (!fast && (leg.switchPlay || leg.escaped) && cm.quiet >= 2) {
+            const a = cmPlayer(sim,side,leg.from.n), b = cmPlayer(sim,side,leg.to.n);
+            const action = leg.switchPlay ? 'переводит мяч на другой фланг' :
+                leg.to.r < leg.from.r ? 'уходит от давления пасом назад' : 'находит свободного партнёра под прессингом';
+            if (a && b) {
+                cmSay(m,minute,`${a.name} ${action}. Мяч принимает ${b.name}.`,{team,delay:plan.total});
+                said = true;
+                cm.quiet = 0;
+            }
+        }
+    }
     if (play?.control?.lost) {
         const c = play.control;
         const player = cmPlayer(sim, side, c.runner)?.name || 'Игрок';
@@ -222,7 +238,8 @@ function commentMinute(m, sim, events, plan, ms, span) {
         said = true;
     } else if (play?.move?.lost && !play.press) {
         const marker = cmPlayer(sim, otherSide(side), play.move.marker);
-        const text = end.intercepted ? 'читает передачу и перехватывает мяч' : 'останавливает обводку чистым отбором';
+        const text = play.move.cover?.won ? 'страхует партнёра и забирает мяч' :
+            end.intercepted ? 'читает передачу и перехватывает мяч' : 'останавливает обводку чистым отбором';
         cmSay(m, minute, `${marker?.name || 'Защитник'} ${text}.`, {
             team: sim.sides[otherSide(side)].team, delay: plan.total ?? 0
         });
@@ -260,7 +277,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
             cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay });
             said = true;
         } else if (['clearance', 'offside', 'counterpress'].includes(ev.type)) {
-            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: plan.total ?? 0 });
+            cmSay(m, minute, ev.text, { type: ev.type, team: ev.team, delay: ev.type === 'clearance' ? plan.finishAt : plan.total ?? 0 });
             said = true;
         } else if (ev.type === 'penalty-miss') {
             cmSay(m, minute, `Пенальти! Бьёт ${ev.player.name}…`, { type: 'comment', team: ev.team });
@@ -275,6 +292,15 @@ function commentMinute(m, sim, events, plan, ms, span) {
             said = true;
         }
     });
+
+    if (play?.loose && (!fast || play.loose.followUp)) {
+        const ball = play.loose;
+        const first = cmPlayer(sim,ball.side,ball.player);
+        const action = ball.rival ? (ball.rival.aerial ? 'выигрывает верховую борьбу' : 'выигрывает борьбу за подбор') : 'первым успевает к мячу';
+        cmSay(m,minute,`${first?.name || 'Игрок'} ${action}${ball.followUp ? ' — можно добивать!' : '.'}`,
+            {team:sim.sides[ball.side].team, delay:plan.collectionAt ?? plan.total});
+        said = true;
+    }
 
     // Пенальти, забитый: подводка перед голом
     if (end && end.type === 'penalty-goal') {
