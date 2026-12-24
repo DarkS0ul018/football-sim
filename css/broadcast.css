@@ -459,6 +459,32 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .player[data-action="spread"] .pf-leg-l { --swing: 64deg; animation: kickTouch var(--action-time) ease-out; }
     .player[data-action="spread"] .pf-leg-r { --swing: -64deg; animation: kickTouch var(--action-time) ease-out; }
     .player[data-action="shield"] { --pose: protectBall; }
+    /* Опорная нога остаётся на газоне. Для удара с левой меняем
+       рабочую ногу независимо от направления атаки. */
+    .player[data-action="quick"] .pf-leg-r { --swing:-31deg; animation:kickTouch var(--action-time) linear; }
+    .player[data-action="turn"] { --pose:receiveTurn; }
+    .player[data-action="turn"] .pf-leg-l { animation:soleRoll var(--action-time) ease-in-out; }
+    .player[data-action="shield"] .pf-arm-l { --raise:77deg; animation:raiseHands var(--action-time) ease-out; }
+    .player[data-action="shield"] .pf-leg-r { animation:soleRoll var(--action-time) ease-out; }
+    .player[data-action="stepover"] { --pose:swerveBody; }
+    .player[data-action="stepover"] .pf-leg-r { animation:stepAround var(--action-time) ease-in-out; }
+    .player[data-action="stepover"] .pf-leg-l { animation:plantFoot var(--action-time) ease-in-out; }
+    .player[data-action="bodyFeint"] { --pose:swerveBody; }
+    .player:is([data-action="bodyFeint"],[data-action="stepover"]) .pf-arm-r {
+        --raise:-64deg; animation:raiseHands var(--action-time) ease-in-out;
+    }
+    .player[data-action="fakeShot"] { --pose:windUp; }
+    .player[data-action="fakeShot"] .pf-leg-r { animation:abortKick var(--action-time) ease-out; }
+    .player[data-action="power"] { --pose:followThrough; --swing:-88deg; }
+    .player[data-action="curl"] { --pose:openHips; --swing:-64deg; }
+    .player[data-action="placed"] { --pose:openHips; --swing:-43deg; }
+    .player[data-action="chip"] { --pose:liftBall; --swing:-57deg; }
+    .player[data-action="lowDrive"] { --pose:overBall; --swing:-71deg; }
+    .player[data-action="volley"] { --pose:volleyLean; --swing:-105deg; }
+    .player:is([data-action="power"],[data-action="curl"],[data-action="placed"],[data-action="chip"],[data-action="lowDrive"],[data-action="volley"]) .pf-leg { animation:none; }
+    .player:is([data-action="power"],[data-action="curl"],[data-action="placed"],[data-action="chip"],[data-action="lowDrive"],[data-action="volley"]) .pf-arm { animation:balanceArms var(--action-time) ease-out; }
+    .player:is([data-action="power"],[data-action="curl"],[data-action="placed"],[data-action="chip"],[data-action="lowDrive"],[data-action="volley"]):not([data-foot="left"]) .pf-leg-r,
+    .player:is([data-action="power"],[data-action="curl"],[data-action="placed"],[data-action="chip"],[data-action="lowDrive"],[data-action="volley"])[data-foot="left"] .pf-leg-l { animation:kickTouch var(--action-time) ease-out; }
     .player[data-action="shoulder"] { --pose: leanIn; }
     .player[data-action="trap"] .pf-leg-r { animation: cushionTouch var(--action-time) ease-out; }
     .player:is([data-action="tip"],[data-action="parry"],[data-action="spread"]) .pf-arm,
@@ -478,6 +504,35 @@ body.fs-lock .mobile-nav { visibility: hidden; }
         animation: cheerFlag .36s ease-in-out infinite alternate;
     }
 }
+/* Поза прокручивается вместе с кадрами при паузе и перемотке повтора. */
+.broadcast-replay .player[data-action] :is(.player-fig,.player-num,.pf-leg,.pf-arm) {
+    animation-play-state:paused !important;
+    animation-delay:var(--pose-delay,0s) !important;
+}
+@keyframes receiveTurn {
+    28% { scale:.65 1; rotate:calc(var(--reaction-dir) * -13deg); }
+    56% { scale:.45 .95; translate:calc(var(--reaction-dir) * 2px) 1px; }
+    80% { scale:.9 1; rotate:calc(var(--reaction-dir) * 11deg); }
+}
+@keyframes soleRoll { 45% { transform:rotate(38deg) scaleY(.78); } 80% { transform:rotate(-18deg); } }
+@keyframes swerveBody {
+    32% { translate:calc(var(--reaction-dir) * 3px) 1px; rotate:calc(var(--reaction-dir) * 21deg); }
+    80% { translate:calc(var(--reaction-dir) * -2px) 0; rotate:calc(var(--reaction-dir) * -15deg); }
+}
+@keyframes stepAround {
+    20% { transform:rotate(37deg) scaleY(.65); }
+    54% { transform:rotate(-62deg) scaleY(.9); }
+    77% { transform:rotate(-24deg); }
+}
+@keyframes plantFoot { 25%,55% { transform:rotate(15deg); } 83% { transform:rotate(-34deg); } }
+@keyframes windUp { 38% { rotate:calc(var(--face,1) * -14deg); } 70% { scale:.84 .94; } }
+@keyframes abortKick { 32% { transform:rotate(58deg); } 64% { transform:rotate(-12deg); } }
+@keyframes balanceArms { 30%,55% { transform:rotate(calc(var(--raise) * .5)); } }
+@keyframes followThrough { 15% { rotate:calc(var(--reaction-dir) * -10deg); } 48% { rotate:calc(var(--reaction-dir) * 23deg); translate:0 -2px; } }
+@keyframes openHips { 34% { scale:.75 .98; rotate:calc(var(--reaction-dir) * -16deg); } 74% { rotate:calc(var(--reaction-dir) * 9deg); } }
+@keyframes liftBall { 33% { rotate:calc(var(--reaction-dir) * -20deg); translate:0 1px; } }
+@keyframes overBall { 34% { rotate:calc(var(--reaction-dir) * 19deg); scale:1 .9; translate:0 2px; } }
+@keyframes volleyLean { 35% { translate:0 -4px; rotate:calc(var(--reaction-dir) * -27deg); } 73% { translate:0 1px; } }
 @keyframes kickTouch { 0% { transform: rotate(27deg); } 38% { transform: rotate(var(--swing,-73deg)); } 100% { transform: rotate(0); } }
 @keyframes riseToBall { 35% { translate: 0 -7px; rotate: 9deg; } 80% { translate: 0 1px; } }
 @keyframes raiseHands { 23%, 74% { transform: rotate(var(--raise)); } }

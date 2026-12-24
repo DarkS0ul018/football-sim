@@ -10,9 +10,11 @@ const ATTACK_NAMES = {
     through: 'Пас вразрез', dribble: 'Обводка', rebound: 'Добивание'
 };
 
-function replayGoalLabel(type) {
+function replayGoalLabel(type,style) {
     if (type === 'penalty') return 'Гол с пенальти';
-    return ATTACK_NAMES[type] ? 'Гол · ' + ATTACK_NAMES[type] : 'Гол';
+    const parts = ['Гол',ATTACK_NAMES[type]];
+    if (style && Object.hasOwn(STRIKE_NAMES,style)) parts.push(STRIKE_NAMES[style]);
+    return parts.filter(Boolean).join(' · ');
 }
 
 function resetHighlights() {
@@ -35,7 +37,7 @@ function recordHighlight(sim, ev, frames) {
 
 function addGoalClip(sim, ev, frames, score, synthetic = false) {
     const minute = ev.plus ? `${ev.minute}+${ev.plus}′` : `${ev.minute}′`;
-    const label = replayGoalLabel(ev.shotType);
+    const label = replayGoalLabel(ev.shotType,ev.style);
     const clip = {
         ev, frames, score, synthetic, leg: sim.leg, side: ev.side, team: ev.team, minute,
         label, player: ev.player?.name, assist: ev.assister ? `${assistLabel(ev.setPiece)} · ${ev.assister.name}` : ''
@@ -133,10 +135,11 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [], flight = [];
+    const bytes = [], flight = [], poses = [];
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
+        if (frame.pose) poses.push([i,...frame.pose]);
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
             if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
@@ -145,6 +148,7 @@ function packReplayFrames(frames) {
     }
     const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk)]), btoa(String.fromCharCode(...bytes))];
     if (flight.some(Boolean)) data.push(btoa(String.fromCharCode(...flight)));
+    if (poses.length) data[3] = poses;
     return data;
 }
 
@@ -167,10 +171,20 @@ function unpackReplayFrames(data) {
         } catch { /* Повреждённая высота не мешает восстановить координаты. */ }
     }
     const point = offset => ({ x: bytes.charCodeAt(offset), y: bytes.charCodeAt(offset + 1) });
-    return Array.from({ length }, (_, i) => ({
+    const frames = Array.from({ length }, (_, i) => ({
         ball: { ...point(i * stride), height: flight.charCodeAt(i * 2) || 0, bounce: flight.charCodeAt(i * 2 + 1) || 0 },
         players: roster.map(([side, n, gk], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk, ...point(i * stride + (j + 1) * 2) }))
     }));
+    if (Array.isArray(data[3])) {
+        for (const pose of data[3].slice(0,length)) {
+            if (!Array.isArray(pose)) continue;
+            const [i,j,action,sign,left] = pose;
+            if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
+                typeof action !== 'string' || (action !== 'strike' && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
+            frames[i].pose = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
+        }
+    }
+    return frames;
 }
 
 function archiveMatchHighlights(match) {
@@ -210,7 +224,7 @@ function protocolReplay(match, entry, score) {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
         score, synthetic: !frames, leg: entry.leg, side, team: match[side],
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
-        label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type), player: entry.p,
+        label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type,entry.style), player: entry.p,
         assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''
     };
 }
@@ -389,6 +403,17 @@ function drawReplay(run, fraction) {
         if (!el) return;
         const next = to.players[i]?.id === p.id ? to.players[i] : to.players.find(q => q.id === p.id) || p;
         paint(el, p, next);
+        if (from.pose?.[0] === i && from !== to) {
+            const [,action,sign,left] = from.pose;
+            el.dataset.action = action;
+            el.dataset.foot = left ? 'left' : 'right';
+            el.style.setProperty('--reaction-dir',sign);
+            el.style.setProperty('--action-time','1s');
+            el.style.setProperty('--pose-delay',(-progress).toFixed(3) + 's');
+        } else if (el.dataset.action) {
+            delete el.dataset.action;
+            delete el.dataset.foot;
+        }
     });
     run.overlay.querySelector('progress').value = fraction;
 }

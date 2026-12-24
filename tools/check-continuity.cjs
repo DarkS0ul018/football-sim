@@ -18,7 +18,9 @@ for (const name of ['highlightPlayer','playSound','standReaction','showPitchBann
     global[name] = () => {};
 }
 global.ATTACK_NAMES = {};
-global.clipPlayer = (p,x,y) => ({x,y});
+vm.runInThisContext(read('js/ui/highlights.js'),{filename:'highlights.js'});
+global.recordHighlight = () => {};
+const poses = new Set();
 let seed = 19342;
 Math.random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
 state.settings = {simMode:'realistic',gameMode:'simulator',mode:'league',teamType:'world'};
@@ -148,8 +150,22 @@ for(let g=0;g<matches;g++){
                 assert.ok(Number.isFinite(d));
             });
         }
+        const frames = pitch.recording;
+        if (frames.length > 1 && frames.some(f => f.pose)) {
+            const saved = packReplayFrames(frames);
+            assert.ok(saved);
+            const restored = unpackReplayFrames(JSON.parse(JSON.stringify(saved)));
+            for (const [i,f] of restored.entries()) {
+                assert.deepEqual(f.pose,frames[i].pose);
+                if (f.pose) poses.add(f.pose[1]);
+            }
+        }
     }
 }
+for (const action of ['quick','shield','stepover','fakeShot','turn','bodyFeint','lowDrive','power','volley','chip','curl']) {
+    assert.ok(poses.has(action),action);
+}
+console.log('PASS saved replay poses', [...poses]);
 assert.equal(jumps,0);
 assert.ok(longest < 14);
 assert.ok(mins >= matches * 90);

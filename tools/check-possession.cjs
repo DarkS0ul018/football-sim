@@ -104,7 +104,7 @@ for(let i=0;i<60;i++){
     assert.deepEqual(game.stats.secondBalls,seen);
     if(last){
         const combined=combinedView([last,game]);
-        for(const key of ['pressTests','pressExits','secondBalls']) for(const side of sides){
+        for(const key of ['pressTests','pressExits','secondBalls','quickPasses','quickCompleted','feints','feintsWon']) for(const side of sides){
             assert.equal(combined.stats[key][side],last.stats[key][side]+game.stats[key][side]);
         }
     }

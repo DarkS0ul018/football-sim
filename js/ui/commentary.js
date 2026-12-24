@@ -90,6 +90,11 @@ function buildupLine(sim, play, side) {
     if (play.move) {
         const run = cmPlayer(sim, side, play.move.runner)?.name || 'Нападающий';
         if (play.move.overlap) return `${passer?.name || 'Защитник'} подключается по флангу и забегает за спину партнёру.`;
+        if (play.move.feint) {
+            const verb = {stepover:'переступает через мяч', bodyFeint:'показывает корпусом движение в другую сторону',
+                fakeShot:'делает ложный замах'}[play.move.feint.action];
+            return `${run} ${verb} и ${play.move.cutInside ? 'смещается в центр' : 'уходит от опеки'}.`;
+        }
         if (play.move.cutInside) return `${run} обыгрывает соперника и смещается с фланга в центр.`;
         if (play.move.switched) {
             const decoy = cmPlayer(sim, side, play.move.support.n);
@@ -131,26 +136,28 @@ function shotLines(sim, play, side) {
     const passer = cmPlayer(sim, side, play.chain[play.chain.length - 2]);
     const gk = cmPlayer(sim, otherSide(side), end.keeper);
     const sh = shooter ? shooter.name : 'Игрок';
+    const finish = {power:'бьёт с силой',placed:'бьёт на точность',curl:'закручивает мяч',
+        lowDrive:'бьёт низом',chip:'пытается перебросить вратаря',volley:'бьёт с лёта'}[end.flight?.style] || 'бьёт';
     let shot;
     if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
     else if (play.move?.cutInside && end.foot) {
         const foot = end.foot === 'left' ? 'левой' : 'правой';
         shot = `${sh} бьёт ${foot} ногой${end.at.r < 80 ? ' издали' : ''}!`;
     }
-    else if (play.move?.type === 'one-on-one') shot = `${sh} один на один с вратарём — удар!`;
-    else if (play.move?.type === 'one-two') shot = `${passer.name} возвращает мяч в касание, ${sh} бьёт!`;
-    else if (play.move?.type === 'through') shot = `${passer.name} отдаёт вразрез — ${sh} наносит удар!`;
-    else if (play.move?.type === 'cutback') shot = `${passer.name} простреливает низом, ${sh} замыкает!`;
-    else if (play.move?.type === 'dribble') shot = `${sh} обходит защитника и бьёт!`;
+    else if (play.move?.type === 'one-on-one') shot = `${sh} выходит один на один и ${finish}!`;
+    else if (play.move?.type === 'one-two') shot = `${passer.name} возвращает мяч${play.move.release?.action === "quick" ? " в касание" : " после обработки"}, ${sh} ${finish}!`;
+    else if (play.move?.type === 'through') shot = `${passer.name} отдаёт вразрез — ${sh} ${finish}!`;
+    else if (play.move?.type === 'cutback') shot = `${passer.name} простреливает, ${sh} ${play.move.firstTime ? "замыкает в касание" : finish}!`;
+    else if (play.move?.type === 'dribble') shot = `${sh} обходит защитника и ${finish}!`;
     else if (play.restart?.mode === 'direct')
-        shot = cmPick('shotFK', [`${sh} разбегается… удар в обвод стенки!`, `Штрафной исполняет ${sh} — бьёт по воротам!`, `${sh} закручивает со штрафного!`]);
+        shot = `${sh} ${finish} со штрафного!`;
     else if (play.kind === 'corner' || play.kind === 'freekick') shot = end.header
         ? `${passer?.name || 'Подача'} в штрафную — ${sh} бьёт головой!`
         : `После подачи ${passer?.name || 'со стандарта'} ${sh} бьёт с ходу!`;
     else if (end.shotType === 'open-header' || end.shotType === 'open-volley')
         shot = `${passer.name} навешивает — ${sh} ${end.header ? 'бьёт головой' : 'бьёт с лёта'}!`;
     else if (end.at.r < 80) shot = passer ? `${passer.name} отдаёт пас — ${sh} бьёт издали!` : `${sh} бьёт издали!`;
-    else if (passer) shot = `${passer.name} отдаёт, и ${sh} бьёт!`;
+    else if (passer) shot = `${passer.name} отдаёт, и ${sh} ${finish}!`;
     else shot = cmPick('shot', [`${sh} бьёт!`, `${sh} пробивает из штрафной!`, `${sh} решается на удар!`, `${sh} обыгрывает защитника и бьёт!`]);
 
     let result = null;

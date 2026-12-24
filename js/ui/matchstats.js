@@ -34,8 +34,10 @@ function renderShotMap(sim) {
         const res = s.result.endsWith('goal') ? 'goal' : (s.result === 'save' || s.outcome === 'save' ? 'save' : (s.result === 'blocked' ? 'blocked' : 'off'));
         const fresh = i >= shown ? ' sm-new' : '';
         const method = SHOT_TYPE_LABELS[s.shotType] || (s.header ? 'удар головой' : 'удар с игры');
+        const style = STRIKE_NAMES[s.style];
+        const technique = style && !s.header ? ' · ' + style.toLowerCase() : '';
         const foot = s.foot ? (s.foot === 'left' ? ' · левой ногой' : ' · правой ногой') : '';
-        const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result} · ${method}${foot}${s.weak ? ' (нерабочая)' : ''}`;
+        const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result} · ${method}${technique}${foot}${s.weak ? ' (нерабочая)' : ''}`;
         return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}" class="sm-dot sm-${s.side} sm-${res}${fresh}"><title>${tip}</title></circle>`;
     }).join('');
     svg.innerHTML = SHOTMAP_PITCH + dots;
@@ -212,6 +214,7 @@ function combinedView(sims) {
     const pos1 = Math.round(sims.reduce((a, s) => a + s.stats.possession.team1, 0) / sims.length);
     const stats = {
         possession: { team1: pos1, team2: 100 - pos1 },
+        feints:sum('feints'), feintsWon:sum('feintsWon'), quickPasses:sum('quickPasses'), quickCompleted:sum('quickCompleted'),
         pressExits: sum('pressExits'), pressTests: sum('pressTests'), secondBalls: sum('secondBalls'),
         offsides: sum('offsides'), traps: sum('traps'), counterpresses: sum('counterpresses'), recoveries: sum('recoveries'),
         shots: sum('shots'), shotsOnTarget: sum('shotsOnTarget'), corners: sum('corners'), fouls: sum('fouls'),

@@ -512,6 +512,8 @@ function updateStatsDisplay(sim) {
         setText(`${id}-2`, s[key].team2);
     });
     for (const [id, side] of [[1, 'team1'], [2, 'team2']]) {
+        setText('feints-' + id, (s.feintsWon?.[side] ?? 0) + '/' + (s.feints?.[side] ?? 0));
+        setText('quick-passes-' + id, (s.quickCompleted?.[side] ?? 0) + '/' + (s.quickPasses?.[side] ?? 0));
         setText('press-exits-' + id, (s.pressExits?.[side] ?? 0) + '/' + (s.pressTests?.[side] ?? 0));
         setText('second-balls-' + id, s.secondBalls?.[side] ?? 0);
         setText('recoveries-' + id, s.recoveries[side] + '/' + s.counterpresses[side]);
