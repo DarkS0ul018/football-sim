@@ -105,7 +105,11 @@ function initEntryScreen() {
         screen.classList.add('entering');
         button.disabled = true;
         try { sessionStorage.setItem(key, '1'); } catch { /* продолжение не зависит от хранилища */ }
-        const finish = () => {
+        let fallback;
+        const finish = event => {
+            if (event && event.target !== screen) return;
+            screen.removeEventListener('animationend', finish);
+            clearTimeout(fallback);
             if (!screen.open) return;
             screen.close();
             document.body.classList.remove('entry-open');
@@ -113,8 +117,8 @@ function initEntryScreen() {
         };
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
         else {
-            screen.addEventListener('animationend', finish, { once: true });
-            setTimeout(finish, 760);
+            screen.addEventListener('animationend', finish);
+            fallback = setTimeout(finish, 1100);
         }
     }
     button.onclick = enter;

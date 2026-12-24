@@ -107,7 +107,6 @@ function leaveMatchScreen() {
     stopPitchLoop();
     pitch.sim = null;
     pitch.fanMatch = null;
-    pitch.pathToken = (pitch.pathToken || 0) + 1;
     resetCommentary();
     hideMatchPreview();
     hideGoalTicker();
@@ -722,6 +721,7 @@ function startSimulation(m) {
         if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
 
         const plan = animateMinute(sim, events, ms, span) || {};
+        nextMatchBeat = Math.max(nextMatchBeat, beatStarted + (plan.total || 0));
         if (events.some(ev => ev.type === 'var' && ev.outcome === 'no-pen'))
             later(() => showVarCheck('ФОЛ ЗА ШТРАФНОЙ'), plan.finishAt ?? ms * span * 0.75);
         // Трибуны поднимаются, пока мяч летит к воротам (кроме пенальти — там свой показ)
@@ -750,12 +750,12 @@ function startSimulation(m) {
                     if (penSim.isOver) finishLeg(penSim, 300);
                     else if (brk) showBreak(brk, penSim);
                 });
-            }, Math.min(1500, ms * 1.2));
+            }, Math.max(plan.total || 0, Math.min(1500, ms * 1.2)));
         }
         // Перерыв и доп. время — заставка со счётом и статистикой
         if (brk && !hasPenalty) {
             holdMatch();
-            later(() => showBreak(brk, sim), Math.max(ms * span * .9, goalDelay + 100));
+            later(() => showBreak(brk, sim), Math.max(plan.total || 0, ms * span * .9, goalDelay + 100));
         }
         commentMinute(m, sim, events, plan, ms, span); // остальное в ленте — словами комментатора
         crowdIntensity(sim);
@@ -772,12 +772,12 @@ function startSimulation(m) {
         }
 
         if (!sim.isOver || hasPenalty) return;
-        const endDelay = Math.max(events.some(e => e.type === 'goal') ? goalDelay + 300 : 0, plan.finishAt != null ? plan.finishAt + 200 : Math.min(ms * 0.85, 1200));
+        const endDelay = Math.max(plan.total || 0, events.some(e => e.type === 'goal') ? goalDelay + 300 : 0, plan.finishAt != null ? plan.finishAt + 200 : Math.min(ms * 0.85, 1200));
         finishLeg(sim, endDelay);
     }
 
     function showBreak(event, playedSim) {
-        flushPendingPath();
+        if (pitch.path.length) return later(() => showBreak(event, playedSim), 16);
         setBroadcastPhase('break');
         playSound('whistle-long');
         showInterlude(/^Перерыв/.test(event.text) ? halftimeHtml(m, playedSim) : extraTimeHtml(m, playedSim), 6000, () => {
@@ -789,7 +789,7 @@ function startSimulation(m) {
     function finishLeg(lastSim, delay) {
         holdMatch();
         later(() => {
-            flushPendingPath();
+            if (pitch.path.length) return finishLeg(lastSim, 16);
             updateScoreboard(m);
             playSound('whistle-end');
             stopCrowd();

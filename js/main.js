@@ -37,6 +37,7 @@ if (['career', 'series', 'archive', 'resume'].includes(launchSection)) {
     else if (launchSection === 'career') openModeSheet('career');
     else showHomeSection(launchSection, true);
 } else initEntryScreen();
+document.body.classList.remove('entry-pending');
 
 // Следующий сезон начинается с трансферного окна
 $('btn-next-season').onclick = openTransferWindow; // для сборной результаты ставят «Следующий турнир»

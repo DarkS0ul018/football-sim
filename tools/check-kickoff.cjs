@@ -42,12 +42,15 @@ for (const slots of Object.values(formations)) {
                 sounds.length = 0;
                 let done = 0;
                 if (!afterGoal) game.pitchKickoff(true, side);
+                else game.placeBall(99, 46);
                 const celebrate = afterGoal ? 500 : 0;
                 pitch.restart = { side, elapsed: celebrate, celebrate, done: () => done++ };
                 for (let frame = 0; frame < 300 && !done; frame++) {
+                    const fromX = pitch.ball.x;
                     game.stepCenterRestart(.016);
+                    assert.ok(Math.abs(fromX - pitch.ball.x) < 4);
                     if (afterGoal && frame < 34) assert.equal(sounds.length, 0);
-                    if (!sounds.includes('kick')) assert.equal(pitch.ball.x, 50);
+                    if (sounds.length && !sounds.includes('kick')) assert.equal(pitch.ball.x, 50);
                 }
                 assert.equal(done, 1);
                 assert.deepEqual(sounds, [afterGoal ? 'whistle-short' : 'whistle-long', 'kick']);

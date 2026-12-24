@@ -459,23 +459,45 @@ class MatchSimulation {
             }
         }
         const mirror = side === 'team2';
-        const free = [...players];
-        const take = (slot) => {
-            free.sort((a, b) => compareLineupCandidates(a, b, [slot.pos, slot.x, slot.y]));
-            return free.shift();
-        };
-        // Вратарь — в ворота, затем защита, полузащита, атака
-        ['GK', 'DEF', 'MID', 'FWD'].forEach(pos => {
-            slots.filter(sl => sl.pos === pos).forEach(sl => {
-                const p = pos === 'GK' ? (free.find(x => x.natPos === 'GK') || take(sl)) : take(sl);
-                if (!p) return;
-                if (free.includes(p)) free.splice(free.indexOf(p), 1);
-                p.position = sl.pos;
-                p._rolePos = null;
-                p.baseX = mirror ? 100 - sl.x : sl.x;
-                p.baseY = mirror ? 100 - sl.y : sl.y;
-            });
-        });
+        // Выбираем расстановку целиком. Жадный выбор защитников мог
+        // забрать лучшего форварда ещё до распределения мест в атаке.
+        const cost = slots.map(sl => players.map(p => {
+            const natural = p.natPos || p.position;
+            const keeper = (natural === 'GK') !== (sl.pos === 'GK');
+            const opposite = (natural === 'FWD' && sl.pos === 'DEF') || (natural === 'DEF' && sl.pos === 'FWD');
+            const depth = mirror ? 100 - p.baseX : p.baseX;
+            const width = mirror ? 100 - p.baseY : p.baseY;
+            const distance = Math.hypot(sl.x - depth, (sl.y - width) * .65);
+            const mismatch = keeper ? 1000 : opposite ? 200 : natural !== sl.pos ? 26 : 0;
+            const fit = effectiveRating(p, sl.pos, sl.y) + lineupPositionBonus(p, [sl.pos, sl.x, sl.y]);
+            // Среди равноценных вариантов сохраняем фланг и привычную линию.
+            return mismatch + distance * .19 + (p.position === sl.pos ? 0 : 4) - fit
+                - (natural === sl.pos ? p.rating * .18 : 0);
+        }));
+        // В маске максимум 11 бит. Для каждой группы игроков сохраняем
+        // самый дешёвый способ заполнить первые k мест.
+        const n = players.length, limit = 1 << n;
+        const best = new Float64Array(limit).fill(Infinity);
+        const choice = new Uint8Array(limit);
+        const count = new Uint8Array(limit);
+        best[0] = 0;
+        for (let mask = 1; mask < limit; mask++) {
+            const row = cost[(count[mask] = count[mask & (mask - 1)] + 1) - 1];
+            for (let left = mask; left; left &= left - 1) {
+                const bit = left & -left, i = 31 - Math.clz32(bit);
+                const score = best[mask ^ bit] + row[i];
+                if (score < best[mask]) { best[mask] = score; choice[mask] = i; }
+            }
+        }
+        let mask = limit - 1;
+        for (let j = n - 1; j >= 0; j--) {
+            const i = choice[mask], p = players[i], sl = slots[j];
+            mask ^= 1 << i;
+            p.position = sl.pos;
+            p._rolePos = null;
+            p.baseX = mirror ? 100 - sl.x : sl.x;
+            p.baseY = mirror ? 100 - sl.y : sl.y;
+        }
         s.formation = formation;
         if (reason) this.log('tactic', side, `${reason}: ${this.shapeLabel(side)}`, { lineupChanged: true });
         return true;
@@ -746,7 +768,8 @@ class MatchSimulation {
             this.attackingSide = restart.side;
             if (restart.type === 'corner') this.takeCorner(restart);
             else if (restart.type === 'freekick') this.freeKick(restart);
-            else this.penaltyKick(restart);
+            else if (restart.type === 'goal-kick') this.takeGoalKick(restart);
+            else if (restart.type === 'penalty') this.penaltyKick(restart);
             this.lastPlay = this.play;
             return this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
         }
@@ -874,7 +897,7 @@ class MatchSimulation {
     }
     // ----- Описание розыгрыша (для показа на поле) -----
     // play = { side, kind: keep|attack|counter|corner|foul, chain: [номера игроков по порядку], end: {...} | null }
-    startPlay(side, kind, chain, endAt = null, move = null) {
+    startPlay(side, kind, chain, endAt = null, move = null, route = null) {
         const nums = move ? move.route.map(point => point.n) : chain.filter(Boolean).map(p => p.number);
         this.play = {
             side, kind, end: null,
@@ -884,7 +907,7 @@ class MatchSimulation {
             this.play.move = move;
             this.play.control = move.control;
         }
-        this.play.points = this.recordTouches(side, move ? nums : this.play.chain, endAt, move?.route);
+        this.play.points = this.recordTouches(side, move ? nums : this.play.chain, endAt, move?.route || route);
         return this.play;
     }
 
@@ -949,7 +972,10 @@ class MatchSimulation {
         const stages = [{ DEF: 3, MID: 2, FWD: 0.3 }, { DEF: 0.8, MID: 3, FWD: 1 }, { DEF: 0.3, MID: 2, FWD: 2.5 }];
         const chain = [];
         const previous = this.lastPlay;
-        if (previous?.loose?.side === side) {
+        if (previous?.kind === 'goal-kick' && previous.side === side) {
+            const receiver = field.find(p => p.number === previous.chain.at(-1));
+            if (receiver) chain.push(receiver);
+        } else if (previous?.loose?.side === side) {
             const first = field.find(p => p.number === previous.loose.player);
             if (first) chain.push(first);
         } else if (previous?.control && !previous.press) {
@@ -1477,7 +1503,9 @@ class MatchSimulation {
     pickDefender(side, at, includeKeeper = false) {
         const field = this.sides[side].onPitch.filter(p => includeKeeper || p.position !== 'GK');
         return weightedPick(field, p => {
-            const weight = { GK: 0.32, DEF: 3.6, MID: 2, FWD: 0.75 }[p.position];
+            // Высокий отбор доступен форварду, у своих ворот встречает ближняя линия.
+            const weight = p.position === 'FWD' && at.r > 71 ? .025 :
+                ({ GK: 0.32, DEF: 3.6, MID: 2, FWD: 0.75 })[p.position];
             return weight * clamp(1 - Math.abs(p.baseY - at.y) / 94, 0.36, 1)
                 * clamp(1 + skillEdge(p, 'tck') * 0.045, 0.65, 1.4);
         });
@@ -1629,10 +1657,36 @@ class MatchSimulation {
             this.pendingRestart = { ...out, location };
             this.log('corner', side, `Мяч за лицевой после ${cause} — угловой`, { cause, location, lastTouch: player });
         } else {
+            if (type === 'goal-kick') {
+                this.pendingRestart = { ...out, location: { r: 5, y: at.y < 50 ? 41 : 59 } };
+            }
             this.nextPossession = restartSide;
             const text = type === 'goal-kick' ? 'Удар от ворот' : `Аут после ${cause}`;
             this.log(type, restartSide, text, { cause, location: at, lastTouch: player });
         }
+    }
+
+    takeGoalKick(restart) {
+        const { side, location } = restart;
+        const s = this.sides[side], opposition = this.sides[otherSide(side)];
+        const taker = s.onPitch.find(p => p.position === 'GK') ||
+            s.onPitch.find(p => p.position === 'DEF') || s.onPitch[0];
+        const available = s.onPitch.filter(p => p !== taker);
+        if (!taker || !available.length) return;
+        const short = available.filter(p => p.position === 'DEF');
+        const outlet = available.filter(p => p.position === 'MID' || p.position === 'FWD');
+        const pressed = opposition.style === 'pressing' || opposition.line === 'high';
+        const long = outlet.length > 0 && (!short.length || Math.random() <
+            clamp(.25 + (pressed ? .25 : 0) + (s.style === 'counter' ? .16 : s.style === 'possession' ? -.18 : 0), .06, .82));
+        const pool = long ? outlet : short.length ? short : available;
+        const receiver = weightedPick(pool, p => long
+            ? (p.position === 'MID' ? 1.5 : 1) * clamp(1 + skillEdge(p,'hea') * .06,.5,1.6)
+            : (1 + Math.abs(p.baseY - 50) / 30) / (1 + Math.abs(p.baseY - location.y) / 24));
+        const target = { r: long ? (receiver.position === 'FWD' ? 55 : 44) : 18 + Math.random() * 6,
+            y:clamp(receiver.baseY, 12, 88) };
+        const play = this.startPlay(side,'goal-kick',[taker,receiver],target,null,[location,target]);
+        play.restart = { ...restart, taker:taker.number, receiver:receiver.number, long };
+        this.nextPossession = side;
     }
 
     takeCorner(restart) {
@@ -1829,6 +1883,7 @@ class MatchSimulation {
             shotInfo.outcome = outcome;
             play.end = { type: 'penalty-miss', taker: taker.number, foot, shotType: 'penalty', outcome };
             this.log('penalty-miss', side, `Пенальти не забит — ${taker.name}, ${description[outcome]}`, { player: taker, outcome });
+            if (outcome === 'off') this.ballOut(play, {r:100, y:Math.random() < .5 ? 35 : 65}, side, 'удара мимо', taker);
         }
     }
 
@@ -2033,7 +2088,10 @@ class MatchSimulation {
     bestBenchFor(side, out) {
         const bench = this.sides[side].bench.filter(p => p.position !== 'GK');
         const slot = [out.position, side === 'team1' ? out.baseX : 100 - out.baseX, side === 'team1' ? out.baseY : 100 - out.baseY];
-        return bench.sort((a, b) => compareLineupCandidates(a, b, slot))[0] || null;
+        const natural = bench.filter(p => (p.natPos || p.position) === out.position);
+        const adjacent = bench.filter(p => out.position === 'MID' || (p.natPos || p.position) === 'MID');
+        const options = natural.length ? natural : adjacent.length ? adjacent : bench;
+        return options.sort((a, b) => compareLineupCandidates(a, b, slot))[0] || null;
     }
 
     // События конца минуты обрабатываются до показа эпизода на поле.

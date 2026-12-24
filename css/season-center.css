@@ -162,8 +162,37 @@ body.theme-light .home-tile .ht-icon, body.theme-light .home-tile .ht-icon .ico 
     font: 750 1rem var(--font-body); cursor: pointer; }
 .entry-start:hover { background: #e0ffc3; }
 .entry-start:focus-visible { outline: 2px solid #f7faf4; outline-offset: 4px; }
-.entry-screen.entering { animation: entry-reveal .58s cubic-bezier(.5,0,.2,1) both; }
-@keyframes entry-reveal { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-4%); } }
+/* Первый кадр до загрузки составов и запуска initEntryScreen. */
+.entry-pending { overflow: hidden; background: #091428; }
+.entry-pending > :not(.entry-screen) { visibility: hidden !important; }
+.entry-pending .entry-screen:not([open]) { display: grid; z-index: 9999; }
+.entry-wipe { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .entry-screen.entering {
+        overflow: hidden;
+        animation: entry-reveal .88s cubic-bezier(.68,0,.24,1) both;
+    }
+    .entering .entry-copy { animation: entry-push .44s ease-in both; }
+    .entering .entry-wipe {
+        display: flex; position: absolute; inset: 0 auto 0 0;
+        gap: 1.2vw; transform-origin: 0 0; pointer-events: none;
+        animation: entry-sweep .88s cubic-bezier(.68,0,.24,1) both;
+    }
+    .entry-wipe i { width: 6vw; background: #85def8; }
+    .entry-wipe i:nth-child(2) { width: 2vw; background: #f3fbff; }
+    .entry-wipe i:last-child { width: 12vw; background: #254fe9; }
+}
+@keyframes entry-push {
+    to { opacity: 0; transform: translateX(6vw) scale(1.09); }
+}
+@keyframes entry-reveal {
+    from { clip-path: polygon(-25vw 0, 100% 0, 100% 100%, calc(-25vw - 20vh) 100%); }
+    to { clip-path: polygon(calc(101vw + 20vh) 0, calc(101vw + 20vh) 0, calc(101vw + 20vh) 100%, 101vw 100%); }
+}
+@keyframes entry-sweep {
+    from { transform: translateX(-25vw) skewX(-11.31deg); }
+    to { transform: translateX(calc(101vw + 20vh)) skewX(-11.31deg); }
+}
 
 /* Матч: табло и трибуны остаются студийными элементами */
 .match-header { color: var(--text); }
@@ -215,7 +244,6 @@ body.theme-light .pv-bar span:last-child { color: #fff; }
     background: #101914; animation: none; font-family: var(--font-body); font-size: .71rem; letter-spacing: .01em; }
 .fan-banner .crest { flex: 0 0 auto; --size: 16px; }
 .fan-banner b { overflow: hidden; text-overflow: ellipsis; }
-.fan-banner small { color: #d3e2d6; font-size: .6rem; }
 .fan-flag {
     width: 31px; height: 21px; flex: 0 0 auto; display: grid; place-items: center; position: relative; z-index: 1;
     border: 1px solid #fff8; border-radius: 2px; overflow: hidden; background: var(--fan-primary);
@@ -276,7 +304,7 @@ body .chron-box { background: var(--surface); color: var(--text); border-color: 
         background-image: linear-gradient(0deg, #07120ff7 0%, #07120fcc 46%, #07120f42 100%), var(--stadium-photo); }
     .entry-copy h1 { font-size: clamp(3.9rem, 16vw, 7rem); margin-block-end: 24px; }
     .fan-band { height: 38px; }
-    .fan-banner small, .fan-sec > .fan-flag:nth-last-of-type(2) { display: none; }
+    .fan-sec > .fan-flag:nth-last-of-type(2) { display: none; }
     .fan-flag { width: 24px; height: 16px; }
     .fan-flag .crest { --size: 12px; }
     .match-toolbar > *, .dashboard-actions > * { min-width: 0; }

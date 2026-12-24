@@ -411,7 +411,7 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .broadcast-team h2 { font-size: .76rem; }
     .broadcast-score { min-width: 72px; }
     .broadcast .fan-band { height: 22px; }
-    .broadcast .fan-band .fan-banner small, .broadcast .fan-band .fan-flag:nth-of-type(3) { display: none; }
+    .broadcast .fan-band .fan-flag:nth-of-type(3) { display: none; }
     .broadcast-toolbar button, .broadcast-replay button { min-height: 40px; min-width: 38px; }
     .broadcast-speed input { width: 51px; }
     .broadcast-toolbar { gap: 5px; }
