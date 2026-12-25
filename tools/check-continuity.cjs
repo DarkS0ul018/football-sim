@@ -71,7 +71,7 @@ for (const reversed of [false,true]) {
             game.ballOut(play,{r:100,y},attack,'удара мимо',striker);
             assert.equal(game.pendingRestart.type,'goal-kick');
             Object.assign(pitch,{kickoff:false,holder:null,path:[],ball:{x:striker.x,y:striker.y}});
-            animateMinute(game,[],ms,2);
+            animateMinute(game,[],ms);
             while(pitch.path.length) stepBall(16);
             const at = coords(pitch.ball);
             assert.deepEqual(at,{x:abs(attack,100),y});
@@ -185,7 +185,7 @@ console.log('PASS live penalty transitions on both sides');
 let worst=0, jumps=0, longest=0, mins=0, duration=0;
 const matches = 48;
 const restarts = {},duels = {};
-const flow={links:0,outlets:0,turnovers:0,sweeps:0,layoffs:0};
+const flow={links:0,outlets:0,turnovers:0,sweeps:0,layoffs:0,twoVsOne:0,threeVsTwo:0};
 for(let g=0;g<matches;g++){
     const game=fixture(g%2);
     resetCommentary(game);
@@ -234,11 +234,29 @@ for(let g=0;g<matches;g++){
         }
         const all=[...game.sides.team1.onPitch,...game.sides.team2.onPitch];
         const before=all.map(coords), start=coords(pitch.ball);
-        const plan=animateMinute(game,events,ms,game.play?.end?2:1);
+        const plan=animateMinute(game,events,ms);
         assert.deepEqual(coords(pitch.ball),start);
         assert.ok(all.every((p,i)=>dist(p,before[i])<.01));
         if(!plan)continue;
         const {side,out,duel,end,link,distribution,turnover,move}=game.play;
+        let completed=0;
+        plan.cues.complete=()=>completed++;
+        if(game.play.overload){
+            const {runs,backs,at}=game.play.overload;
+            const drive=pitch.path.find(w=>w.carry && dist(w,{x:abs(side,at.r),y:at.y})<.01);
+            assert.ok(drive);
+            const arrive=drive.onArrive;
+            drive.onArrive=()=>{
+                arrive();
+                for(const [squad,targets] of [[side,runs],[otherSide(side),backs]]){
+                    for(const q of targets){
+                        const p=game.sides[squad].onPitch.find(p=>p.number===q.n);
+                        assert.ok(p && dist(p,{x:abs(side,q.r),y:q.y})<.01);
+                    }
+                }
+                flow[runs.length===1?'twoVsOne':'threeVsTwo']++;
+            };
+        }
         if(link){
             flow.links++;
             assert.equal(pitch.holder?.number,link[0].n);
@@ -284,6 +302,7 @@ for(let g=0;g<matches;g++){
                 assert.ok(Number.isFinite(d));
             });
         }
+        assert.equal(completed,1);
         if(distribution || turnover){
             const point=distribution?.to || {r:100-turnover.r,y:turnover.y,n:turnover.n};
             const opp=otherSide(side);

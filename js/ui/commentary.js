@@ -285,7 +285,10 @@ function commentMinute(m, sim, events, plan, ms, span) {
         const shotAt = plan.shotAt ?? ms * span * 0.5;
         const finishAt = plan.finishAt ?? ms * span * 0.8;
         if (!fast) {
-            const build = play.choice?.action==='pass' ? null : buildupLine(sim, play, side);
+            const build = play.overload ? (play.overload.runs.length===1 ? 'Два в одного! Партнёр открывается под пас.'
+                : play.overload.backs.some(q=>q.mark===play.overload.runs[0].n)
+                    ? 'Три в два! Рывок на фланг уводит защитника.' : 'Три в два! Сразу два варианта для передачи.')
+                : play.choice?.action==='pass' ? null : buildupLine(sim, play, side);
             if (build) cmSay(m, minute, build, { team });
             cmSay(m, minute, shot, { team, delay: Math.max(0, shotAt - 150), cls: 'c-shot' });
         }

@@ -349,6 +349,7 @@ function initSetupScreens() {
         else showScreen(readSettings().teamPick === 'manual' ? 'picker' : 'setup');
     });
     $('btn-start-tournament').addEventListener('click', openDashboard);
+    $('btn-start-tournament-bottom').addEventListener('click', openDashboard);
 }
 
 // ----- Турниры сборных: настоящий формат и без карьеры с трансферами -----

@@ -59,9 +59,11 @@ const passing = style => {
 const high=passing('pressing'), low=passing('defense');
 console.table({high,low});
 assert.ok(high.tests>low.tests);
+assert.ok(high.switches>low.switches && high.switches<high.touches*.25);
 assert.ok(high.covered && high.switches && high.backs && high.cuts && high.escapes<high.tests);
 
-const counts={builds:0, coverStops:0, outlets:0, pickUps:0, aerial:0, ground:0, kept:0, lost:0};
+const counts={builds:0, coverStops:0, outlets:0, pickUps:0, aerial:0, ground:0, kept:0, lost:0,
+    diagonal:0,twoVsOne:0,threeVsTwo:0,pass:0,shoot:0,press:0,track:0,screen:0,delay:0,drawn:0};
 let last;
 for(let i=0;i<60;i++){
     const game=fixture();
@@ -72,6 +74,24 @@ for(let i=0;i<60;i++){
         if(!play) continue;
         const {side,loose,move}=play;
         if(play.build) counts.builds++;
+        if(play.build?.some(l=>l.switchPlay && !l.interception)) counts.diagonal++;
+        if(play.overload){
+            const {runs,backs,at,holder}=play.overload;
+            assert.equal(backs.length,runs.length);
+            assert.equal(new Set([holder,...runs.map(q=>q.n)]).size,runs.length+1);
+            assert.equal(new Set(backs.map(q=>q.n)).size,backs.length);
+            assert.ok(runs.every(q=>q.r<=at.r && Math.abs(q.y-at.y)>=9));
+            counts[runs.length===1?'twoVsOne':'threeVsTwo']++;
+            counts[play.choice.action]++;
+            for(const q of backs) counts[q.action]++;
+            if(backs.some(q=>runs.some(r=>r.decoy && r.n===q.mark))) counts.drawn++;
+            if(play.end.intercepted) assert.equal(play.end.type,'tackle');
+            else {
+                assert.equal(play.end.shooter,play.choice.receiver ?? holder);
+                if(play.choice.receiver) assert.equal(play.chain.at(-2),holder);
+                if(play.end.blocker!=null) assert.ok(backs.some(q=>q.n===play.end.blocker));
+            }
+        }
         if(move?.cover?.won){
             assert.equal(play.end.defender,move.cover.n);
             counts.coverStops++;

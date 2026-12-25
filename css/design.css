@@ -361,6 +361,18 @@ body {
 .screen-header { padding-left: 15px; border-left: 3px solid var(--accent); }
 .screen-header h1 { font-size: clamp(1.8rem, 3vw, 2.45rem); line-height: 1.12; }
 .screen-header .subtitle { max-width: 68ch; }
+#screen-teams-list .screen-header {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    column-gap:18px;
+}
+#screen-teams-list .screen-header > :not(button) { grid-column:1; }
+#screen-teams-list #btn-start-tournament { grid-column:2; grid-row:1 / 4; min-height:46px; }
+@media (max-width:680px) {
+    #screen-teams-list .screen-header { display:block; }
+    #screen-teams-list #btn-start-tournament { margin-top:14px; width:100%; }
+}
 h1, h2, h3, h4 { letter-spacing: 0; }
 .screen-header h1,
 .dashboard-header h2,

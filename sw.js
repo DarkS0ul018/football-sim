@@ -1,5 +1,5 @@
 // При каждом выпуске меняем версию. Новые файлы устанавливаются отдельно от работающей игры.
-const CACHE = 'football-sim-v41';
+const CACHE = 'football-sim-v42';
 const RUNTIME_CACHE = CACHE + '-runtime';
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);

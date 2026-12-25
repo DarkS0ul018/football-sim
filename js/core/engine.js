@@ -1152,7 +1152,7 @@ class MatchSimulation {
     connectPlay(play,prior) {
         if (!prior || !play.chain.length) return;
         const {side,chain,points} = play;
-        const start = {n:chain[0],...points[0]};
+        const start = {n:chain[0],...(play.overload?.from || points[0])};
         const field = this.sides[side].onPitch;
         if (!field.some(p=>p.number===prior.n)) return;
         const distance = (a,b)=>Math.hypot((a.r-b.r)*1.05,(a.y-b.y)*.68);
@@ -1210,6 +1210,7 @@ class MatchSimulation {
             if (cover) block.set(opponent.onPitch.find(p => p.number === cover.n),cover);
         }
         const skill = skillEdge(holder,'pas') + (effRating(holder) - 75) * .4;
+        const crowded = [...block.values()].filter(q => dist(q,from)<19).length >= 3;
         const options = [];
         for (const p of field) {
             if (p === holder) continue;
@@ -1224,17 +1225,21 @@ class MatchSimulation {
                 const to = { n:p.number, r:clamp(r + (offset < 0 ? -3 : 1), 6, Math.max(49, line - 1, from.r)),
                     y:clamp(width + offset * 8, 5, 95) };
                 const distance = dist(from,to);
-                if (distance < 7 || distance > (pressed ? 42 : 38)) continue;
+                const change = Math.abs(to.y - from.y) > 44 && (from.y - 50) * (to.y - 50) < 0;
+                if (distance < 7 || distance > (change && crowded ? 54 : pressed ? 42 : 38)) continue;
                 if (p.position === 'FWD' && to.r < 39) continue;
                 let space = 14;
                 for (const q of block.values()) space = Math.min(space,dist(q,to));
                 const progress = to.r - from.r;
-                const change = Math.abs(to.y - from.y) > 44 && (from.y - 50) * (to.y - 50) < 0;
+                // Длинная диагональ оправдана при перегрузе фланга. Сразу
+                // переводить обратно или под опеку обычно слишком рискованно.
+                const diagonal = !change ? 0 : incoming && Math.abs(incoming.y-from.y)>44 ? -9
+                    : crowded && pressed && space>7 ? clamp((space-7)*.55+skill*.14,0,4) : -4;
                 const direct = team.style === 'counter' || team.style === 'attack';
                 const score = space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (direct ? .46 : .31)
                     - Math.abs(distance - (team.style === 'possession' ? 13 : 19)) * .24
                     - Math.max(0,distance - 22) * (direct ? .12 : .27)
-                    + (pressed && change ? 1 : 0) + (p.number === incoming?.n ? -4 : 0)
+                    + diagonal + (p.number === incoming?.n ? -4 : 0)
                     + skillEdge(p,'pas') * .15 - Math.abs(depth - r) * .3;
                 options.push({to, distance, space, change, score});
             }
@@ -1868,21 +1873,102 @@ class MatchSimulation {
         return best;
     }
 
-    finishAttack(side,chain,at,counter,move=null) {
+    // Быстрый выход. Считаем тех, кто успевает закрыть коридор до удара.
+    // Координаты в направлении атаки, расстояния в метрах.
+    breakShape(side,holder,at,block) {
+        const opp=this.sides[otherSide(side)];
+        const dist=(a,b)=>Math.hypot((a.r-b.r)*1.05,(a.y-b.y)*.68);
+        const pace=p=>clamp(7+skillEdge(p,'pac')*.12-(100-p.fitness)*.018,5,9);
+        const from={r:at.r-17,y:clamp(at.y+(holder.baseY-at.y)*.26,16,84)};
+        if (this.possessionStart(side)?.r>from.r+4) return null;
+        const time=dist(from,at)/pace(holder);
+        const anchor={r:at.r-4,y:at.y};
+        const eta=p=>dist(block.get(p),anchor)/pace(p);
+        const backs=[...block.keys()].filter(p=>p.position!=='GK' && eta(p)<time*.73)
+            .sort((a,b)=>eta(a)-eta(b));
+        if (!backs.length || backs.length>2) return null;
+
+        const partners=this.sides[side].onPitch.filter(p=>p!==holder && ['MID','FWD'].includes(p.position));
+        const runs=[];
+        while (runs.length<backs.length) {
+            let best=null;
+            // Игрок может как сместиться в центр, так и растянуть защиту.
+            for (const player of partners) {
+                if (runs.some(q=>q.player===player)) continue;
+                for (const y of [26,35,43,50,57,65,74]) {
+                    if (Math.abs(y-at.y)<9 || Math.abs(y-at.y)>31 || runs.some(q=>Math.abs(q.to.y-y)<12)) continue;
+                    const start={r:from.r-(player.position==='MID'?4:1),y:50+(player.baseY-50)*.72};
+                    const to={r:at.r-1.2,y};
+                    const cost=dist(start,to)/pace(player);
+                    if (cost>time+1) continue;
+                    const space=Math.min(13,...[...block.values()].map(q=>dist(q,to)));
+                    const score=space*.7-cost*3-Math.abs(y-50)*.21+skillEdge(player,'sho')*.22;
+                    if (!best || score>best.score) best={player,start,to,score};
+                }
+            }
+            if (!best) return null;
+            runs.push(best);
+        }
+        // Наружный рывок уводит опекуна и открывает коридор второму партнёру.
+        if (runs.length===2) {
+            runs.sort((a,b)=>Math.abs(b.to.y-50)-Math.abs(a.to.y-50));
+            const wide=runs[0].to;
+            const outside=wide.y+Math.sign(wide.y-50)*5;
+            if (Math.abs(outside-at.y)>9 && Math.abs(outside-runs[1].to.y)>10) wide.y=outside;
+            runs[0].decoy=true;
+        }
+        const decisions=[];
+        for (const back of backs) {
+            const initial=block.get(back);
+            const nearest=runs.slice().sort((a,b)=>dist(initial,a.to)-dist(initial,b.to))[0];
+            const mark=nearest.to;
+            const reads=skillEdge(back,'tck')*.06+(effRating(back)-78)*.025;
+            const partner=decisions[0];
+            const press=(this.roleOf(back)==='stopper' ? .8 : 0)+(opp.style==='pressing' ? .6 : 0)
+                + (time*.73-eta(back)) + reads;
+            const follows=dist(initial,mark)<dist(initial,at)+1.5 && (!nearest.decoy || reads<.5);
+            let action,target;
+            if (!partner && press>1) {
+                action='press';
+                target={r:at.r+1.5,y:at.y+(50-at.y)*.09};
+            } else if (follows && partner?.mark!==nearest.player.number) {
+                action='track';
+                target={r:mark.r+1.6,y:mark.y+(at.y-mark.y)*.12};
+            } else if (partner?.action==='press' || (reads>0 && Math.abs(mark.y-50)<Math.abs(at.y-50))) {
+                action='screen';
+                target={r:at.r-.4,y:at.y+(mark.y-at.y)*.4};
+            } else {
+                action='delay';
+                target={r:at.r+3.4,y:at.y+(50-at.y)*.21};
+            }
+            block.set(back,target);
+            decisions.push({n:back.number,action,...target,initial,mark:action==='track'?nearest.player.number:null});
+        }
+        return {from,holder:holder.number,at,backs:decisions,runs:runs.map(({player,start,to,decoy})=>
+            ({n:player.number,start,...to,decoy:!!decoy}))};
+    }
+
+    finishAttack(side,chain,at,counter,move=null,shape=null) {
         const holder=chain.at(-1), opp=otherSide(side);
-        const {block}=this.defensiveBlock(opp,at.r,at.y,counter);
+        const {block}=shape || this.defensiveBlock(opp,at.r,at.y,counter);
         const team=this.sides[side].onPitch;
-        const options=team.filter(p=>p!==holder && !chain.includes(p) && ['FWD','MID'].includes(p.position))
+        const options=shape ? shape.plan.runs.map(q=>({player:team.find(p=>p.number===q.n),to:{r:q.r,y:q.y}}))
+            : team.filter(p=>p!==holder && !chain.includes(p) && ['FWD','MID'].includes(p.position))
             .map(player=>({player,to:{
                 r:at.r-(player.position==='MID'?4:1.2),
                 y:clamp(50+(player.baseY-50)*.43+(at.y-50)*.12,35,65)
             }}));
         const choice=this.finishChoice(holder,at,block,options,counter);
+        const target=choice.to || at;
+        const distance=q=>Math.hypot(q.r-target.r,(q.y-target.y)*.66);
+        const nearest=shape?.plan.backs.slice().sort((a,b)=>distance(a)-distance(b))[0];
+        const cover=nearest && {player:this.sides[opp].onPitch.find(p=>p.number===nearest.n),
+            reach:clamp((6-distance(nearest))/3,0,1)};
         if(choice.action==='shoot' || (move && choice.cut)) {
             const source=!move && chain.length===1 && this.lastPlay?.side===side && !this.lastPlay.end
                 && this.lastPlay.chain.at(-1)===holder.number ? this.lastPlay.chain.at(-2) : null;
             const creator=team.find(p=>p.number===source);
-            this.shot(side,'open',chain,at,false,counter,null,move,{creator,choice});
+            this.shot(side,'open',chain,at,false,counter,null,move,{creator,choice,cover});
             this.play.choice={action:'shoot',at,holder:holder.number,blocked:choice.blocked};
             return;
         }
@@ -1899,7 +1985,7 @@ class MatchSimulation {
             move.layoff=pass;
             move.route.push({...to,n:player.number,carry:false});
         }
-        this.shot(side,'open',[...chain,player],to,false,counter,null,move,{pass});
+        this.shot(side,'open',[...chain,player],to,false,counter,null,move,{pass,cover});
         this.play.choice=pass;
     }
 
@@ -1925,6 +2011,15 @@ class MatchSimulation {
             const header = cross && Math.random() < 0.78;
             const shooter = this.pickShooter(side, kind, at, header, counter);
             if (!shooter) return;
+            if (isRealistic() && counter && !cross && at.r>=78 && at.r<=93 && Math.abs(at.y-50)<20) {
+                const {block}=this.defensiveBlock(opp,at.r-17,at.y,true);
+                const shape=this.breakShape(side,shooter,at,block);
+                if (shape) {
+                    this.finishAttack(side,[shooter],at,true,null,{block,plan:shape});
+                    this.play.overload=shape;
+                    return;
+                }
+            }
             const plan = !cross && this.planAttack(side, shooter, at, counter);
             if (plan) {
                 if (plan.lost) return;
@@ -2155,7 +2250,7 @@ class MatchSimulation {
         const delivery = passer ? clamp(1 + (skillEdge(passer, 'pas') * 0.015 + (effRating(passer) - 80) * 0.004), 0.82, 1.18) : 1;
         const pGoal = clamp(flight.accuracy * flight.difficulty * pOnTarget * pConvert * xg / XG_MEAN * delivery * WEATHER[this.weather].goals, 0.004, 0.76);
         const pSave = Math.min(1 - pGoal, flight.accuracy * pOnTarget * (1 - pConvert) * clamp(0.6 + xg / XG_MEAN * 0.4, 0.6, 1.6));
-        const blocked = Math.random() < blockChance;
+        const blocked = Math.random() < blockChance * (context.cover?.reach ?? 1);
         const u = Math.random();
         const result = blocked ? 'blocked' : u < pGoal ? 'goal' : u < pGoal + pSave ? 'save' : 'off';
         const shotInfo = { side, minute: this.minute, r: at.r, y: at.y, xg, result, header, shotType, counter, style:flight.style, ...strike,
@@ -2164,7 +2259,7 @@ class MatchSimulation {
         play.end = { type: result, shooter: shooter.number, at, xg, header, shotType, flight, ...strike };
 
         if (result === 'blocked') {
-            const blocker = this.pickDefender(opp, at);
+            const blocker = context.cover?.player || this.pickDefender(opp, at);
             play.end.blocker = blocker?.number;
             shotInfo.blocker = blocker?.number;
             const r = at.r + Math.min(3.2, (99 - at.r) * .45);
@@ -2731,6 +2826,7 @@ class MatchSimulation {
         // Сейв и добивание записываются одним клипом. Между этими
         // касаниями нет остановки даже для игрока вне штрафной.
         if (play.move?.type === 'rebound') return true;
+        if (play.overload && (p.side===play.side ? play.overload.runs : play.overload.backs).some(q=>q.n===p.number)) return true;
         if (play.link?.some(q=>q.n===p.number) && p.side===play.side) return true;
         if (p.side!==play.side && (play.distribution?.to.n===p.number || play.turnover?.n===p.number)) return true;
         if (play.aerial && (play.side === p.side ? play.aerial.runner : play.aerial.back) === p.number) return true;

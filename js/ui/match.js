@@ -687,21 +687,10 @@ function startSimulation(m) {
         const previousMinute = sim.minute;
         const events = sim.step();
         let lineupChanged = false;
-        const ms = getMatchInterval();
         const isShot = sim.play && sim.play.end && SHOT_ENDS.includes(sim.play.end.type);
-        let span = sim.isOver ? 1 : (prefs.hlMode ? hlSpan(events, isShot) : (isShot ? 2 : 1));
-        // Дополнительное время на длинный розыгрыш, короткий отрезок на добивание.
-        if (sim.play?.move && !sim.isOver && !prefs.hlMode) {
-            if (sim.play.move.type === 'rebound') span = 1;
-            else if (ms >= 250) span = Math.max(span, sim.play.move.route.length >= 4 ? 3 : 2);
-        }
-        if (ms >= 250 && !sim.isOver && !prefs.hlMode && (sim.play?.press || sim.play?.run)) span = Math.max(span, 2);
-        // Стандарты «подробно»: штрафной и угловой показываются дольше — успевает и расстановка, и камера
-        const setPiece = sim.play && (sim.play.kind === 'corner' || (sim.play.kind === 'freekick' && sim.play.restart?.mode !== 'short'));
-        // Стандарт: время на расстановку (пауза перед подачей) + сама подача и удар
-        if (!sim.isOver && setPiece && prefs.spMode !== "fast") span = Math.max(span, Math.ceil((setPieceSetupMs() / 0.85 + normalMatchInterval() * (isShot ? 2.2 : 1.5)) / ms));
+        const ms = prefs.hlMode && hlSpan(events,isShot)>1 ? normalMatchInterval() : getMatchInterval();
+        const span = isShot ? 2 : 1;
         const beatStarted = performance.now();
-        nextMatchBeat = beatStarted + ms * span;
 
         events.forEach(ev => {
             if (ev.lineupChanged) lineupChanged = true;
@@ -721,8 +710,15 @@ function startSimulation(m) {
         if (!sim.isOver && sim.minute % detailPeriod === 0) renderPassMap(sim); // на высокой скорости не перерисовываем тяжёлую карту каждые полсекунды
         if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
 
-        const plan = animateMinute(sim, events, ms, span) || {};
-        nextMatchBeat = Math.max(nextMatchBeat, beatStarted + (plan.total || 0));
+        const plan = animateMinute(sim, events, ms) || {};
+        nextMatchBeat = beatStarted + (plan.total || ms);
+        // Если адресат открылся раньше расчёта, продолжаем с последнего
+        // касания. Таймер остаётся запасным, пока траектория не завершена.
+        if (plan.cues) plan.cues.complete = () => {
+            if (simStep !== step || interludeOn || celebrating || pitch.restart) return;
+            nextMatchBeat = performance.now();
+            syncMatchClock();
+        };
         if (plan.cues && sim.play?.end?.type === 'foul') plan.cues.foul = () => {
             if (ms >= 250) playSound('whistle-short');
             for (const ev of events) {

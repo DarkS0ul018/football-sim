@@ -64,7 +64,32 @@ react(skilled.delay*.9);
 assert.equal(keeper.y,skilled.setY);
 react(1);
 assert.equal(keeper.y,save.y);
-const durations=env.pathDurationPlan([{x:20,y:50,carry:true},{x:40,y:50,control:{pace:16}},{x:60,y:50,shot:true,flight:{pace:27}}],620,2,{x:0,y:50});
+const route=[{x:20,y:50,carry:true},{x:40,y:50,control:{pace:16}},{x:60,y:50,shot:true,flight:{pace:27}}];
+const start={x:0,y:50}, durations=env.pathDurationPlan(route,620,start);
 assert.ok(durations[0]>durations[1] && durations[1]>durations[2]);
-assert.ok(Math.abs(durations.reduce((a,b)=>a+b)-620*2*.9)<1e-6);
-console.log('PASS acceleration, turn, fatigue, 30/60/120 fps, interception, shot pace and keeper timing');
+assert.equal(env.pathDurationPlan(route.slice(0,1),620,start)[0],durations[0]);
+assert.ok(env.pathDurationPlan(route,200,start).every((d,i)=>d<durations[i]));
+let previous=0;
+for(let i=1;i<=200;i++){
+    const u=env.strideProgress(i/200);
+    assert.ok(u>previous && u<=1);
+    previous=u;
+}
+// A late runner delays release, not flight. The kick fires exactly once.
+const late=athlete(), target={x:60,y:45};
+let kicks=0;
+const segment={...target,dur:150,canWait:true,arrivals:[{player:late,target}],
+    motion:env.meetBall(late,target),onStart:()=>kicks++};
+Object.assign(pitch,{msPerMinute:1000,ball:{x:50,y:45},path:[segment]});
+env.stepBall(200);
+assert.equal(kicks,0);
+assert.equal(pitch.ball.x,50);
+assert.ok(late.x>20);
+env.stepBall(segment.leadMs-200+75);
+assert.equal(kicks,1);
+assert.ok(pitch.ball.x>55 && pitch.ball.x<57);
+env.stepBall(76);
+assert.equal(kicks,1);
+assert.equal(pitch.ball.x,late.x);
+assert.equal(pitch.path.length,0);
+console.log('PASS acceleration, turn, fatigue, 30/60/120 fps, interception, shot pace, pass timing and keeper timing');
