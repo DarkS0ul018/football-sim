@@ -1,7 +1,7 @@
 // ===== ЭКРАН МАТЧА: поле, живая симуляция, быстрый результат, пенальти =====
 // Вся логика игры — в MatchSimulation (js/core/engine.js). Здесь только показ.
 
-let simulationTimer = null;
+let matchClockRunning = false;
 let nextMatchBeat = 0;
 const pendingTimers = new Set();
 let currentMatchSpeed = 5;
@@ -16,15 +16,15 @@ let celebrating = false;
 let cancelInterlude = null;
 
 function syncMatchClock() {
-    clearTimeout(simulationTimer);
-    simulationTimer = null;
-    if (simStep && !isPaused && !replayPaused && !interludeOn && !celebrating && !pitch.restart && !document.hidden) {
-        simulationTimer = setTimeout(() => {
-            simulationTimer = null;
-            simStep?.();
-            if (simulationTimer === null) syncMatchClock();
-        }, Math.max(0, nextMatchBeat - performance.now()));
-    }
+    matchClockRunning = !!simStep && !isPaused && !replayPaused && !interludeOn &&
+        !celebrating && !pitch.restart && !document.hidden;
+}
+
+// Единственный источник времени для живого матча — цикл поля. Таймеры
+// заставок не запускают симуляцию между двумя кадрами или во время паузы.
+function nextLiveAction() {
+    if (!matchClockRunning || pitch.path.length || performance.now()<nextMatchBeat) return;
+    simStep();
 }
 
 function setMatchSpeed(value, persist = false) {
@@ -37,7 +37,7 @@ function setMatchSpeed(value, persist = false) {
         button.disabled = Number(button.dataset.speedStep) < 0 ? currentMatchSpeed === 1 : currentMatchSpeed === 10;
     });
     if (persist) setPref('speed', currentMatchSpeed);
-    // Уже начатый эпизод доигрывается в своём темпе. Следующий прочитает новое значение.
+    if (simStep && !prefs.hlMode) pitch.requestedMs=normalMatchInterval();
 }
 
 function getMatchInterval() {
@@ -171,7 +171,7 @@ function resumeAfterReplay() {
     replayPaused = false;
     setMatchInProgress(matchInProgress);
     syncMatchClock();
-    if (simulationTimer !== null) startCrowd();
+    if (matchClockRunning) startCrowd();
 }
 
 // ----- Пауза и управление по ходу матча -----
@@ -308,7 +308,7 @@ function resumeMatch() {
     isPaused = false;
     setPauseLabel(false);
     syncMatchClock();
-    if (simulationTimer !== null) startCrowd();
+    if (matchClockRunning) startCrowd();
 }
 
 // Пока матч идёт, уйти с экрана нельзя (иначе он доигрывался бы в фоне)
@@ -672,17 +672,13 @@ function startSimulation(m) {
         startCenterRestart(sim, sim.firstKick);
     }
 
-    // Удар получает несколько тактов на показ; состояние матча не продвигается раньше анимации.
+    // Следующее решение принимается после контакта с мячом.
     let shotMapSim = null;
     let lastRenderedShotCount = 0;
     const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'blocked', 'penalty-goal', 'penalty-miss'];
 
     function step() {
-        // Не симулируем следующую минуту раньше контакта мяча с воротами.
-        if (pitch.path.length) {
-            nextMatchBeat = performance.now() + 16;
-            return;
-        }
+        sim.readField(pitch.ball,pitch.possession,pitch.holder);
         if (shotMapSim !== sim) { shotMapSim = sim; lastRenderedShotCount = 0; }
         const previousMinute = sim.minute;
         const events = sim.step();
@@ -690,7 +686,7 @@ function startSimulation(m) {
         const isShot = sim.play && sim.play.end && SHOT_ENDS.includes(sim.play.end.type);
         const ms = prefs.hlMode && hlSpan(events,isShot)>1 ? normalMatchInterval() : getMatchInterval();
         const span = isShot ? 2 : 1;
-        const beatStarted = performance.now();
+        pitch.requestedMs=ms;
 
         events.forEach(ev => {
             if (ev.lineupChanged) lineupChanged = true;
@@ -704,21 +700,15 @@ function startSimulation(m) {
             if (ev.type === 'substitution') later(() => showSubBoard(ev), 50);
         });
         if (lineupChanged) { renderPlayers(sim); renderSubstitutions(sim); updateLivePlayerChances(sim); }
-        if (!sim.isOver && sim.minute % 3 === 0) offerAnalystHint(sim);
+        if (sim.minute!==previousMinute && !sim.isOver && sim.minute % 3 === 0) offerAnalystHint(sim);
         if (sim.minute !== previousMinute && !sim.isOver && !sim.plus && [15, 30, 60, 75].includes(sim.minute)) later(() => showStatsPlate(sim), ms * 0.3); // плашка статистики
         const detailPeriod = ms < 250 ? 15 : 5;
-        if (!sim.isOver && sim.minute % detailPeriod === 0) renderPassMap(sim); // на высокой скорости не перерисовываем тяжёлую карту каждые полсекунды
-        if (lineupChanged || sim.minute % detailPeriod === 0 || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
+        const detail=sim.minute!==previousMinute && sim.minute % detailPeriod===0;
+        if (!sim.isOver && detail) renderPassMap(sim);
+        if (lineupChanged || detail || events.some(e => e.type === 'card-yellow' || e.type === 'tactic' || e.type === 'card-red')) renderLineups(sim);
 
         const plan = animateMinute(sim, events, ms) || {};
-        nextMatchBeat = beatStarted + (plan.total || ms);
-        // Если адресат открылся раньше расчёта, продолжаем с последнего
-        // касания. Таймер остаётся запасным, пока траектория не завершена.
-        if (plan.cues) plan.cues.complete = () => {
-            if (simStep !== step || interludeOn || celebrating || pitch.restart) return;
-            nextMatchBeat = performance.now();
-            syncMatchClock();
-        };
+        nextMatchBeat = plan.cues ? 0 : performance.now()+ms;
         if (plan.cues && sim.play?.end?.type === 'foul') plan.cues.foul = () => {
             if (ms >= 250) playSound('whistle-short');
             for (const ev of events) {
@@ -734,7 +724,7 @@ function startSimulation(m) {
             later(() => crowdRise(Math.min(1.6, plan.finishAt / 1000 * 0.45)), plan.finishAt * 0.5);
         // Голы ждут завершения анимации. Таймер относится к матчу, а не к кадру поля.
         const goalDelay = plan.goalAt != null ? plan.goalAt + 60 : ms * span * 0.85; // +60 мс: табло меняется, когда мяч уже в сетке
-        if (events.some(ev => ev.type === 'goal')) nextMatchBeat = Math.max(nextMatchBeat, performance.now() + goalDelay + 32);
+        if (!plan.cues && events.some(ev => ev.type === 'goal')) nextMatchBeat = performance.now() + goalDelay + 32;
         // Пенальти: сначала постановка на поле, затем удар крупным планом; гол — после удара
         const penEv = events.find(e => e.type === 'penalty-miss' || (e.type === 'goal' && e.shotType === 'penalty'));
         const hasPenalty = !!penEv?.player;
@@ -768,7 +758,8 @@ function startSimulation(m) {
         // Перерыв и доп. время — заставка со счётом и статистикой
         if (brk && !hasPenalty) {
             holdMatch();
-            later(() => showBreak(brk, sim), Math.max(plan.total || 0, ms * span * .9, goalDelay + 100));
+            if (plan.cues) plan.cues.complete=()=>showBreak(brk,sim);
+            else later(() => showBreak(brk, sim), Math.max(ms * span * .9, goalDelay + 100));
         }
         commentMinute(m, sim, events, plan, ms, span); // остальное в ленте — словами комментатора
         crowdIntensity(sim);
@@ -785,8 +776,10 @@ function startSimulation(m) {
         }
 
         if (!sim.isOver || hasPenalty) return;
-        const endDelay = Math.max(plan.total || 0, events.some(e => e.type === 'goal') ? goalDelay + 300 : 0, plan.finishAt != null ? plan.finishAt + 200 : Math.min(ms * 0.85, 1200));
-        finishLeg(sim, endDelay);
+        if (plan.cues) {
+            holdMatch();
+            plan.cues.complete=()=>finishLeg(sim,plan.goalAt!=null ? 350 : 150);
+        } else finishLeg(sim,Math.max(ms*.85,goalDelay+100));
     }
 
     function showBreak(event, playedSim) {
@@ -1013,7 +1006,7 @@ function initMatchScreen() {
     document.addEventListener('visibilitychange', () => {
         if (!simStep) return;
         syncMatchClock();
-        if (simulationTimer === null) stopCrowd(); else startCrowd();
+        if (!matchClockRunning) stopCrowd(); else startCrowd();
     });
 }
 
@@ -1029,7 +1022,7 @@ function togglePause() {
     if (interludeOn || replayPaused || $('manage-overlay').style.display === 'flex') return;
     isPaused = !isPaused;
     syncMatchClock();
-    if (simulationTimer === null) stopCrowd(); else startCrowd();
+    if (!matchClockRunning) stopCrowd(); else startCrowd();
     setPauseLabel(isPaused);
 }
 
@@ -1045,7 +1038,7 @@ function releaseMatch() {
     $('interlude').style.display = 'none';
     setMatchInProgress(matchInProgress);
     syncMatchClock();
-    if (simulationTimer !== null) startCrowd();
+    if (matchClockRunning) startCrowd();
 }
 
 // Заставка поверх поля; продолжение — кнопкой или само через autoMs (быстрее на высокой скорости)
@@ -1113,7 +1106,7 @@ function startCenterRestart(sim, side, celebrate = 0) {
         buttons.forEach(b => b.disabled = false);
         if (!simStep || currentSim !== sim) return;
         setBroadcastPhase(sim.phase === 'extra' ? 'extra' : 'live');
-        nextMatchBeat = performance.now() + Math.min(280, getMatchInterval());
+        nextMatchBeat = 0;
         releaseMatch();
     }};
     setBroadcastPhase('restart');
@@ -1127,7 +1120,7 @@ function holdForCelebration(ms) {
     later(() => {
         celebrating = false;
         syncMatchClock();
-        if (simulationTimer !== null) startCrowd();
+        if (matchClockRunning) startCrowd();
     }, ms);
 }
 

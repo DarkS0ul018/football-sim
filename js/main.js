@@ -44,5 +44,12 @@ $('btn-next-season').onclick = openTransferWindow; // для сборной ре
 
 $('btn-restart').addEventListener('click', () => {
     clearSave();
-    location.reload();
+    startNewSlot();
+    state.activeMatch = null;
+    $('hall-card').open = false;
+    renderResumeCard();
+    renderHall();
+    goHome();
+    showHomeSection('tournaments');
+    $('home-title').focus({preventScroll:true});
 });

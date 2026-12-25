@@ -821,6 +821,58 @@ class MatchSimulation {
         return ev;
     }
 
+    // В трансляции оцениваем реальных соседей, включая игроков без мяча.
+    // Один снимок на всех: порядок обхода не меняет решения партнёров.
+    readField(ball,side,holder) {
+        const opp=otherSide(side), dir=side==='team1'?1:-1;
+        const attackers=this.sides[side].onPitch, defenders=this.sides[opp].onPitch;
+        const distance=(a,b)=>Math.hypot((a.x-b.x)*1.05,(a.y-b.y)*.68);
+        const players=new Map();
+        const closest=(p,list)=>{
+            let gap=Infinity, rival=null;
+            for(const q of list) {
+                const d=distance(p,q);
+                if(d<gap){gap=d; rival=q;}
+            }
+            return {gap,rival};
+        };
+        for(const p of attackers) {
+            const {gap,rival}=closest(p,defenders);
+            const d=distance(p,ball);
+            const escape=rival && gap<9 ? (p.y>=rival.y?1:-1)*(9-gap) : 0;
+            const advance=p.position==='FWD'?6:p.position==='MID'?3:1;
+            const offer={x:clamp(p.x+dir*advance,4,96),y:clamp(p.y+escape,5,95)};
+            players.set(p,{gap,d,offer});
+        }
+        let chase, best=Infinity;
+        for (const p of defenders) {
+            const {gap,rival}=closest(p,attackers);
+            const d=distance(p,ball);
+            const eta=d/(7+skillEdge(p,'pac')*.12)+Math.max(0,(ball.x-p.x)*dir)*.04;
+            if(p.position!=='GK' && eta<best){best=eta;chase=p;}
+            players.set(p,{gap,d,rival});
+        }
+        this.fieldRead={side,holder,x:ball.x,y:ball.y,players,chase};
+    }
+
+    // Прогноз блока нужен для дальних комбинаций. Вблизи мяча приоритет
+    // у фактических позиций в момент приёма, а не у исходной схемы.
+    blockAtContact(side,at,counter=false) {
+        const defense=this.defensiveBlock(otherSide(side),at.r,at.y,counter);
+        const read=this.fieldRead;
+        if (!read || read.side!==side) return defense;
+        const relative=x=>side==='team1'?x:100-x;
+        const d=Math.hypot(relative(read.x)-at.r,(read.y-at.y)*.66);
+        const weight=clamp(1-d/24,0,1);
+        if (!weight) return defense;
+        for (const [p,q] of defense.block) {
+            if (!read.players.has(p)) continue;
+            q.r+=(relative(p.x)-q.r)*weight;
+            q.y+=(p.y-q.y)*weight;
+        }
+        return defense;
+    }
+
     // Стандарты и добивания продолжают минуту, в которой начался розыгрыш.
     step() {
         this.newEvents = [];
@@ -857,7 +909,25 @@ class MatchSimulation {
             this.lastPlay = this.play;
             return this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
         }
-        // Добавленное время: минута на табло не растёт («45+2»), идут компенсированные минуты
+        // Открывание и первый пас ещё не определяют исход атаки. После
+        // приёма заново выбираем продолжение, не начисляя вторую минуту.
+        const continuation=this.pendingTouch;
+        this.pendingTouch=null;
+        if (!continuation) this.beginMinute();
+        const gap = this.strength('team1') - this.strength('team2');
+        const p1 = this.team1AttackProbability(gap);
+        this.attackingSide = continuation?.side || this.nextPossession || (Math.random() < p1 ? 'team1' : 'team2');
+        this.nextPossession = null;
+        if (!continuation) {
+            this.possessionTicks[this.attackingSide]++;
+            const t = this.possessionTicks;
+            this.stats.possession.team1 = Math.round(t.team1 / (t.team1 + t.team2) * 100);
+            this.stats.possession.team2 = 100 - this.stats.possession.team1;
+        }
+        return this.decidePossession(continuation,gap,p1);
+    }
+
+    beginMinute() {
         if (this.stoppageLeft > 0) { this.stoppageLeft--; this.plus = (this.plus || 0) + 1; }
         else { this.minute++; this.plus = 0; }
 
@@ -867,47 +937,50 @@ class MatchSimulation {
             this.periodKick = null;
         }
         this.aiCoach();
-        const gap = this.strength('team1') - this.strength('team2');
-        const p1 = this.team1AttackProbability(gap);
-        this.attackingSide = this.nextPossession || (Math.random() < p1 ? 'team1' : 'team2');
-        this.nextPossession = null;
+    }
+
+    decidePossession(continuation,gap,p1) {
         // После перехвата или стандарта владение уже определено. Сила влияет и на развитие такой атаки.
         const edge = isRealistic() ? (this.attackingSide === 'team1' ? gap : -gap) : 0;
         const advance = this.lastPlay?.side === this.attackingSide ? this.lastPlay.progression : 0;
         const momentum = clamp((advance || 0) * .004, -.08, .11);
-        const attack = Math.random() < (this.lastPlay?.press ? 0.74 : 0.46) + momentum + clamp(edge * 0.009, -0.15, 0.15);
-        this.possessionTicks[this.attackingSide]++;
-        const t = this.possessionTicks;
-        this.stats.possession.team1 = Math.round(t.team1 / (t.team1 + t.team2) * 100);
-        this.stats.possession.team2 = 100 - this.stats.possession.team1;
+        const prior = this.possessionStart(this.attackingSide);
+        const read=this.fieldRead;
+        const carrier=read?.side===this.attackingSide && prior && read.holder?.number===prior.n ? read.holder : null;
+        const space=read?.players.get(carrier)?.gap ?? 6;
+        const urgency=continuation ? (continuation.forward ? .91 : .17) : this.lastPlay?.press ? .74 : .46;
+        const attack = Math.random() < urgency + momentum + clamp(edge * 0.009, -0.15, 0.15)
+            + (carrier ? clamp((space-5)*.021,-.11,.07) : 0);
 
         // Розыгрыш минуты: кто начал атаку, через кого шёл мяч, чем закончилось (для показа на поле)
         this.play = null;
-        const prior = this.possessionStart(this.attackingSide);
         // Мяч уже принят в ударной зоне. Не начинаем новую комбинацию
         // от защитников, пока не было передачи, потери или остановки.
-        const ready = prior && !this.lastPlay.loose && prior.r >= 81 && Math.abs(prior.y - 50) <= 17
+        const ready = prior && !this.lastPlay?.loose && prior.r >= 81 && Math.abs(prior.y - 50) <= 17
             && this.sides[this.attackingSide].onPitch.find(p => p.number === prior.n && p.position !== 'GK');
         if (ready) {
             const at = {r:prior.r,y:prior.y};
-            const {block}=this.defensiveBlock(otherSide(this.attackingSide),at.r,at.y);
+            const {block}=this.blockAtContact(this.attackingSide,at);
             const gapTo=p=>Math.hypot((block.get(p).r-at.r)*1.05,(block.get(p).y-at.y)*.68);
             const guard=[...block.keys()].filter(p=>p.position!=='GK').sort((a,b)=>gapTo(a)-gapTo(b))[0];
             const chance = guard && gapTo(guard)<7 ? clamp(.56+gapTo(guard)*.065 +
-                (skillEdge(ready,'sho')-skillEdge(guard,'tck'))*.012-(this.lastPlay.control?.heavy ? .18 : 0),.35,.97) : 1;
+                (skillEdge(ready,'sho')-skillEdge(guard,'tck'))*.012-(this.lastPlay?.control?.heavy ? .18 : 0),.35,.97) : 1;
             if (Math.random() < chance) {
                 this.finishAttack(this.attackingSide,[ready],at,false);
             } else {
                 const play = this.startPlay(this.attackingSide,'attack',[ready],at);
                 this.winChallenge(play,ready,guard,at);
             }
+        } else if (attack && read && isRealistic() && !continuation && prior && prior.r<46 && !this.lastPlay?.press) {
+            // Сначала выйти из обороны. Перехват отменяет дальнейший план.
+            if (!this.positionalPlay(this.attackingSide,null,true)) this.playAttack(this.attackingSide);
         } else if (attack) this.playAttack(this.attackingSide);
         if (!this.play) {
             const side = this.attackingSide;
             const defender = this.sides[otherSide(side)];
             const pressure = isRealistic() ? Math.max(0, STYLES[defender.style].fouls - 1) : 0;
-            const foul = Math.random() < 0.09 + pressure * 0.16 + (this.derby ? 0.035 : 0);
-            if (foul || !isRealistic() || !this.positionalPlay(side)) {
+            const foul = !continuation && Math.random() < 0.09 + pressure * 0.16 + (this.derby ? 0.035 : 0);
+            if (foul || !isRealistic() || !this.positionalPlay(side,continuation)) {
                 const chain = this.buildChain(side, 2 + (Math.random() < 0.5 ? 1 : 0));
                 const victim = chain.at(-1);
                 const play = this.startPlay(side,'keep',chain);
@@ -929,14 +1002,14 @@ class MatchSimulation {
             this.stats.quickPasses[side]++;
             if (!move?.lost && !build?.at(-1)?.interception && !this.play.control?.lost) this.stats.quickCompleted[side]++;
         }
-        if (!this.play.end) this.continuePossession(this.play,side==='team1' ? p1 : 1-p1);
+        if (!this.play.end && !this.pendingTouch) this.continuePossession(this.play,side==='team1' ? p1 : 1-p1);
         if (this.play.end?.type === 'tackle' && !this.play.out && !this.pendingRestart) {
             this.planChallenge(this.play);
             this.counterpress(this.play);
         }
         this.connectPlay(this.play,prior);
         this.lastPlay = this.play;
-        return this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
+        return this.pendingTouch || this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
     }
 
     finishMinute() {
@@ -1105,6 +1178,10 @@ class MatchSimulation {
     // и быстрой игры исходная точка одинакова, даже при смене сторон.
     possessionStart(side) {
         const prev = this.lastPlay;
+        if (!prev && this.fieldRead?.holder?.side===side) {
+            const {holder,x,y}=this.fieldRead;
+            return {n:holder.number,r:side==='team1'?x:100-x,y};
+        }
         if (!prev) return null;
         const own = prev.side === side;
         const point = (n, at) => at && n != null ? { n, r:own ? at.r : 100 - at.r, y:at.y } : null;
@@ -1129,7 +1206,7 @@ class MatchSimulation {
         const keep = this.nextPossession === side;
         this.nextPossession = side;
         if (keep || !at || at.r >= 76 || Math.random()<retention) return;
-        const {block} = this.defensiveBlock(opp,at.r,at.y);
+        const {block} = this.blockAtContact(side,at);
         const holder = this.sides[side].onPitch.find(p=>p.number===play.chain.at(-1));
         if (!holder) return;
         let best;
@@ -1192,9 +1269,9 @@ class MatchSimulation {
         return best;
     }
 
-    outlet(side, from, field, incoming) {
+    outlet(side, from, field, incoming,forward=false) {
         const opponent = this.sides[otherSide(side)], team = this.sides[side];
-        const {line,block} = this.defensiveBlock(otherSide(side), from.r, from.y);
+        const {line,block} = this.blockAtContact(side,from);
         const dist = (a,b) => Math.hypot(a.r - b.r, (a.y - b.y) * .66);
         const holder = field.find(p => p.number === from.n);
         const high = opponent.style === 'pressing' || opponent.line === 'high';
@@ -1236,7 +1313,10 @@ class MatchSimulation {
                 const diagonal = !change ? 0 : incoming && Math.abs(incoming.y-from.y)>44 ? -9
                     : crowded && pressed && space>7 ? clamp((space-7)*.55+skill*.14,0,4) : -4;
                 const direct = team.style === 'counter' || team.style === 'attack';
-                const score = space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (direct ? .46 : .31)
+                const runner=this.fieldRead?.side===side && this.fieldRead.players.get(p);
+                const run=runner ? Math.hypot((side==='team1'?runner.offer.x:100-runner.offer.x)-to.r,(runner.offer.y-to.y)*.66) : 0;
+                const availability=runner ? Math.min(9,runner.gap)*.38 - Math.max(0,run-distance*.44)*.42 : 0;
+                const score = availability + space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (forward ? .8 : direct ? .46 : .31)
                     - Math.abs(distance - (team.style === 'possession' ? 13 : 19)) * .24
                     - Math.max(0,distance - 22) * (direct ? .12 : .27)
                     + diagonal + (p.number === incoming?.n ? -4 : 0)
@@ -1270,7 +1350,7 @@ class MatchSimulation {
             interception:interception && {n:interception.player.number,...interception.at}};
     }
 
-    positionalPlay(side) {
+    positionalPlay(side,continuation=null,forward=false) {
         const team = this.sides[side], field = team.onPitch.filter(p => p.position !== 'GK');
         const prior = this.possessionStart(side);
         const start = field.find(p => p.number === prior?.n) || this.buildChain(side,1)[0];
@@ -1278,9 +1358,10 @@ class MatchSimulation {
         const points = [start.number === prior?.n ? prior : {n:start.number, y:start.baseY,
             r:clamp((side === 'team1' ? start.baseX : 100 - start.baseX) + 7,15,62)}];
         const legs = [];
-        const count = Math.random() < (team.style === 'possession' ? .85 : .45) ? 2 : 1;
+        const combine = !continuation && (forward || Math.random() < (team.style === 'possession' ? .85 : .45));
+        const count = combine && !this.fieldRead ? 2 : 1;
         for (let i=0; i<count; i++) {
-            const leg = this.outlet(side,points.at(-1),field,points.at(-2));
+            const leg = this.outlet(side,points.at(-1),field,points.at(-2) || continuation?.incoming,forward);
             if (!leg) break;
             legs.push(leg);
             if (leg.interception) break;
@@ -1307,6 +1388,7 @@ class MatchSimulation {
         }
         if (!play.end) {
             play.progression = last.to.r - points[0].r;
+            if (combine && this.fieldRead) this.pendingTouch={side,forward,incoming:last.from};
             if (legs.some(l => l.escaped) || play.progression > 14) this.nextPossession = side;
         }
         return true;
@@ -1950,7 +2032,7 @@ class MatchSimulation {
 
     finishAttack(side,chain,at,counter,move=null,shape=null) {
         const holder=chain.at(-1), opp=otherSide(side);
-        const {block}=shape || this.defensiveBlock(opp,at.r,at.y,counter);
+        const {block}=shape || this.blockAtContact(side,at,counter);
         const team=this.sides[side].onPitch;
         const options=shape ? shape.plan.runs.map(q=>({player:team.find(p=>p.number===q.n),to:{r:q.r,y:q.y}}))
             : team.filter(p=>p!==holder && !chain.includes(p) && ['FWD','MID'].includes(p.position))

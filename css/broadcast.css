@@ -442,6 +442,15 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 .pf-arm-l { transform-origin: 4.6px 12.5px; }
 .pf-arm-r { transform-origin: 17.4px 12.5px; }
 .goalkeeper .pf-arm { stroke: var(--shirt); stroke-width: 2.8; }
+/* При просадке частоты кадров экономим на трибунах, сохраняя движения игроков. */
+#screen-match.light-stands :is(.stand-flag,.fan-flag,.fan-sec,.fan-banner,.flare),
+#screen-match.light-stands .stadium:is(.crowd-wave,.phone-lights)::before {
+    animation: none !important;
+}
+#screen-match.light-stands :is(.stand-flag,.fan-flag,.fan-banner) .crest {
+    filter: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .player.running .pf-arm-l { animation: legSwing .32s ease-in-out infinite alternate-reverse; }
     .player.running .pf-arm-r { animation: legSwing .32s ease-in-out infinite alternate; }

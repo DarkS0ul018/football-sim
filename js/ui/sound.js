@@ -216,7 +216,7 @@ function setSoundMode(mode) {
     sound.enabled = mode !== 'off';
     try { localStorage.setItem(SOUND_KEY, mode); } catch (e) { /* ignore */ }
     if (mode !== 'on') stopCrowd();
-    else if (typeof simulationTimer !== 'undefined' && simulationTimer !== null) startCrowd();
+    else if (typeof matchClockRunning !== 'undefined' && matchClockRunning) startCrowd();
     updateSoundButton();
 }
 

@@ -165,7 +165,7 @@ body.theme-light .home-tile .ht-icon, body.theme-light .home-tile .ht-icon .ico 
 /* Первый кадр до загрузки составов и запуска initEntryScreen. */
 .entry-pending { overflow: hidden; background: #091428; }
 .entry-pending > :not(.entry-screen) { visibility: hidden !important; }
-.entry-pending .entry-screen:not([open]) { display: grid; z-index: 9999; }
+html:not(.session-entered) .entry-pending .entry-screen:not([open]) { display: grid; z-index: 9999; }
 .entry-wipe { display: none; }
 @media (prefers-reduced-motion: no-preference) {
     .entry-screen.entering {

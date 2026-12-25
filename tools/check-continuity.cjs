@@ -355,3 +355,58 @@ assert.ok(longest < 14);
 assert.ok(mins >= matches * 90);
 assert.ok(duration < mins*4);
 console.log('PASS three speeds, 16 ms frames', {matches,mins,worst,jumps,longest});
+
+// Действующий цикл трансляции с разным количеством кадров на один шаг.
+function playLive(fps,ms,change=false) {
+    state.teams = ['Интер Майами','Арсенал'].map((name,i) => new Team(i+1,name,'',85));
+    initSquads();
+    initPlayerStats();
+    seed=91357;
+    const sim=fixture(false);
+    Object.assign(pitch,{sim,requestedMs:ms,msPerMinute:ms,livePenalty:false,transition:null,restart:null});
+    const kickoff=side=>{
+        const {receiver}=pitchKickoff(true,side);
+        pitch.kickoff=false;
+        pitch.holder=receiver.p;
+        placeBall(receiver.x,receiver.y);
+    };
+    kickoff(sim.firstKick);
+    let frames=0,continuations=0,reads=0;
+    const trace=[];
+    const scan=sim.readField.bind(sim);
+    sim.readField=(...args)=>{reads++;scan(...args);};
+    function decide(){
+        if(sim.isOver)return;
+        if(sim.periodKick) kickoff(sim.periodKick);
+        const next=sim.pendingTouch,minute=sim.minute;
+        sim.readField(pitch.ball,pitch.possession,pitch.holder);
+        const events=sim.step();
+        const play=sim.play;
+        if(next) {
+            assert.equal(sim.minute,minute);
+            assert.equal(play.side,next.side);
+            assert.ok(!sim.pendingTouch);
+            continuations++;
+        }
+        assert.ok(!play.build || play.build.length===1);
+        trace.push([sim.minute,play.side,play.chain,play.end?.type]);
+        const plan=animateMinute(sim,events,ms);
+        assert.ok(plan?.total>0);
+    }
+    while(!sim.isOver || pitch.path.length){
+        if(change && frames%180===0) pitch.requestedMs=ms=ms===100?800:100;
+        const oldRate=pitch.rate;
+        advanceLivePitch(1/fps,decide);
+        if(oldRate && pitch.rate && change && !sim.periodKick) assert.ok(Math.abs(oldRate-pitch.rate)<.8);
+        assert.ok(Number.isFinite(pitch.ball.x+pitch.ball.y));
+        assert.ok(++frames<fps*600);
+    }
+    assert.ok(continuations>5 && reads>trace.length*3);
+    assert.equal(sim.possessionTicks.team1+sim.possessionTicks.team2,sim.minute+
+        sim.events.filter(e=>e.type==='stoppage').reduce((n,e)=>n+e.added,0));
+    console.log('PASS live clock',{fps,frames,reads,continuations,steps:trace.length});
+    return trace;
+}
+const baseline=playLive(60,500);
+for(const fps of [30,120])assert.deepEqual(playLive(fps,500),baseline);
+assert.deepEqual(playLive(60,800,true),baseline);
