@@ -93,3 +93,40 @@ assert.equal(kicks,1);
 assert.equal(pitch.ball.x,late.x);
 assert.equal(pitch.path.length,0);
 console.log('PASS acceleration, turn, fatigue, 30/60/120 fps, interception, shot pace, pass timing and keeper timing');
+
+const fresh=env.fieldSense({...athlete(),rating:92},12);
+const pressed=env.fieldSense({...athlete(),rating:92},1);
+const worn=env.fieldSense({...athlete(25),rating:92},1,true);
+assert.ok(fresh.reaction<pressed.reaction && pressed.reaction<worn.reaction);
+assert.ok(fresh.focus>pressed.focus && pressed.focus>worn.focus);
+const back={r:35,y:50};
+assert.ok(env.passingView(fresh,from,to)>env.passingView(fresh,from,back));
+assert.ok(env.passingView(fresh,from,back)>env.passingView(worn,from,back));
+assert.ok(env.passingView({...worn,lookX:-1},from,back)>env.passingView(worn,from,back));
+const braking=weather=>{
+    pitch.sim={weather};
+    const p={...athlete(),vx:16,vy:0,tx:20,ty:78};
+    run(p,60,.1);
+    return p;
+};
+const dryTurn=braking('clear'),wetTurn=braking('rain');
+assert.ok(wetTurn.x>dryTurn.x && wetTurn.y<dryTurn.y && dryTurn.vx>0 && dryTurn.vy>0);
+const left={...athlete(),vx:9,vy:8},right={...athlete(),x:21,vx:-9,vy:-8};
+env.shoulderContact(left,right,1/60,1);
+assert.ok(left.vy>0 && left.vy<8 && Math.abs(left.vy+right.vy)<1e-8);
+assert.ok(Math.abs(left.vx+right.vx)<1e-8);
+console.log('PASS pressured vision, fatigue, turning on wet grass and glancing contact');
+
+for(const mobile of [false,true]) {
+    const c={boost:0},ball={x:22,y:15},long={pass:true,x:79,y:80,distance:71};
+    const near=env.broadcastFrame(c,ball,{...long,x:25,y:18,distance:4},.1,mobile,false);
+    let wide;
+    for(let i=0;i<24;i++) wide=env.broadcastFrame(c,ball,long,1/60,mobile,false);
+    assert.ok(wide.z>=1 && wide.z<near.z-.08 && wide.x>ball.x && wide.y>ball.y);
+    const end=env.broadcastFrame(c,{x:78,y:79},long,1/60,mobile,false);
+    assert.ok(Math.abs(wide.z-end.z)<.01);
+    const eased=env.broadcastFrame(c,ball,null,1/60,mobile,false);
+    assert.ok(eased.z>end.z && eased.z<near.z);
+    assert.equal(env.broadcastFrame({},ball,{...long,pass:false},.3,mobile,false).tilt,12);
+}
+console.log('PASS sustained wide view on cross-field passes and smooth recovery');

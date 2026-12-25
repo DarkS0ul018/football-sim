@@ -73,6 +73,7 @@
                     <div class="season-start">
                         <button id="btn-home-new" class="season-new" type="button" data-home-section="tournaments" data-home-jump>Выбрать турнир <span aria-hidden="true">↓</span></button>
                         <button id="btn-new-career" class="season-new" type="button">Начать карьеру</button>
+                        <button id="btn-my-career" class="season-new" type="button" hidden>Моя карьера</button>
                     </div>
                 </div>
                 <div id="home-resume" class="season-resume" hidden>
@@ -83,8 +84,8 @@
                         <span id="home-resume-details" class="muted"></span>
                     </div>
                     <div class="hr-actions">
-                        <button id="btn-home-resume" class="btn-primary" type="button"><span class="btn-text">▶ Продолжить</span></button>
                         <button id="btn-home-next" class="btn-secondary" type="button">Следующий матч</button>
+                        <button id="btn-home-resume" class="btn-primary" type="button"><span class="btn-text">Продолжить</span></button>
                         <button id="btn-home-discard" class="btn-secondary" type="button" aria-label="Удалить сохранённый турнир" title="Удалить сохранённый турнир">🗑️</button>
                     </div>
                 </div>
@@ -93,6 +94,7 @@
             <nav class="season-nav" id="home-section-nav" aria-label="Сезонный центр">
                 <button type="button" data-home-section="tournaments" aria-controls="home-catalog" aria-pressed="true">Турниры</button>
                 <button type="button" data-home-section="series" aria-controls="home-series-panel" aria-pressed="false">Сезоны</button>
+                <button type="button" data-home-section="favorites" aria-controls="home-favorites" aria-pressed="false">Избранное <span id="favorite-count" hidden></span></button>
                 <button type="button" data-home-section="archive" aria-controls="home-archive" aria-pressed="false">Архив</button>
             </nav>
 
@@ -115,6 +117,15 @@
                         <h2 id="home-series-title" class="season-heading" tabindex="-1">Сезоны с продолжением</h2>
                         <div id="home-series"></div>
                     </section>
+                    <section id="home-favorites" data-home-panel="favorites" aria-labelledby="home-favorites-title" hidden>
+                        <h2 id="home-favorites-title" class="season-heading" tabindex="-1">Избранное</h2>
+                        <div id="favorite-list"></div>
+                        <div id="favorites-empty">
+                            <p>Нажмите звезду на карточке турнира или сезона, чтобы добавить его сюда.</p>
+                            <button type="button" class="btn-secondary" data-home-section="tournaments" data-home-jump>Выбрать турнир</button>
+                            <button type="button" class="btn-secondary" data-home-section="series" data-home-jump>Выбрать сезон</button>
+                        </div>
+                    </section>
                     <section id="home-archive" data-home-panel="archive" aria-labelledby="home-archive-title" hidden>
                         <h2 id="home-archive-title" class="season-heading" tabindex="-1">Архив игры</h2>
                         <div id="home-hall-slot"></div>
@@ -123,10 +134,10 @@
                 </div>
                 <aside class="season-rail" aria-label="Быстрые действия">
                     <div id="home-saves"></div>
-                    <section class="season-tools" aria-labelledby="home-tools-title">
-                        <h2 id="home-tools-title">Быстрый доступ</h2>
+                    <details class="season-tools" id="home-shortcuts" open>
+                        <summary id="home-tools-title">Быстрый доступ</summary>
                         <div id="home-modes"></div>
-                    </section>
+                    </details>
                 </aside>
             </div>
         </section>
@@ -952,7 +963,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=43" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=44" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -964,7 +975,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=43" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=44" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>

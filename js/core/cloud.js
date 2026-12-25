@@ -142,7 +142,7 @@ const GameCloud = (() => {
             if (k.startsWith(SLOT_PREFIX)) {
                 const slot = JSON.parse(v.data);
                 list.push({id:k.slice(SLOT_PREFIX.length),savedAt:v.at,...describeSlot(slot),
-                    series:!!slot.series,fixture:slot.tournament?.fixture});
+                    series:!!slot.series,fixture:slot.tournament?.fixture,career:slot.tournament?.settings?.gameMode==='career'});
             }
         }
         data[SLOTS_KEY] = JSON.stringify(list.sort((a,b) => b.savedAt - a.savedAt));

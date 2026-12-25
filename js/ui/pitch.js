@@ -382,7 +382,7 @@ function advanceLivePitch(dt,decide) {
             if (pitch.restart || pitch.sim!==sim) { pitch.budget=0; break; }
             const contact=seg!==pitch.path[0];
             pitch.ticks=(pitch.ticks || 0)+1;
-            if (contact || pitch.ticks%6===1) sim.readField(pitch.ball,pitch.possession,pitch.holder);
+            if (contact || pitch.ticks%6===1) sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
             if (contact || pitch.ticks%2===1 || seg!==pitch.lastSegment) computeTargets();
             pitch.lastSegment=seg;
             stepPlayers(tick,1);
@@ -532,10 +532,17 @@ function advanceRunner(p, dt, scale, sprint) {
         if (d < .045) { p.x = p.tx; p.y = p.ty; vx = vy = 0; break; }
         const speed = Math.hypot(vx, vy);
         const facing = speed < .1 ? 1 : clampv((vx * dx + vy * dy) / (speed * d), -1, 1);
-        const desired = Math.min(top * (.68 + .32 * facing), Math.sqrt(2 * drive * d), d * 6 * tempo);
+        // Сначала тормозим вдоль текущего бега. Поперечный импульс для
+        // поворота ограничен сцеплением, особенно на мокром газоне.
+        const brake=drive*(1.3+.18*fit);
+        const turning=clampv((1-facing)*speed/Math.max(1,top),0,1);
+        const desired = Math.min(top * (1-.58*turning), Math.sqrt(2*brake*d), d*6*tempo);
         const ax = desired * dx / d - vx, ay = desired * dy / d - vy;
-        const accel = drive * (facing < 0 || speed > desired ? 1.55 : 1);
-        const fraction = Math.min(1, accel * h / Math.max(.001, Math.hypot(ax, ay)));
+        const forward=speed>.1 ? (ax*vx+ay*vy)/speed : Math.hypot(ax,ay);
+        const sideways=speed>.1 ? (ax*vy-ay*vx)/speed : 0;
+        const gripLimit=drive*grip*(1-.38*turning);
+        const time=Math.hypot(forward/(forward<0?brake:drive),sideways/gripLimit);
+        const fraction = Math.min(1,h/Math.max(.0001,time));
         vx += ax * fraction;
         vy += ay * fraction;
         if ((vx * dx + vy * dy) * h >= d * d && Math.abs(vx * dy - vy * dx) * h < .2 * d) {
@@ -556,15 +563,18 @@ function shoulderContact(a,b,dt,scale) {
     const d = Math.hypot(dx,dy);
     if (d>=1.65) return;
     const free = p => p!==pitch.holder && !pitch.overrides?.has(p) && p.position!=='GK';
-    const wa = free(a) ? 1.2 - (a.fitness ?? 100)*.004 : 0;
-    const wb = free(b) ? 1.2 - (b.fitness ?? 100)*.004 : 0;
+    const resistance=p=>free(p) ? clampv(1.2-(p.fitness??100)*.004-skillEdge(p,'hea')*.024,.55,1.35) : 0;
+    const wa=resistance(a), wb=resistance(b);
     if (!wa && !wb) return;
     const nx = d ? dx/d : 0, ny = d ? dy/d : 1;
     const closing = ((b.vx||0)-(a.vx||0))*nx + ((b.vy||0)-(a.vy||0))*ny;
     const impulse = Math.max(0,closing + Math.min(scale*3,(1.65-d)*7))/(wa+wb);
+    const slip=((b.vy||0)-(a.vy||0))*nx-((b.vx||0)-(a.vx||0))*ny;
+    // При обычном контакте плечом сохраняем продольный ход обоих.
+    const friction=clampv(Math.sign(slip)*Math.max(0,Math.abs(slip)-3)*.13,-impulse*.18,impulse*.18);
     const push = (p,w) => {
-        p.vx = (p.vx||0) + impulse*w*nx;
-        p.vy = (p.vy||0) + impulse*w*ny;
+        p.vx = (p.vx||0) + (impulse*nx-friction*ny)*w;
+        p.vy = (p.vy||0) + (impulse*ny+friction*nx)*w;
         const nudge = Math.min(.5,(1.65-d)*dt*10)*w/(wa+wb);
         p.x = clampv(p.x + nudge*nx,0,100);
         p.y = clampv(p.y + nudge*ny/.66,0,100);
@@ -579,6 +589,24 @@ function stepPlayers(dt,scale=speedScale() ** .72) {
     if (!pitch.kickoff && !pitch.setupWalk && !pitch.restart && dt>0) {
         for (const a of sim.sides.team1.onPitch) {
             for (const b of sim.sides.team2.onPitch) shoulderContact(a,b,dt,scale);
+        }
+        // Партнёры разминаются до контакта, сохраняя траекторию игрока с мячом.
+        for (const side of ['team1','team2']) {
+            const team=sim.sides[side].onPitch;
+            for(let i=0;i<team.length;i++) for(let j=0;j<i;j++) {
+                const a=team[i],b=team[j];
+                const x=a.x-b.x,y=(a.y-b.y)*.66;
+                if(Math.abs(x)>5 || Math.abs(y)>5) continue;
+                const dx=x+((a.vx||0)-(b.vx||0))*.13/scale;
+                const dy=y+((a.vy||0)-(b.vy||0))*.13/scale;
+                if(dx*dx+dy*dy>=4 && x*x+y*y>=2.72) continue;
+                if(x*x+y*y<2.72) shoulderContact(a,b,dt,scale);
+                else {
+                    const sign=(dy||y||1)>0?1:-1;
+                    if(a!==pitch.holder && !pitch.overrides?.has(a)) a.ty=clampv(a.ty+sign*1.6,2,98);
+                    if(b!==pitch.holder && !pitch.overrides?.has(b)) b.ty=clampv(b.ty-sign*1.6,2,98);
+                }
+            }
         }
     }
     ['team1', 'team2'].forEach(side => sim.sides[side].onPitch.forEach(p => {
@@ -816,11 +844,13 @@ function meetBall(player, target, delay = 0) {
     let start;
     return k => {
         if (k < delay) return;
-        start ||= { x: player.x, y: player.y, run: Math.hypot(target.x - player.x, target.y - player.y) > 3 };
+        start ||= { x: player.x, y: player.y, vx:player.vx||0, vy:player.vy||0,
+            run: Math.hypot(target.x - player.x, target.y - player.y) > 3 };
         const t = (k - delay) / (1 - delay);
         const u = strideProgress(t);
-        player.x = start.x + (target.x - start.x) * u;
-        player.y = start.y + (target.y - start.y) * u;
+        const inertia=start.run && !delay ? .38*t*(1-t)**2/Math.max(1,Math.hypot(start.vx,start.vy)/18) : 0;
+        player.x = clampv(start.x+(target.x-start.x)*u+start.vx*inertia,0,100);
+        player.y = clampv(start.y+(target.y-start.y)*u+start.vy*inertia/.66,0,100);
         player._approach = start.run && t < .94 && (player.position !== 'GK' || !delay);
         player._runDirection = player._approach ? Math.sign(target.x - start.x) : 0;
         player.vx = player.vy = 0;
@@ -1513,6 +1543,8 @@ function animateMinute(sim, events, ms) {
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
         dur: durations[i], liveTime, canWait:w.canWait, arrivals:w.arrivals, shift:w.shift,
+        pass:!!(w.player||w.receiver) && !w.wait && !w.restartSetup && !w.carry && !w.save &&
+            !w.shot && !w.collect && !w.recovery && !w.tackle && !w.foul,
         openPlay:liveTime && !play.restart && !play.move && !play.overload && !play.choice && !w.distribution,
         onComplete: i===wps.length-1 ? () => cues.complete?.() : null,
         sample: !!w.shift || (i === strike && !end?.fk && ['curl','chip','volley'].includes(end?.flight?.style)),
@@ -1778,7 +1810,12 @@ function pitchKickoff(instant, side) {
     pitch.possession = side;
     pitch.holder = null;
     pitch.path = [];
-    pitch.rate=0;
+    // Возобновление после гола или перерыва не обрывает плавную
+    // смену скорости. Новый матч начинает со своей настройки.
+    if (pitch.clockSim!==pitch.sim) {
+        pitch.rate=0;
+        pitch.clockSim=pitch.sim;
+    }
     pitch.budget=0;
     pitch.ticks=0;
     pitch.lastSegment=null;
@@ -1786,6 +1823,7 @@ function pitchKickoff(instant, side) {
     pitch.overrides = new Map();
     pitch.cam.shot = null;
     pitch.cam.boost = 0;
+    pitch.cam.wide=0;
     if (instant) placeBall(50, 50);
     pitch.focus = { x: 50, y: 50 };
     highlightPlayer(null);
@@ -2112,6 +2150,22 @@ function cameraOn() {
     return !(typeof prefs !== 'undefined' && prefs.camera === false);
 }
 
+// Ширина плана зависит от всей передачи, а не только оставшейся
+// дистанции. После приёма возвращаем крупность медленнее, чем раскрываем.
+function broadcastFrame(c,ball,seg,dt,mobile,fast) {
+    const dx=(seg?.x??ball.x)-ball.x,dy=(seg?.y??ball.y)-ball.y;
+    const length=seg?.pass ? seg.distance??Math.hypot(dx,dy*.66) : 0;
+    const spread=clampv((length-17)/24,0,1);
+    const target=spread*spread*(3-2*spread);
+    const previous=c.wide||0;
+    c.wide=previous+(target-previous)*(1-Math.exp(-dt*(target>previous?10:2.1)));
+    const lead=fast ? .12 : seg?.shot ? .3 : .14+.23*c.wide;
+    const x=ball.x+clampv(dx*lead,-14,14),y=ball.y+clampv(dy*lead,-19,19);
+    const close=Math.max(0,Math.abs(x-50)-25)/25;
+    const near=fast?1.045:(mobile?1.12:1.2)+close*.16+clampv((c.boost||0)*1.6,0,1)*.2;
+    return {x,y,z:1+(near-1)*(1-c.wide),tilt:CAM_TILT-8*c.wide};
+}
+
 function stepCamera(dt) {
     const field = $('football-field');
     const rig = $('stadium') || field; // камера двигает стадион целиком: поле вместе с трибунами
@@ -2142,21 +2196,13 @@ function stepCamera(dt) {
         // Крупный план игрока (празднование гола)
         tx0 = shot.target.x; ty0 = shot.target.y; zT = mobile ? 1.9 : 2.1; tilt = 18;
     } else {
-        // Оператор ведёт мяч с небольшим упреждением, оставляя в кадре адресата.
-        const pass = pitch.path[0];
-        const lead = pass && !replay && pitch.msPerMinute >= 250 ? (pass.shot ? 0.3 : 0.17) : 0;
-        const dx = (pass?.x ?? pitch.ball.x) - pitch.ball.x;
-        const dy = (pass?.y ?? pitch.ball.y) - pitch.ball.y;
-        tx0 = pitch.ball.x + clampv(dx * lead, -6, 6);
-        ty0 = pitch.ball.y + clampv(dy * lead, -5, 5);
-        const length = Math.hypot(dx, dy * 0.66);
-        const close = Math.max(0, Math.abs(tx0 - 50) - 25) / 25;
-        const normal = (mobile ? 1.1 : 1.18) + close * 0.16 - Math.min(0.09, length * 0.0025);
-        zT = pitch.msPerMinute < 250 ? 1.04 : normal + Math.min(1, Math.max(0, c.boost) * 1.6) * 0.22;
-        if (replay) { zT = mobile ? 1.15 : 1.25; tilt = 0; } // повтор — вид сверху
+        const view=broadcastFrame(c,pitch.ball,replay?null:pitch.path[0],dt,mobile,pitch.msPerMinute<250);
+        tx0=view.x; ty0=view.y; zT=view.z; tilt=view.tilt;
+        if (replay) { zT = mobile ? 1.15 : 1.25; tilt = 0; }
     }
     const k = 1 - Math.exp(-dt * (shot ? 3 : pitch.path[0]?.shot ? 4.2 : 2.4));
-    c.z += (zT - c.z) * (1 - Math.exp(-dt * 2.5));
+    const zoomRate=!shot && c.wide>.18 && zT<c.z ? 7 : 2.5;
+    c.z += (zT - c.z) * (1 - Math.exp(-dt * zoomRate));
     c.x += (tx0 - c.x) * k;
     c.y += (ty0 - c.y) * k;
     c.rz += (rzT - c.rz) * Math.min(1, dt * 3.2);

@@ -128,11 +128,45 @@ function initEntryScreen() {
 }
 
 function homeCompetitionCard(kind, id, brand, title, caption, featured = false) {
-    return `<button type="button" class="competition-card${featured ? ' competition-featured' : ''}" data-${kind}="${id}" data-brand="${brand}">
+    const key=kind+'-'+id;
+    const active=Array.isArray(prefs.favorites) && prefs.favorites.includes(key);
+    return `<div class="competition-choice${featured?' hero-choice':''}">
+        <button type="button" class="competition-card${featured ? ' competition-featured' : ''}" data-${kind}="${id}" data-brand="${brand}">
         <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(brand)}</span>
         <span class="competition-copy"><b>${title}</b><small>${caption}</small></span>
-        <span class="competition-arrow" aria-hidden="true">→</span>
-    </button>`;
+    </button>
+    <button class="favorite-toggle" type="button" data-favorite="${key}" aria-label="В избранное · ${escapeHtml(title)}"
+        title="${active?'Убрать из избранного':'В избранное'}" aria-pressed="${active}">${icon('star',19)}</button></div>`;
+}
+
+function renderFavorites() {
+    const list=$('favorite-list');
+    list.replaceChildren();
+    const marked=new Set(Array.isArray(prefs.favorites)?prefs.favorites:[]);
+    let total=0;
+    for (const [source,label] of [['home-cups','Турниры'],['home-series','Сезоны']]) {
+        const grid=document.createElement('div');
+        grid.className='competition-grid';
+        for(const toggle of $(source).querySelectorAll('[data-favorite]')) {
+            const active=marked.has(toggle.dataset.favorite);
+            toggle.setAttribute('aria-pressed',String(active));
+            toggle.title=active?'Убрать из избранного':'В избранное';
+            if (active) {
+                grid.append(toggle.parentElement.cloneNode(true));
+                total++;
+            }
+        }
+        if(!grid.childElementCount) continue;
+        const group=document.createElement('section');
+        group.className='competition-group';
+        const title=document.createElement('h3');
+        title.textContent=label;
+        group.append(title,grid);
+        list.append(group);
+    }
+    $('favorite-count').hidden=!total;
+    $('favorite-count').textContent=String(total);
+    $('favorites-empty').hidden=!!total;
 }
 
 function fixtureHtml(fixture) {
@@ -146,16 +180,31 @@ function fixtureHtml(fixture) {
 }
 
 function renderHome() {
-    const [last, ...older] = readSlotIndex();
+    const slots=readSlotIndex();
+    // У последней серии может идти межсезонье. Привязываем все действия
+    // к одному слоту, даже если его матч взят из более раннего сохранения.
+    const last=slots.find(s=>s.fixture) || slots[0];
+    const older=slots.filter(s=>s!==last);
+    const career=slots.find(s=>s.career ?? (s.fixture?.managed && readSlot(s.id)?.tournament?.settings?.gameMode==='career'));
+    $('btn-my-career').hidden=!career;
+    $('btn-new-career').hidden=!!career;
+    $('btn-my-career').onclick=career?()=>{
+        resumeTournament(career.id);
+        if (screens.dashboard.classList.contains('active') && isCareer() && state.userTeam) openClubCareer(state.userTeam,true);
+    }:null;
+    $('btn-home-resume').onclick=()=>resumeTournament(last?.id);
+    $('btn-home-next').onclick=()=>quickNextMatch(last?.id);
+    $('btn-home-discard').onclick=async()=>{ if (last && await discardSave(last.id)) renderHome(); };
     $('home-hero').classList.toggle('has-resume', !!last);
     $('home-resume').hidden = !last;
     const fixture = last?.fixture;
     $('home-fixture').hidden = !fixture;
     $('home-fixture').innerHTML = fixture ? fixtureHtml(fixture) : '';
     $('home-hero').classList.toggle('has-fixture', !!fixture);
-    setText('home-title', fixture ? 'День матча' : 'Сезонный центр');
-    setText('btn-home-next', fixture?.managed ? 'Штаб тренера' : 'Следующий матч');
-    $('btn-home-next').hidden = !!last?.series && !fixture;
+    setText('home-title', fixture ? 'Ближайший матч' : 'Сезонный центр');
+    $('btn-home-next').innerHTML=icon(fixture?.managed?'briefcase':'play',18)+(fixture?.managed?'Штаб тренера':'К матчу');
+    $('btn-home-resume').textContent=fixture?'Обзор турнира':'Продолжить';
+    $('btn-home-next').hidden = !fixture;
     if (last) {
         setText('home-resume-label', last.series ? 'Продолжить сезон' : 'Продолжить турнир');
         setText('home-resume-title', last.title);
@@ -187,8 +236,9 @@ function renderHome() {
                 SERIES_TYPES[id].title, HOME_SERIES_SUBS[id])).join('')}
         </div></section>`).join('');
 
+    renderFavorites();
     const modes = [
-        { id: 'career', icon: 'briefcase', title: 'Карьера', sub: 'Управлять клубом или сборной' },
+        { id: 'career', icon: 'briefcase', title: 'Новая карьера', sub: 'Управлять клубом или сборной' },
         { id: 'duo', icon: 'users', title: 'Вдвоём', sub: 'Две команды на одном устройстве' },
         { id: 'custom', icon: 'sliders', title: 'Свой турнир', sub: 'Формат и участники на ваш выбор' },
         { id: 'editor', icon: 'edit', title: 'Редактор команд', sub: 'Составы, рейтинги и эмблемы' },
@@ -291,19 +341,42 @@ function openHomeHistory() {
 }
 
 function initHome() {
+    const compact=matchMedia('(max-width:825px)');
+    const layout=()=>{ $('home-shortcuts').open=!compact.matches; };
+    layout();
+    compact.addEventListener('change',layout);
+    const marks={tournaments:'trophy',series:'calendar',favorites:'star',archive:'chart'};
+    for(const button of $('home-section-nav').querySelectorAll('button')) {
+        button.insertAdjacentHTML('afterbegin',icon(marks[button.dataset.homeSection],18));
+    }
+    $('btn-my-career').insertAdjacentHTML('afterbegin',icon('briefcase',18));
+    $('btn-new-career').insertAdjacentHTML('afterbegin',icon('briefcase',18));
     $('home-cup-filters').addEventListener('click', e => {
         const tab = e.target.closest('button');
         if (!tab) return;
         $('home-cup-filters').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === tab)));
         filterHomeCups();
     });
-    $('home-cups').addEventListener('click', e => {
+    $('screen-home').addEventListener('click', e => {
+        const toggle=e.target.closest('[data-favorite]');
+        if(toggle) {
+            const key=toggle.dataset.favorite;
+            const marked=new Set(Array.isArray(prefs.favorites)?prefs.favorites:[]);
+            const list=$('favorite-list');
+            const index=[...list.querySelectorAll('[data-favorite]')].indexOf(toggle);
+            if (marked.has(key)) marked.delete(key); else marked.add(key);
+            setPref('favorites',[...marked]);
+            renderFavorites();
+            if(index>=0) {
+                const buttons=list.querySelectorAll('[data-favorite]');
+                (buttons[Math.min(index,buttons.length-1)] || $('home-favorites-title')).focus({preventScroll:true});
+            }
+            return;
+        }
         const t = e.target.closest('[data-cup]');
         if (t) openCupSheet(HOME_CUPS.find(c => c.id === t.dataset.cup));
-    });
-    $('home-series').addEventListener('click', e => {
-        const t = e.target.closest('[data-series]');
-        if (t) openSeriesStart(t.dataset.series);
+        const series=e.target.closest('[data-series]');
+        if (series) openSeriesStart(series.dataset.series);
     });
     $('home-modes').addEventListener('click', e => {
         const t = e.target.closest('[data-mode]');
@@ -319,16 +392,13 @@ function initHome() {
         const b = e.target.closest('[data-home-section]');
         if (b) showHomeSection(b.dataset.homeSection, b.hasAttribute('data-home-jump'));
     });
-    $('btn-home-resume').onclick = () => resumeTournament();
     $('btn-new-career').onclick = () => openModeSheet('career');
-    $('btn-home-next').onclick = () => quickNextMatch();
     $('home-saves').addEventListener('click', async e => {
         const b = e.target.closest('[data-act]'), row = e.target.closest('[data-slot]');
         if (!b || !row) return;
         if (b.dataset.act === 'go') resumeTournament(row.dataset.slot);
         else if (await discardSave(row.dataset.slot)) renderHome();
     });
-    $('btn-home-discard').onclick = async () => { if (await discardSave()) renderHome(); };
     $('btn-setup-home').onclick = goHome;
     renderHome();
 }
@@ -374,8 +444,8 @@ function startRussianCup(gameMode) {
 }
 
 // «Следующий матч» прямо из меню: открываем сохранённый турнир и сразу матч (в карьере — свой, иначе — ближайший)
-function quickNextMatch() {
-    resumeTournament();
+function quickNextMatch(slotId) {
+    resumeTournament(slotId);
     if (!screens.dashboard.classList.contains('active')) return; // серия между турнирами — экран серии
     const next = nextScheduledMatch();
     if (next) openMatch(next);

@@ -365,7 +365,9 @@ function playLive(fps,ms,change=false) {
     const sim=fixture(false);
     Object.assign(pitch,{sim,requestedMs:ms,msPerMinute:ms,livePenalty:false,transition:null,restart:null});
     const kickoff=side=>{
+        const previousRate=pitch.clockSim===sim ? pitch.rate : 0;
         const {receiver}=pitchKickoff(true,side);
+        assert.equal(pitch.rate,previousRate);
         pitch.kickoff=false;
         pitch.holder=receiver.p;
         placeBall(receiver.x,receiver.y);
@@ -379,7 +381,7 @@ function playLive(fps,ms,change=false) {
         if(sim.isOver)return;
         if(sim.periodKick) kickoff(sim.periodKick);
         const next=sim.pendingTouch,minute=sim.minute;
-        sim.readField(pitch.ball,pitch.possession,pitch.holder);
+        sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
         const events=sim.step();
         const play=sim.play;
         if(next) {
@@ -406,6 +408,21 @@ function playLive(fps,ms,change=false) {
         sim.events.filter(e=>e.type==='stoppage').reduce((n,e)=>n+e.added,0));
     console.log('PASS live clock',{fps,frames,reads,continuations,steps:trace.length});
     return trace;
+}
+// Скорость реакции учитывается в шагах поля, а не в кадрах монитора.
+{
+    const sim=fixture(false), team=sim.sides.team1.onPitch;
+    const p=team.find(q=>q.position==='MID');
+    const ball={x:50,y:45};
+    sim.readField(ball,'team1',null,0);
+    const before=sim.fieldRead.players.get(p).sense;
+    sim.readField({x:10,y:15},'team1',null,before.next-1);
+    assert.equal(sim.fieldRead.players.get(p).sense,before);
+    sim.readField({x:10,y:15},'team1',null,before.next);
+    assert.notEqual(sim.fieldRead.players.get(p).sense,before);
+    sim.readField(ball,'team1',p,before.next+1);
+    assert.equal(sim.fieldRead.holder,p);
+    assert.ok(sim.fieldRead.players.get(p).sense.next>before.next+1);
 }
 const baseline=playLive(60,500);
 for(const fps of [30,120])assert.deepEqual(playLive(fps,500),baseline);

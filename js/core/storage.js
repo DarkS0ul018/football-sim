@@ -51,7 +51,7 @@ function writeSlot(id, slot) {
         const list = readSlotIndex().filter(s => s.id !== id);
         const previous = localStorage.getItem(key);
         list.unshift({ id, savedAt: Date.now(), title: info.title, details: info.details, series: !!slot.series,
-            fixture: slot.tournament?.fixture });
+            fixture: slot.tournament?.fixture, career:slot.tournament?.settings?.gameMode==='career' });
         localStorage.setItem(key, JSON.stringify(slot));
         try {
             writeSlotIndex(list);

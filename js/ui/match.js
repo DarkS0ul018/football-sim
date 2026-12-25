@@ -106,6 +106,7 @@ function leaveMatchScreen() {
     clearPitchTimers();
     stopPitchLoop();
     pitch.sim = null;
+    pitch.clockSim = null;
     pitch.fanMatch = null;
     resetCommentary();
     hideMatchPreview();
@@ -678,7 +679,7 @@ function startSimulation(m) {
     const SHOT_ENDS = ['goal', 'save', 'off', 'post', 'wall', 'blocked', 'penalty-goal', 'penalty-miss'];
 
     function step() {
-        sim.readField(pitch.ball,pitch.possession,pitch.holder);
+        sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
         if (shotMapSim !== sim) { shotMapSim = sim; lastRenderedShotCount = 0; }
         const previousMinute = sim.minute;
         const events = sim.step();
