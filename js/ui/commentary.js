@@ -139,7 +139,8 @@ function shotLines(sim, play, side) {
     const finish = {power:'бьёт с силой',placed:'бьёт на точность',curl:'закручивает мяч',
         lowDrive:'бьёт низом',chip:'пытается перебросить вратаря',volley:'бьёт с лёта'}[end.flight?.style] || 'бьёт';
     let shot;
-    if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
+    if (end.flight?.adjusted) shot = `${sh} меняет решение на замахе и бьёт в другой угол!`;
+    else if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
     else if (play.choice?.action==='pass') shot = `${passer.name} отдаёт под удар — ${sh} ${finish}!`;
     else if (play.move?.cutInside && end.foot) {
         const foot = end.foot === 'left' ? 'левой' : 'правой';
@@ -232,6 +233,12 @@ function commentMinute(m, sim, events, plan, ms, span) {
             cmSay(m,minute,`${defender?.name || 'Защитник'} ${cut.n === leg.cover?.n ? 'страхует партнёра и перехватывает мяч' : 'перекрывает линию паса'}.`,
                 {team:sim.sides[rival].team,delay:plan.total});
             said = true;
+        } else if (!fast && leg.cancelled) {
+            const a=cmPlayer(sim,side,leg.from.n), b=cmPlayer(sim,side,leg.to.n);
+            if (a && b) {
+                cmSay(m,minute,`Линия паса перекрыта. ${a.name} меняет решение, мяч получает ${b.name}.`,{team,delay:plan.total});
+                said=true;
+            }
         } else if (!fast && (leg.switchPlay || leg.escaped) && cm.quiet >= 2) {
             const a = cmPlayer(sim,side,leg.from.n), b = cmPlayer(sim,side,leg.to.n);
             const action = leg.switchPlay ? 'переводит мяч на другой фланг' :

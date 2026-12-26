@@ -967,7 +967,15 @@ function animateMinute(sim, events, ms) {
         pitch.overrides.set(shooter, spot(end.at.r, end.at.y));
     }
 
-    if (play.kind === 'throw-in' && play.restart) {
+    if (play.continued) {
+        wps.push({...spot(end.at.r,end.at.y),player:shooter,fixed:true,planned:true,carry:true,loft:0,
+            label:end.flight?.adjusted?'Смена угла':null});
+    } else if (play.escape) {
+        const {from,to,sign}=play.escape;
+        wps.push({...spot(from.r,from.y),player:chain[0],carry:true,fixed:true,planned:true,
+            release:{action:'shield',sign},label:'Укрывает мяч'});
+        wps.push({...spot(to.r,to.y),player:chain[0],carry:true,fixed:true,planned:true});
+    } else if (play.kind === 'throw-in' && play.restart) {
         const [from,to] = play.points;
         const [taker,receiver] = chain;
         const edge = spot(from.r,from.y);
@@ -1058,7 +1066,8 @@ function animateMinute(sim, events, ms) {
             }
             w.run = () => {
                 for (const [p,target] of assignments) pitch.overrides.set(p,target);
-                if (leg.marker && !fast && !called) {
+                if (leg.cancelled && !fast) showBallTag('Смена решения',480);
+                else if (leg.marker && !fast && !called) {
                     called = true;
                     showBallTag(leg.switchPlay && !leg.interception ? 'Смена фланга' : 'Прессинг',480);
                 }
@@ -1188,7 +1197,7 @@ function animateMinute(sim, events, ms) {
         chain.forEach((p,i) => {
             const point = play.points?.[i];
             const held = !i && pitch.holder === p && !play.link?.[1];
-            const target = held ? pitch.ball : point ? spot(point.r,point.y) : lead(p);
+            const target = held && !play.windup ? pitch.ball : point ? spot(point.r,point.y) : lead(p);
             wps.push({x:target.x,y:target.y,player:p,fixed:true,planned:true,carry:held});
         });
         if (end?.intercepted) {
@@ -1213,7 +1222,7 @@ function animateMinute(sim, events, ms) {
             if (!chain.length && !held) wps.push({ ...lead(shooter), player: shooter, planned:true, fixed:true });
             wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed:true, planned:true, carry:!chain.length });
         }
-        if (play.choice?.action==='pass' && !end.intercepted) {
+        if (play.choice?.action==='pass' && !end?.intercepted) {
             const pass=wps.at(-2);
             Object.assign(pass,spot(play.choice.at.r,play.choice.at.y),{label:'Пас под удар'});
             wps.at(-1).loft=0;
@@ -1221,7 +1230,7 @@ function animateMinute(sim, events, ms) {
     }
     // Снимок на замахе пасующего. Согласованный шаг вперёд или
     // запоздавший защитник видны до вылета мяча, в том числе при ускорении.
-    const run = play.run || play.move?.run;
+    const run = !play.continued && (play.run || play.move?.run);
     if (run) {
         const runner = byNum(team, end?.player ?? play.move?.runner);
         const passIndex = play.run ? wps.length - 1
@@ -1238,7 +1247,7 @@ function animateMinute(sim, events, ms) {
             if (run.offside) wps.push({ ...spot(run.r, run.y), planned: true, fixed: true, player: runner, offside: true });
         }
     }
-    const race=play.move?.race;
+    const race=!play.continued && play.move?.race;
     if (race) {
         const keeper=byNum(foes,race.n), runner=byNum(team,play.move.runner);
         const kick=wps.findLastIndex(w=>w.player!==runner);
@@ -1256,7 +1265,7 @@ function animateMinute(sim, events, ms) {
     }
     // Сначала пас в точку встречи, затем касание и короткое движение за мячом.
     // Это не дополнительный пас и не новый удар в статистике.
-    const control = play.control;
+    const control = !play.continued && play.control;
     if (control) {
         const receiver = byNum(team, control.runner);
         const guard = byNum(foes, control.marker);
@@ -1336,7 +1345,7 @@ function animateMinute(sim, events, ms) {
             const gk = byNum(foes, end.keeper) || foes.find(p => p.position === 'GK');
             const hit = end.contact || { r: 96, y: 50, height: 0 };
             wps.push({ ...spot(hit.r, hit.y), player: gk, save: true, style: end.saveStyle,
-                toHeight: hit.height, loft: 0, deflect: !!play.out || !!play.loose });
+                toHeight: hit.height, loft: 0, deflect: !!play.out || !!play.loose || !!play.spill });
         } else if (end.type === 'blocked' || end.type === 'wall') {
             const blocker = byNum(foes, end.blocker);
             const block = spot(end.contact.r, end.contact.y);
@@ -1423,7 +1432,7 @@ function animateMinute(sim, events, ms) {
         wps.splice(i+1,0,prep);
     }
 
-    if (play.link) {
+    if (play.link && !play.continued) {
         const pivot=play.link[1];
         if (pivot) wps.unshift({...spot(pivot.r,pivot.y),player:byNum(team,pivot.n),planned:true,fixed:true,loft:6});
         else if (pitch.holder && pitch.holder===wps[0].player) {
@@ -1434,6 +1443,13 @@ function animateMinute(sim, events, ms) {
     // Сходятся к передаче, затем контакт, затем самостоятельный полёт мяча.
     const direction = side === 'team1' ? 1 : -1;
     const keeper = foes.find(p => p.position === 'GK');
+    if (play.windup && !play.continued && keeper) {
+        const {at}=play.windup;
+        const step=Math.min((100-at.r)*.55,play.move?.type==='one-on-one'?5.8:at.r>89?3.4:1.9);
+        const y=50+clampv((at.y-50)*step/Math.max(1,100-at.r)+play.windup.lean,-3.4,3.4);
+        delete wps.at(-1).closeDown;
+        wps.at(-1).readyKeeper=track(wps.at(-1),keeper,spot(100-step,y));
+    }
     let strike = wps.findIndex(w => w.shot || w.goal || w.save || w.post || w.miss);
     if (strike >= 0 && end?.flight) {
         const flight = end.flight;
@@ -1527,7 +1543,7 @@ function animateMinute(sim, events, ms) {
 
     // Сейв и добивание относятся к одному повтору, даже на ускоренном просмотре.
     const followUp = play.move?.type === 'rebound' && pitch.lastLoose === play.move.loose;
-    if (!followUp) {
+    if (!followUp && !play.continued && !play.origin) {
         pitch.recording = [];
         recordFrame(pitch.holder);
     }
@@ -1651,8 +1667,9 @@ function animateMinute(sim, events, ms) {
                 highlightPlayer(w.receiver);
                 if (w.collect) {
                     recordFrame(w.receiver, w.bounce);
-                    if (w.pickup && (end.type === 'post' || end.xg >= .25)) {
-                        addMoment(sim, end, side, pitch.recording.slice());
+                    const attempt=play.origin?.end || end;
+                    if (w.pickup && (attempt.type === 'post' || attempt.xg >= .25)) {
+                        addMoment(sim, attempt, side, pitch.recording.slice());
                     }
                 }
                 return;
@@ -1685,7 +1702,7 @@ function animateMinute(sim, events, ms) {
                 }
             }
             if (w.save) {
-                if (play.loose?.side !== side) {
+                if (!play.spill && play.loose?.side !== side) {
                     standReaction(opp, 'cheer');
                     standReaction(side, 'sigh');
                 } else if (!fast) showBallTag('отскок');
@@ -1708,7 +1725,7 @@ function animateMinute(sim, events, ms) {
             recordFrame(pitch.holder);
             if (w.penaltySpot) cues.penalty?.();
             // Опасный момент без гола (сейв, мимо при большом xG) — в ленту с кнопкой повтора
-            if ((w.save || w.miss) && !play.loose && end && (end.xg >= 0.25 || String(end.type) === 'penalty-miss')) addMoment(sim, end, side, pitch.recording.slice());
+            if ((w.save || w.miss) && !play.loose && !play.spill && end && (end.xg >= 0.25 || String(end.type) === 'penalty-miss')) addMoment(sim, end, side, pitch.recording.slice());
             if (w.goal && end && end.cancelled) { cues.finish?.(); showCancelledGoal(sim, end, side); return; } // офсайд или VAR
             if (w.goal) {
                 const ev = goalEv || events.find(e => e.type === 'goal');

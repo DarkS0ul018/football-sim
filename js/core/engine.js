@@ -365,6 +365,27 @@ function strikeStyle(shooter, at, distance, opts) {
 
 // Намерение бьющего и исходная стойка вратаря общие для симуляции,
 // эфира и повтора. Координата y задана по ширине поля, высота в метрах.
+// На замахе сравниваем оба угла. Учитываем только тех, кто действительно
+// стоит между мячом и воротами, в координатах атакующей команды.
+function readGoal(shooter, keeper, at, block, initial, sense) {
+    const lane = aim => {
+        const dy = aim-at.y, length = Math.max(.1,100-at.r);
+        const gap = (r,y) => Math.abs(at.y + dy*(r-at.r)/length - y)*.68;
+        const depth = shooter.side==='team1' ? keeper.x : 100-keeper.x;
+        const gloves = depth>at.r ? clamp(1-gap(depth,keeper.y)/3.4,0,1) : 0;
+        let cover=0, player=null;
+        for(const [p,q] of block) {
+            if(p.position==='GK' || q.r<=at.r || q.r>=100) continue;
+            const reach=clamp(1-gap(q.r,q.y)/(1.1+(q.r-at.r)*.055),0,1);
+            if(reach>cover) { cover=reach; player=p; }
+        }
+        return {aim, danger:cover+gloves*.85, cover, player};
+    };
+    const first=lane(initial), other=lane(100-initial);
+    const cost=clamp(.32-sense.focus*.21+sense.pressure*.13-skillEdge(shooter,'sho')*.01,.07,.5);
+    return first.danger-other.danger>cost ? other : first;
+}
+
 function strikePlan(shooter, keeper, at, opts = {}) {
     const {header,duel,weak,direct,rushed,wet} = opts;
     const technique = skillEdge(shooter, header ? 'hea' : 'sho');
@@ -377,14 +398,14 @@ function strikePlan(shooter, keeper, at, opts = {}) {
     const sign = far ? -flank : flank;
     const basePace = {header:15, chip:14, curl:22, placed:20, lowDrive:25, power:28, volley:24}[style];
     const pace = clamp(basePace + technique * .32 + (Math.random() - .5) * 5 - (weak ? 2 : 0), 11, 33);
-    const aim = 50 + sign * clamp(.5 + Math.random() * (chip ? 2.4 : 4.1)
+    const aim = opts.lane?.aim ?? 50 + sign * clamp(.5 + Math.random() * (chip ? 2.4 : 4.1)
         + (curl || style === 'placed' ? .6 : 0), .5, 5.1);
     const height = low ? .08 + Math.random() * .28 : chip ? .65 + Math.random() * .8
         : Math.random() < (direct ? .78 : curl ? .66 : close ? .22 : .39) ? 1.35 + Math.random() * .94 : .12 + Math.random() * .9;
     const loft = chip ? 18 : direct ? 15 : low ? .28 : header ? 1 : curl ? 7 : Math.min(5,distance * .15);
     const reflex = skillEdge(keeper, close ? 'out' : 'ref') + (effRating(keeper) - 78) * .32;
     const advance = Math.min(Math.max(0, (100 - at.r) * .55), duel ? 5.8 : close ? 3.4 : 1.9);
-    const setY = 50 + clamp((at.y - 50) * advance / Math.max(1, 100 - at.r), -3.4, 3.4);
+    const setY = opts.lane ? clamp(keeper.y,45,55) : 50 + clamp((at.y - 50) * advance / Math.max(1, 100 - at.r), -3.4, 3.4);
     const setR = 100 - advance;
     const fraction = (setR - at.r) / Math.max(.01, 100 - at.r);
     const contactY = at.y + (aim - at.y) * fraction;
@@ -918,10 +939,30 @@ class MatchSimulation {
         return defense;
     }
 
+    // Учитываем время и усталость один раз после последнего касания.
+    completePlay() {
+        this.lastPlay=this.play;
+        return this.pendingTouch || this.pendingShot || this.pendingSpill || this.pendingRestart || this.pendingRebound
+            ? this.newEvents : this.finishMinute();
+    }
+
     // Стандарты и добивания продолжают минуту, в которой начался розыгрыш.
     step() {
         this.newEvents = [];
         if (this.isOver) return this.newEvents;
+        if (this.pendingShot) {
+            const {side,chain,at,counter,context,approach}=this.pendingShot;
+            this.pendingShot=null;
+            this.shot(side,'open',chain,at,false,counter,null,approach.move,{...context,approach});
+            return this.completePlay();
+        }
+        if (this.pendingSpill) {
+            const {origin,shooter}=this.pendingSpill;
+            this.pendingSpill=null;
+            this.play={side:origin.side,kind:'pickup',chain:[],points:[],end:null,origin};
+            if(!this.looseBall(origin,shooter,this.play)) this.nextPossession=otherSide(origin.side);
+            return this.completePlay();
+        }
         // Отскок остаётся частью текущей минуты. До добивания нет паузы на замены.
         if (this.pendingRebound) {
             const loose = this.pendingRebound;
@@ -933,8 +974,7 @@ class MatchSimulation {
                 this.shot(loose.side, 'rebound', [player], at, false, false, null, {
                     type: 'rebound', route: [{ ...at, n: player.number }], loose
                 });
-                this.lastPlay = this.play;
-                return this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
+                return this.completePlay();
             }
             // Например, игрока заменили вручную в паузе между сейвом и отскоком.
             this.play = null;
@@ -951,8 +991,7 @@ class MatchSimulation {
             else if (restart.type === 'goal-kick') this.takeGoalKick(restart);
             else if (restart.type === 'throw-in') this.takeThrow(restart);
             else if (restart.type === 'penalty') this.penaltyKick(restart);
-            this.lastPlay = this.play;
-            return this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
+            return this.completePlay();
         }
         // Открывание и первый пас ещё не определяют исход атаки. После
         // приёма заново выбираем продолжение, не начисляя вторую минуту.
@@ -1016,6 +1055,8 @@ class MatchSimulation {
                 const play = this.startPlay(this.attackingSide,'attack',[ready],at);
                 this.winChallenge(play,ready,guard,at);
             }
+        } else if (continuation?.intent && prior && this.recheckLane(this.attackingSide,prior,continuation)) {
+            this.positionalPlay(this.attackingSide,continuation,continuation.forward);
         } else if (attack && read && isRealistic() && !continuation && prior && prior.r<46 && !this.lastPlay?.press) {
             // Сначала выйти из обороны. Перехват отменяет дальнейший план.
             if (!this.positionalPlay(this.attackingSide,null,true)) this.playAttack(this.attackingSide);
@@ -1047,14 +1088,13 @@ class MatchSimulation {
             this.stats.quickPasses[side]++;
             if (!move?.lost && !build?.at(-1)?.interception && !this.play.control?.lost) this.stats.quickCompleted[side]++;
         }
-        if (!this.play.end && !this.pendingTouch) this.continuePossession(this.play,side==='team1' ? p1 : 1-p1);
+        if (!this.play.end && !this.pendingTouch && !this.pendingShot) this.continuePossession(this.play,side==='team1' ? p1 : 1-p1);
         if (this.play.end?.type === 'tackle' && !this.play.out && !this.pendingRestart) {
             this.planChallenge(this.play);
             this.counterpress(this.play);
         }
         this.connectPlay(this.play,prior);
-        this.lastPlay = this.play;
-        return this.pendingTouch || this.pendingRestart || this.pendingRebound ? this.newEvents : this.finishMinute();
+        return this.completePlay();
     }
 
     finishMinute() {
@@ -1316,7 +1356,20 @@ class MatchSimulation {
         return best;
     }
 
-    outlet(side, from, field, incoming,forward=false) {
+    recheckLane(side,from,plan) {
+        const {intent}=plan;
+        const holder=this.sides[side].onPitch.find(p=>p.number===from.n);
+        const sense=this.fieldRead?.players.get(holder)?.sense;
+        if (!sense || !this.sides[side].onPitch.some(p=>p.number===intent.n)) return false;
+        const {block}=this.blockAtContact(side,from);
+        const distance=Math.hypot(intent.r-from.r,(intent.y-from.y)*.66);
+        const cut=passWindow(from,intent,block,intent.pace,distance>25);
+        if (!cut || cut.margin<.09 || passingView(sense,from,intent)+sense.focus<.86) return false;
+        plan.closedBy=cut.player.number;
+        return true;
+    }
+
+    outlet(side, from, field, incoming,forward=false, plan=null, preview=false) {
         const opponent = this.sides[otherSide(side)], team = this.sides[side];
         const {line,block} = this.blockAtContact(side,from);
         const dist = (a,b) => Math.hypot(a.r - b.r, (a.y - b.y) * .66);
@@ -1376,11 +1429,23 @@ class MatchSimulation {
         }
         // Сравниваем коридоры лучших вариантов с учётом времени на перехват.
         options.sort((a,b) => b.score - a.score);
-        const shortlist = options.slice(0,5);
+        const closed=plan?.closedBy!=null;
+        const shortlist = closed ? options.filter(o=>o.to.n!==plan.intent.n) : options.slice(0,5);
         for (const option of shortlist) {
             const pace = clamp(10 + option.distance * .25 + skill * .09, 10, 25);
+            option.pace=pace;
             option.cut = passWindow(from,option.to,block,pace,option.distance > 25);
             if (option.cut) option.score -= 5 + option.cut.margin * 1.4;
+            else if (!closed && plan?.intent?.n===option.to.n) option.score+=4;
+        }
+        if (preview) {
+            const open=shortlist.find(o=>!o.cut && o.space>3);
+            return open && {...open.to,pace:open.pace};
+        }
+        if (closed) {
+            const safe=shortlist.filter(o=>!o.cut && o.space>2.5 && o.view>.35);
+            if (!safe.length) return {from,carry:true};
+            shortlist.splice(0,shortlist.length,...safe.slice(0,4));
         }
         if (!shortlist.length) return null;
         const choice = weightedPick(shortlist, opt => Math.exp(opt.score / clamp(3.3 - skill * .09+1.6*sense.fatigue,1.5,6)));
@@ -1388,7 +1453,9 @@ class MatchSimulation {
         const risk = choice.cut ? clamp(.15 + choice.cut.margin * .06 + (pressed ? .1 : 0) - skill * .009,.04,.62) : 0;
         // Прессинг вплотную: ближний может накрыть пас в момент удара,
         // даже если за его спиной коридор был свободен.
-        const release = incoming && planRelease(holder,incoming,from,choice.to,pressed,['rain','storm'].includes(this.weather));
+        const release = closed ? {action:gap<4?'shield':choice.to.r<from.r?'turn':'bodyFeint',
+            sign:choice.to.y>=from.y?1:-1} :
+            incoming && planRelease(holder,incoming,from,choice.to,pressed,['rain','storm'].includes(this.weather));
         if (release?.action === 'shield' && marker) release.sign = marker.y <= from.y ? 1 : -1;
         const quick = release?.action === 'quick';
         const smother = pressed ? clamp(.12 - gap * .009 + (skillEdge(near,'tck') - skill) * .006,.01,.26) : 0;
@@ -1398,6 +1465,7 @@ class MatchSimulation {
             : choice.cut && Math.random() < interceptRisk ? choice.cut : null;
         const support = shortlist.find(opt => opt.to.n !== choice.to.n && dist(opt.to,choice.to) > 9)?.to;
         return {from, release, to:choice.to, space:choice.space, switchPlay:choice.change, marker, cover, support,
+            cancelled:closed ? {receiver:plan.intent.n,by:plan.closedBy} : null,
             error,view:choice.view,reaction:sense.reaction,
             interception:interception && {n:interception.player.number,...interception.at}};
     }
@@ -1413,8 +1481,22 @@ class MatchSimulation {
         const combine = !continuation && (forward || Math.random() < (team.style === 'possession' ? .85 : .45));
         const count = combine && !this.fieldRead ? 2 : 1;
         for (let i=0; i<count; i++) {
-            const leg = this.outlet(side,points.at(-1),field,points.at(-2) || continuation?.incoming,forward);
+            const leg = this.outlet(side,points.at(-1),field,points.at(-2) || continuation?.incoming,forward,continuation);
             if (!leg) break;
+            if (leg.carry) {
+                // Нет свободной линии. Укрыть мяч и уйти в сторону от опеки.
+                const from=leg.from, {block}=this.blockAtContact(side,from);
+                const escapes=[-1,1].map(sign=>{
+                    const to={r:clamp(from.r-1,2,97),y:clamp(from.y+sign*4,3,97)};
+                    const space=Math.min(...[...block.values()].map(q=>Math.hypot(q.r-to.r,(q.y-to.y)*.66)));
+                    return {from,to,space,sign};
+                });
+                const escape=escapes.sort((a,b)=>b.space-a.space)[0];
+                const play=this.startPlay(side,'keep',[start],escape.to);
+                play.escape=escape;
+                this.nextPossession=side;
+                return true;
+            }
             legs.push(leg);
             if (leg.interception) break;
             points.push(leg.to);
@@ -1440,7 +1522,12 @@ class MatchSimulation {
         }
         if (!play.end) {
             play.progression = last.to.r - points[0].r;
-            if (combine && this.fieldRead) this.pendingTouch={side,forward,incoming:last.from};
+            if (combine && this.fieldRead) {
+                // Намечаем продолжение до приёма. Прогноз не записывает пас
+                // в протокол и не разыгрывает вероятность перехвата.
+                const intent=this.outlet(side,last.to,field,last.from,forward,null,true);
+                this.pendingTouch={side,forward,incoming:last.from,intent};
+            }
             if (legs.some(l => l.escaped) || play.progression > 14) this.nextPossession = side;
         }
         return true;
@@ -1894,7 +1981,12 @@ class MatchSimulation {
 
     // Направление после контакта зависит от входящего удара и места встречи.
     // Дистанция до точки подбора считается в одном масштабе по обеим осям.
-    looseBall(play, shooter) {
+    looseBall(play, shooter, pickup=null) {
+        if (!pickup && this.fieldRead && isRealistic()) {
+            play.spill=true;
+            this.pendingSpill={origin:play,shooter};
+            return true;
+        }
         const { side, end } = play;
         const { contact, at } = end;
         const cleared = end.type === 'cleared';
@@ -1908,9 +2000,20 @@ class MatchSimulation {
             : incidence * .35 + flank * (.25 + Math.random() * (blocked ? 1.12 : .74));
         const r = clamp(contact.r - distance * Math.cos(angle), 2, 98);
         const y = clamp(contact.y + distance * Math.sin(angle) / .66, 2, 98);
-        const defense = this.defensiveBlock(otherSide(side), at.r, at.y, play.kind === 'counter').block;
+        const defense = pickup ? null : this.defensiveBlock(otherSide(side), at.r, at.y, play.kind === 'counter').block;
         const reach = p => {
             const attack = p.side === side;
+            const speed = clamp(6.7 + skillEdge(p,'pac') * .12 + (effRating(p) - 75) * .03, 5, 8.8);
+            const recovery = p === shooter || (!attack && p.number === end.blocker) ? .36 : 0;
+            if (pickup) {
+                // После рикошета бегущий в другую сторону теряет время на торможение.
+                const dx=((side==='team1'?r:100-r)-p.x)*1.05, dy=(y-p.y)*.68;
+                const d=Math.hypot(dx,dy), vx=(p.vx||0)*1.05, vy=(p.vy||0)*.68;
+                const along=(vx*dx+vy*dy)/Math.max(.1,d);
+                const sense=this.fieldRead.players.get(p)?.sense || fieldSense(p);
+                const turn=clamp((Math.hypot(vx,vy)-along)*.016,0,.42);
+                return recovery+sense.reaction+turn+d/(speed*(1-sense.fatigue*.12)+clamp(along*.13,0,1.3));
+            }
             // К мячу ближе тот, кто уже сделал рывок в штрафную. Пасующий
             // остаётся на фланге, а опекун следует за своим игроком.
             const move = play.move;
@@ -1937,8 +2040,6 @@ class MatchSimulation {
             const depth = position?.r ?? (attack ? (p.position === 'FWD' ? 86 : follow ? 82 : 78)
                 : (p.position === 'DEF' ? 87 : 77));
             const lane = position?.y ?? (50 + (p.baseY - 50) * 0.52);
-            const speed = clamp(6.7 + skillEdge(p,'pac') * .12 + (effRating(p) - 75) * .03, 5, 8.8);
-            const recovery = p === shooter || (!attack && p.number === end.blocker) ? .36 : 0;
             const reaction = clamp(.27 - skillEdge(p,attack ? 'sho' : 'tck') * .009, .15,.41);
             return reaction + recovery + Math.hypot((depth - r) * 1.05, (lane - y) * .68) / speed + Math.random() * .21;
         };
@@ -1965,7 +2066,7 @@ class MatchSimulation {
             r >= 82 && Math.abs(y - 50) < 20 && (!blocked || Math.random() < .36);
         const loose = { r, y, player: first.number, side: first.side, contact, followUp, rival,
             bounce: clamp(distance * .85 + contact.height * .18, 3, 12) };
-        play.loose = loose;
+        (pickup || play).loose = loose;
         if (followUp) this.pendingRebound = loose;
         else this.nextPossession = first.side;
         return true;
@@ -2354,10 +2455,25 @@ class MatchSimulation {
     shot(side, kind, chain, at, header, counter = false, restart = null, move = null, context = {}) {
         const shooter = chain.at(-1);
         const passer = chain.at(-2) || context.creator || null;
-        const play = this.startPlay(side, restart ? restart.type : (counter ? 'counter' : 'attack'), chain, at, move,null,context.pass?.at);
+        const play = context.approach ? (this.play={...context.approach,continued:true})
+            : this.startPlay(side, restart ? restart.type : (counter ? 'counter' : 'attack'), chain, at, move,null,context.pass?.at);
         if (restart) play.restart = { ...restart, taker: passer.number };
         const opp = otherSide(side);
         const gk = this.goalkeeper(opp);
+        let lane;
+        if (context.approach) {
+            const {block}=this.blockAtContact(side,at,counter);
+            const sense=this.fieldRead.players.get(shooter)?.sense || fieldSense(shooter);
+            lane=readGoal(shooter,gk,at,block,play.windup.aim,sense);
+            context.cover={player:lane.player,reach:lane.cover};
+        } else if (this.fieldRead && isRealistic() && kind==='open' && !header && !move?.firstTime && !restart && !context.cover) {
+            const sign=(at.y<50?1:-1)*(Math.random()<.7?1:-1);
+            // Иногда вратарь читает разворот корпуса и делает шаг ещё до удара.
+            const early=Math.random()<clamp(.24+skillEdge(gk,'ref')*.018,.12,.43);
+            play.windup={aim:50+sign*(2+Math.random()*2.9),at,lean:early ? sign*1.35 : 0};
+            this.pendingShot={side,chain,at,counter,context,approach:play};
+            return;
+        }
         const duel = move?.type === 'one-on-one';
         const second = kind === 'rebound';
         const xg = clamp(shotXg(at.r, at.y, { header, counter: counter && !duel })
@@ -2373,10 +2489,14 @@ class MatchSimulation {
         const pressure = play.aerial?.pressure || 0;
         const technique = isRealistic() ? clamp((playerSkills(shooter)[sk] ?? shooter.rating)
             - shooter.rating - (header ? 1 : 2) - (strike?.weak ? 6 : 0) - pressure * 6, -12, 8) : 0;
-        const flight = strikePlan(shooter, gk, at, {header, duel, weak:strike?.weak, foot:strike?.foot,
+        const flight = strikePlan(shooter, gk, at, {lane,header, duel, weak:strike?.weak, foot:strike?.foot,
             volley:shotType.endsWith('-volley'), firstTime:move?.firstTime || second,
             rushed:!!move?.race || move?.control?.heavy || move?.control?.duel, wet:['rain','storm'].includes(this.weather)});
-        const obstruction = context.choice?.blocked!=null ? (context.choice.blocked-.48)*.24 : context.pass ? -.065 : 0;
+        if (lane) {
+            flight.originalAim=play.windup.aim;
+            flight.adjusted=flight.aim!==flight.originalAim;
+        }
+        const obstruction = lane ? (lane.cover-.48)*.24 : context.choice?.blocked!=null ? (context.choice.blocked-.48)*.24 : context.pass ? -.065 : 0;
         const blockChance = duel ? 0 : clamp((restart ? 0.16 : 0.26) + obstruction + (100 - at.r - 13) * 0.004
             + this.lineSkill(opp, 'DEF', 'tck') * 0.006 - (counter ? 0.06 : 0), 0.10, 0.43);
         const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005 + technique * 0.0035, 0.20, 0.57);
@@ -2397,7 +2517,7 @@ class MatchSimulation {
             const blocker = context.cover?.player || this.pickDefender(opp, at);
             play.end.blocker = blocker?.number;
             shotInfo.blocker = blocker?.number;
-            const r = at.r + Math.min(3.2, (99 - at.r) * .45);
+            const r = lane ? (side==='team1'?blocker.x:100-blocker.x) : at.r + Math.min(3.2, (99 - at.r) * .45);
             play.end.contact = { r, y: at.y + (flight.aim - at.y) * (r - at.r) / (100 - at.r), height: header ? 11 : 4 };
             this.log('block', side, `${shooter.name} бьёт — ${blocker ? blocker.name : 'защитник'} блокирует удар`, { player: shooter, blocker, xg });
             if (blocker && Math.random() < clamp(0.57 + (at.r - 83) * 0.016, 0.23, 0.77)) this.deflectShot(play, blocker, 'блокировки');
@@ -2410,13 +2530,13 @@ class MatchSimulation {
                 shotInfo.result = 'post';
                 play.end.type = 'post';
                 play.end.bar = flight.style !== 'lowDrive' && Math.random() < 0.3;
-                play.end.contact = { r: 99.2, y: play.end.bar ? 46 + Math.random() * 8 : Math.random() < .5 ? 44.4 : 55.6,
+                play.end.contact = { r: 99.2, y: play.end.bar ? flight.aim : flight.aim < 50 ? 44.4 : 55.6,
                     height: play.end.bar ? 19 : flight.height * 8 };
                 if (!this.looseBall(play, shooter)) this.nextPossession = opp;
                 this.log('post', side, `${play.end.bar ? 'Перекладина' : 'Штанга'}! ${shooter.name} был в сантиметрах от гола`, { player: shooter, xg });
             } else {
                 this.log('shot-off', side, `Удар мимо — ${shooter.name}`, { player: shooter, xg });
-                this.ballOut(play, { r: 100, y: at.y < 50 ? 35 : 65 }, side, 'удара мимо', shooter);
+                this.ballOut(play, { r: 100, y: flight.aim < 50 ? 41 : 59 }, side, 'удара мимо', shooter);
             }
             return;
         }
@@ -2589,8 +2709,9 @@ class MatchSimulation {
         if (play.move?.type === 'rebound' && this.lastPlay?.loose === play.move.loose) {
             const hit = play.move.loose.contact;
             const point = [null, hit.r, hit.y];
-            if (this.lastPlay.end.type !== 'save') point.push(this.lastPlay.end.blocker ?? 'post');
-            path.unshift(...touches(this.lastPlay), point);
+            const origin=this.lastPlay.origin || this.lastPlay;
+            if (origin.end.type !== 'save') point.push(origin.end.blocker ?? 'post');
+            path.unshift(...touches(origin), point);
         }
         this.log('goal', side, parts.join(' · '), { player: scorer, assister, xg, setPiece: delivery ? note : null, shotType, style, counter, path });
     }
@@ -2956,6 +3077,7 @@ class MatchSimulation {
 
     // События конца минуты обрабатываются до показа эпизода на поле.
     inAction(p) {
+        if (this.pendingShot || this.pendingSpill || this.pendingRebound) return true;
         const play = this.play;
         if (!play) return false;
         // Сейв и добивание записываются одним клипом. Между этими

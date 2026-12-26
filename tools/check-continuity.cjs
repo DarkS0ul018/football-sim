@@ -373,7 +373,7 @@ function playLive(fps,ms,change=false) {
         placeBall(receiver.x,receiver.y);
     };
     kickoff(sim.firstKick);
-    let frames=0,continuations=0,reads=0;
+    let frames=0,continuations=0,reads=0,changed=0,redirected=0,pickups=0;
     const trace=[];
     const scan=sim.readField.bind(sim);
     sim.readField=(...args)=>{reads++;scan(...args);};
@@ -381,9 +381,40 @@ function playLive(fps,ms,change=false) {
         if(sim.isOver)return;
         if(sim.periodKick) kickoff(sim.periodKick);
         const next=sim.pendingTouch,minute=sim.minute;
+        const shot=sim.pendingShot,spill=sim.pendingSpill,attempts=sim.shotLog.length;
+        const passes=shot && JSON.stringify(sim.passes[shot.side]);
         sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
         const events=sim.step();
         const play=sim.play;
+        if (sim.pendingShot) {
+            assert.equal(sim.shotLog.length,attempts);
+            assert.equal(play.end,null);
+        }
+        if (shot) {
+            assert.equal(sim.minute,minute);
+            assert.equal(sim.shotLog.length,attempts+1);
+            assert.equal(JSON.stringify(sim.passes[shot.side]),passes);
+            assert.equal(pitch.holder,shot.chain.at(-1));
+            assert.equal(play.end.shooter,pitch.holder.number);
+            assert.ok(dist(pitch.ball,{x:abs(play.side,shot.at.r),y:shot.at.y})<.2);
+            const f=play.end.flight;
+            assert.equal(f.originalAim,shot.approach.windup.aim);
+            if (f.adjusted) {changed++;assert.equal(f.aim,100-f.originalAim);}
+        }
+        if (spill) {
+            assert.equal(sim.minute,minute);
+            assert.equal(sim.shotLog.length,attempts);
+            assert.equal(play.origin,spill.origin);
+            assert.equal(play.loose.contact,spill.origin.end.contact);
+            assert.ok(sim.sides[play.loose.side].onPitch.some(p=>p.number===play.loose.player));
+            pickups++;
+        }
+        if (next?.closedBy!=null) {
+            const leg=play.build?.[0];
+            assert.ok(play.escape || leg?.cancelled);
+            assert.notEqual(leg?.to.n,next.intent.n);
+            redirected++;
+        }
         if(next) {
             assert.equal(sim.minute,minute);
             assert.equal(play.side,next.side);
@@ -391,7 +422,8 @@ function playLive(fps,ms,change=false) {
             continuations++;
         }
         assert.ok(!play.build || play.build.length===1);
-        trace.push([sim.minute,play.side,play.chain,play.end?.type]);
+        trace.push([sim.minute,play.side,play.chain,play.end?.type,play.end?.flight?.aim,play.loose?.side,
+            play.loose?.player,play.build?.[0]?.cancelled?.receiver]);
         const plan=animateMinute(sim,events,ms);
         assert.ok(plan?.total>0);
     }
@@ -406,7 +438,8 @@ function playLive(fps,ms,change=false) {
     assert.ok(continuations>5 && reads>trace.length*3);
     assert.equal(sim.possessionTicks.team1+sim.possessionTicks.team2,sim.minute+
         sim.events.filter(e=>e.type==='stoppage').reduce((n,e)=>n+e.added,0));
-    console.log('PASS live clock',{fps,frames,reads,continuations,steps:trace.length});
+    assert.ok(changed && redirected && pickups);
+    console.log('PASS live clock',{fps,frames,reads,continuations,changed,redirected,pickups,steps:trace.length});
     return trace;
 }
 // Скорость реакции учитывается в шагах поля, а не в кадрах монитора.
@@ -423,6 +456,30 @@ function playLive(fps,ms,change=false) {
     sim.readField(ball,'team1',p,before.next+1);
     assert.equal(sim.fieldRead.holder,p);
     assert.ok(sim.fieldRead.players.get(p).sense.next>before.next+1);
+}
+// Тот же коридор сначала свободен, затем его закрывает защитник.
+for (const side of ['team1','team2']) {
+    const sim=fixture(false), opp=otherSide(side);
+    const [holder,receiver]=sim.sides[side].onPitch.filter(p=>p.position==='MID');
+    const back=sim.sides[opp].onPitch.find(p=>p.position==='DEF');
+    const keeper=sim.goalkeeper(opp);
+    const from={n:holder.number,r:50,y:50};
+    const plan={intent:{n:receiver.number,r:70,y:50,pace:15}};
+    for (const p of sim.sides[opp].onPitch) Object.assign(p,{x:abs(side,85),y:10});
+    Object.assign(holder,{x:50,y:50});
+    sim.readField(holder,side,holder);
+    assert.ok(!sim.recheckLane(side,from,plan));
+    Object.assign(back,{x:abs(side,60),y:50});
+    sim.readField(holder,side,holder);
+    assert.ok(sim.recheckLane(side,from,plan));
+    assert.equal(plan.closedBy,back.number);
+    const fallback=sim.outlet(side,from,[holder,receiver],null,false,plan);
+    assert.ok(fallback.carry && !fallback.to);
+    const at={r:85,y:50};
+    Object.assign(keeper,{x:abs(side,98),y:53.5});
+    assert.equal(readGoal(holder,keeper,at,new Map(),54,fieldSense(holder)).aim,46);
+    keeper.y=46.5;
+    assert.equal(readGoal(holder,keeper,at,new Map(),54,fieldSense(holder)).aim,54);
 }
 const baseline=playLive(60,500);
 for(const fps of [30,120])assert.deepEqual(playLive(fps,500),baseline);

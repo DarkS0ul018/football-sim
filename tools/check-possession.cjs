@@ -65,7 +65,8 @@ assert.ok(high.covered && high.switches && high.backs && high.cuts && high.escap
 const counts={builds:0, coverStops:0, outlets:0, pickUps:0, aerial:0, ground:0, kept:0, lost:0,
     diagonal:0,twoVsOne:0,threeVsTwo:0,pass:0,shoot:0,press:0,track:0,screen:0,delay:0,drawn:0};
 let last;
-for(let i=0;i<60;i++){
+// Подстраховка за прессингующим защитником встречается редко на выходах 3 в 2.
+for(let i=0;i<180;i++){
     const game=fixture();
     const seen={team1:0,team2:0};
     while(!game.isOver){
