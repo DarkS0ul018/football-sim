@@ -190,8 +190,8 @@ function renderWhatsNext() {
     const tile = HOME_CUPS.find(c => c.id === tileId);
     const opts = [];
     if (nationCup && mode !== 'duo') {
-        const next = st.teamType === 'worldcup' ? 'Чемпионат Европы и Кубок Америки' : 'Чемпионат мира';
-        opts.push({ id: 'nations', icon: '🌍', title: 'Продолжить цикл сборных', text: `Дальше — отбор и ${next}; чемпионаты чередуются, как в жизни` });
+        const next = HOME_SERIES_SUBS.nations;
+        opts.push({ id: 'nations', icon: '🌍', title: 'Продолжить цикл сборных', text: next });
     }
     if (st.euroCup === 'ucl' && mode !== 'duo') opts.push({ id: 'ucl', icon: '★', title: 'Лига чемпионов по сезонам', text: 'Отборочные стыки, общий этап, плей-офф — сезон за сезоном' });
     if (st.teamType === 'russia' && (st.originalMode || st.mode) === 'league' && mode !== 'duo')
@@ -209,9 +209,10 @@ function renderWhatsNext() {
         if (id === 'nations') {
             // Следующий турнир цикла — другой: после ЧМ — ЧЕ (а для Америки — Кубок Америки), после них — ЧМ
             const s = createSeries('nations', mode, user && confedOf(user) ? user : null);
-            const after = st.teamType === 'worldcup';
-            s.cycle = after ? 'euro' : 'wc';
-            s.year = after ? 2028 : 2030;
+            const index=({unl:1,euro:2,copa:3,worldcup:0})[st.teamType]??0;
+            s.year=[2027,2028,2028,2029][index];
+            startInternationalCycle(s,index);
+            if(st.nextDivisions) s.nextDivisions=st.nextDivisions;
             if (writeSeries(s)) openSeries();
         }
     });

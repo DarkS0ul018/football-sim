@@ -183,14 +183,14 @@ const QUALIFY_LABELS = { winner: 'Выход в плей-офф', runner: 'Вы�
 function renderGroupTables() {
     const format = getGroupFormat(state.settings.count);
     const q = getQualification();
-    const legend = `<div class="group-legend">
+    const legend = state.settings.qualRule || state.settings.nationsLeague ? `<div class="group-legend"><span>${escapeHtml(state.settings.qualRule || "Лига A · первые две сборные каждой группы выходят в 1/4 финала. Лиги B–D · победители повышаются. Переходные стыки рассчитываются автоматически.")}</span></div>` : `<div class="group-legend">
         <span><i class="qualify-dot winner"></i> выходят в плей-офф</span>
         ${format && format.thirds ? `<span><i class="qualify-dot third"></i> лучшие третьи (${format.thirds} из ${format.groups})</span>` : ''}
         <span class="group-legend-note">При равенстве очков: личные встречи → разница мячей → забитые</span>
     </div>`;
     $('content-area').innerHTML = legend + state.groups.map((group, idx) => `
         <div class="table-container">
-            <h4>Группа ${String.fromCharCode(65 + idx)}</h4>
+            <h4>Группа ${state.settings.nationsLeague?divisionLabel(idx):String.fromCharCode(65 + idx)}</h4>
             <table>
                 <tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>О</th><th>РМ</th><th class="col-form">Форма</th></tr>
                 ${sortGroup(group).map(t => `
@@ -425,7 +425,7 @@ function renderMatchesList(isPlayoff) {
         auto.className = 'btn-secondary';
         auto.style.marginBottom = '10px';
         auto.innerHTML = `🤖 Сыграть тур ${current} автоматически`;
-        auto.onclick = () => { autoSimulateAllRemainingMatches(m => m.matchday === current); renderDashboard(); };
+        auto.onclick = () => { autoSimulateAllRemainingMatches(m => m.matchday === current); renderDashboard(); animateSection($("content-area")); animateSection($("dashboard-matchday")); };
         list.appendChild(auto);
     }
     if (state.cup) list.insertAdjacentHTML('beforeend', cupPanelHtml());

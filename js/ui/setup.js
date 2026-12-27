@@ -39,7 +39,7 @@ function validateSettings() {
     const isPowerOfTwo = count >= 2 && (count & (count - 1)) === 0;
     if (count > maxTeams) error = `⚠️ Максимум ${maxTeams} команд для этого типа`;
     else if (mode === 'knockout' && !isPowerOfTwo) error = '⚠️ Сразу плей-офф: нужно 4, 8, 16 или 32 команды';
-    else if (mode === 'groups' && !getGroupFormat(count)) error = '⚠️ Для групп: 8, 12, 16, 24 или 32 команды';
+    else if (mode === 'groups' && !getGroupFormat(count)) error = '⚠️ Для групп: 8, 12, 16, 24, 32 или 48 команд';
     else if (mode === 'league' && (count < 4 || count % 2)) error = '⚠️ Для лиги нужно чётное число команд';
 
     warning.style.display = error ? 'block' : 'none';
@@ -246,15 +246,15 @@ function bindHallLeaders(root, data) {
     }
 }
 
-function hallRanking(data, tab) {
+function hallRanking(data, tab, emojis = {}) {
     const row = (left, right) => `<div class="hall-row"><span>${left}</span><b>${right}</b></div>`;
     const list = (items, unit) => items?.length ? items.map((x, i) =>
         row(`${i + 1}. ${escapeHtml(x.text)} <small class="muted">${escapeHtml(x.where || '')}</small>`, `${Number(x.value)} ${unit}`)).join('')
         : '<p class="archive-empty">Нет записей по этим фильтрам.</p>';
     if (tab === 'titles') {
-        const titles = Object.entries(data.titles || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+        const titles = Object.entries(data.titles || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"));
         const groups = Object.entries(data.byCompetition || {});
-        return `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${archiveTeamLabel({ name, emoji: hall.emojis?.[name] || '' })}`, Number(n))).join('')}
+        return `<h4>Больше всего титулов</h4>${titles.map(([name, n], i) => row(`${i + 1}. ${archiveTeamLabel({ name, emoji: emojis[name] || '' })}`, Number(n))).join('')}
             ${titles.length ? '' : '<p class="archive-empty">Титулы появятся после первого завершённого турнира.</p>'}
             ${groups.length ? '<h4>По турнирам</h4>' + groups.map(([comp, teams]) => {
                 const best = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, n]) => `${escapeHtml(name)} ${Number(n)}`).join(', ');
@@ -297,7 +297,7 @@ function renderHall() {
         <span class="competition-mark" aria-hidden="true">${homeCompetitionMark(selected.brand)}</span>
         <b>${escapeHtml(selected.title)} · ${hallHistoryFilters.season ? escapeHtml(selected.season.label) : 'Все сезоны'}</b></div>` : '';
     const ranking = hallTab !== 'recent' && archiveTotals(hall, shown, hallHistoryFilters);
-    const body = ranking ? hallRanking(ranking, hallTab) :
+    const body = ranking ? hallRanking(ranking, hallTab, hall.emojis) :
         shown.length ? `<div class="archive-list">${shown.map(record => `
             <details class="archive-entry" data-brand="${record.brand}">
                 <summary>${archiveRecordHeading(record)}

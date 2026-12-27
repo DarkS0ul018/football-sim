@@ -1,11 +1,11 @@
 // При каждом выпуске меняем версию. Новые файлы устанавливаются отдельно от работающей игры.
-const CACHE = 'football-sim-v45';
+const CACHE = 'football-sim-v46';
 const RUNTIME_CACHE = CACHE + '-runtime';
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
 const ASSETS = ['assets/offline.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
     'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'assets/stadium-tunnel.jpg',
-    'assets/competitions/fnl.svg', ...['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
+    'assets/competitions/fnl.svg','assets/competitions/unl.svg', ...['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
         'rpl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra'].map(id => `assets/competitions/${id}.png`)];
 
 self.addEventListener('install', event => {

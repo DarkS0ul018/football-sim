@@ -109,13 +109,14 @@ function qualificationOutcome(match, winner) {
     }
     if (config.seriesType === 'rpl' && config.seriesPhase === 'cupQual') return 'выходит в Кубок России';
     if (config.seriesType === 'euro') return 'выходит в основной этап Лиги чемпионов';
+    if (config.qualOutcome) return config.qualOutcome;
     if (config.seriesType === 'nations') return config.teamType === 'euro' ? 'выходит на чемпионат Европы' : 'выходит на чемпионат мира';
     return 'проходит отбор';
 }
 
 function hasThirdPlaceMatch(config = state.settings) {
     return !config.stageOnly && (config.originalMode || config.mode) === 'groups'
-        && ['worldcup', 'copa'].includes(config.teamType);
+        && ['worldcup', 'copa', 'unl'].includes(config.teamType);
 }
 
 function isTournamentDecider() {
@@ -224,7 +225,7 @@ function createGroups(presetGroups = null) {
     state.matches = [];
     let id = 0;
     state.groups.forEach((group, gi) => {
-        const letter = String.fromCharCode(65 + gi);
+        const letter = state.settings.nationsLeague ? divisionLabel(gi) : String.fromCharCode(65 + gi);
         roundRobinRounds(group, state.settings.groupLegs).forEach((pairs, r) => {
             pairs.forEach(([home, away]) => {
                 const m = new Match(id++, home, away, 1, 'group', `Группа ${letter} · тур ${r + 1}`, 0);
@@ -241,7 +242,15 @@ function createLeague() {
     state.groups = [[...state.teams]];
     state.matches = [];
     let id = 0;
-    roundRobinRounds(state.teams, state.settings.groupLegs).forEach((pairs, r) => {
+    // Случайная сетка первого круга, затем зеркальные ответные встречи.
+    // Если есть прошлый календарь, подбираем старт без повторения его пар.
+    const pairKey = ([a,b]) => [a.name,b.name].sort().join('|');
+    const old = new Set(state.settings.previousOpening || []);
+    const rounds = roundRobinRounds(shuffle([...state.teams]), 1);
+    const fresh = rounds.findIndex(pairs=>pairs.every(pair=>!old.has(pairKey(pair))));
+    if (fresh>0) rounds.push(...rounds.splice(0,fresh));
+    if (state.settings.groupLegs===2) rounds.push(...rounds.map(pairs=>pairs.map(([a,b])=>[b,a])));
+    rounds.forEach((pairs, r) => {
         pairs.forEach(([home, away]) => {
             const m = new Match(id++, home, away, 1, 'group', `Тур ${r + 1}`, 0);
             m.matchday = r + 1;
@@ -277,7 +286,7 @@ function createKnockoutRound(teams, pairs = null, title = null) {
     const roundName = title || stageLabel || (state.settings.pairsTitle && state.settings.presetPairs && !state.tournamentHistory.length ? state.settings.pairsTitle : getRoundName(count));
     const roundIndex = stageLabel ? -1 : getRoundIndex(count);
     const isFinal = count === 2 && !state.settings.stageOnly;
-    const legs = isFinal ? 1 : state.settings.playoffLegs;
+    const legs = state.settings.nationsLeague ? (count===8?2:1) : isFinal ? 1 : state.settings.playoffLegs;
 
     // Как на ЧМ и ЧЕ: перед полуфиналами накопленные жёлтые сгорают (дисквалификации остаются)
     if (roundIndex === 2 && state.squads) {
@@ -309,6 +318,7 @@ function getGroupFormat(count) {
 
 // Кто проходит дальше: { [teamId]: 'winner' | 'runner' | 'third' }
 function getQualification() {
+    if (state.settings.qualRule || state.settings.nationsLeague) return internationalPlaces();
     const format = getGroupFormat(state.settings.count) || { thirds: 0 };
     const result = {};
     const thirds = [];
@@ -425,6 +435,7 @@ function nationPlayoffPairs(groups, qualification, type) {
 
 // Посев: победители групп играют с вторыми/третьими местами, команды из одной группы по возможности не встречаются
 function createPlayoffPairsFromGroups() {
+    if (state.settings.nationsLeague) return nationsQuarterFinals();
     const groups = state.groups.map(g => sortGroup([...g]));
     const groupOf = new Map();
     state.groups.forEach((g, i) => g.forEach(t => groupOf.set(t.id, i)));

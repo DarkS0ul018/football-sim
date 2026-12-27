@@ -10,7 +10,10 @@
 const SERIES_TYPES = {
     rpl: { title: 'РПЛ: сезон по календарю', icon: '🏟️' },
     euro: { title: 'Лига чемпионов по сезонам', icon: '★' },
-    nations: { title: 'Сборные: ЧЕ и ЧМ по сезонам', icon: '🌍' },
+    unl: { title: 'Лига наций УЕФА', icon: '🏳️' },
+    euros: { title: 'Чемпионат Европы с отбором', icon: '⭐' },
+    worlds: { title: 'Чемпионат мира с отбором', icon: '🌍' },
+    nations: { title: 'Все турниры сборных', icon: '🌍' },
     copa: { title: 'Кубок Америки по сезонам', icon: '🌎' },
     eng: { title: 'Чемпионат Англии', icon: '🏴' },
     esp: { title: 'Чемпионат Испании', icon: '🇪🇸' },
@@ -19,17 +22,7 @@ const SERIES_TYPES = {
     fra: { title: 'Чемпионат Франции', icon: '🇫🇷' }
 };
 
-const CONFEDS = {
-    UEFA: ['Германия', 'Франция', 'Испания', 'Англия', 'Португалия', 'Нидерланды', 'Италия', 'Бельгия', 'Хорватия', 'Швейцария',
-        'Дания', 'Австрия', 'Турция', 'Норвегия', 'Сербия', 'Россия', 'Польша', 'Чехия', 'Шотландия', 'Венгрия', 'Грузия', 'Словакия',
-        'Словения', 'Румыния', 'Албания', 'Швеция', 'Греция', 'Уэльс', 'Ирландия', 'Босния и Герцеговина', 'Северная Ирландия',
-        'Финляндия', 'Израиль', 'Исландия', 'Северная Македония', 'Черногория', 'Болгария', 'Армения', 'Казахстан'],
-    CONMEBOL: ['Аргентина', 'Бразилия', 'Уругвай', 'Колумбия', 'Эквадор', 'Парагвай', 'Чили', 'Венесуэла', 'Перу', 'Боливия'],
-    CONCACAF: ['Мексика', 'США', 'Канада', 'Панама', 'Коста-Рика', 'Ямайка', 'Гондурас'],
-    AFC: ['Япония', 'Южная Корея', 'Иран', 'Австралия', 'Саудовская Аравия', 'Катар', 'Узбекистан', 'Ирак', 'Иордания'],
-    CAF: ['Марокко', 'Сенегал', "Кот-д'Ивуар", 'Нигерия', 'Египет', 'Алжир', 'Тунис', 'Камерун', 'Гана', 'ЮАР', 'Мали'],
-    OFC: ['Новая Зеландия']
-};
+const CONFEDS = INTERNATIONAL_ZONES;
 const CONFED_NAMES = { UEFA: 'Европа', CONMEBOL: 'Южная Америка', CONCACAF: 'Северная и Центральная Америка', AFC: 'Азия', CAF: 'Африка', OFC: 'Океания' };
 
 function confedMembers(c) {
@@ -180,6 +173,10 @@ function createSeries(type, gameMode, userTeam = null) {
     } else if (TOP5_LEAGUES[type]) {
         s.leagueTeams = [...TOP5_LEAGUES[type].teams];
         s.phase = 'league';
+    } else if (['nations','worlds','euros','unl'].includes(type)) {
+        s.calendar = type==='nations' ? ['unl','euro','copa','unl','wc'] : [({worlds:'wc',euros:'euro',unl:'unl'})[type]];
+        s.year = ({worlds:2030,euros:2028})[type] || 2027;
+        startInternationalCycle(s,0);
     } else if (type === 'copa') {
         s.year = 2028;
         s.phase = 'cup';
@@ -197,12 +194,15 @@ function seriesUserLeague(s) {
 }
 
 function cycleTitle(s) {
+    if (s.cycle==='unl') return 'Лига наций УЕФА '+(s.year-1)+'/'+String(s.year).slice(-2);
+    if (s.cycle==='copa') return 'Кубок Америки '+s.year;
     if (s.cycle === 'euro') return `Чемпионат Европы ${s.year}`;
     return `Чемпионат мира ${s.year}`;
 }
 
 // Подпись текущего этапа
 function seriesStageLabel(s) {
+    if (s.calendar) return internationalLabel(s);
     if (s.type === 'rpl') {
         const league = seriesUserLeague(s) === 'fnl' ? 'Первая лига' : 'РПЛ';
         if (s.phase === 'eurocup') return `Сезон ${s.season}: ${(EURO_CUPS[s.euroKind] || EURO_CUPS.ucl).title.replace(/^[^А-Яа-я]+/, '')}`;
@@ -235,12 +235,13 @@ function seriesStage(s) {
         return { names, title, user, settings: { ...base, ...settings, count: names.length, gameMode: user ? s.gameMode : 'simulator', seriesTitle: title } };
     };
 
+    if (s.calendar) return internationalStage(s,make);
     if (TOP5_LEAGUES[s.type]) {
         const league = TOP5_LEAGUES[s.type];
         const available = new Set(getTeamsData('world').names);
         const names = league.teams.map(shownNameOf).filter(n => available.has(n));
         return make(names, { mode: 'league', teamType: 'world', groupLegs: 2, playoffLegs: 1,
-            leagueCode: s.type, title: league.title }, `${league.title} · сезон ${s.season}`);
+            previousOpening:s.previousOpening, leagueCode: s.type, title: league.title }, `${league.title} · сезон ${s.season}`);
     }
 
     if (s.type === 'rpl') {
@@ -296,7 +297,7 @@ function seriesStage(s) {
 
     // Кубок Америки идёт отдельной серией с собственной историей сезонов.
     if (s.type === 'copa') {
-        const names = NATION_CUPS.copa.names.filter(n => NATIONS[n]);
+        const names = copaParticipants(s);
         return make(names, { mode: 'groups', teamType: 'copa', presetGroups: seedGroups(names, 4), groupLegs: 1, playoffLegs: 1 }, `Кубок Америки ${s.year}`);
     }
     if (s.phase === 'qual') {
@@ -416,6 +417,9 @@ function stateCupRanking() {
 function seriesFinishStage(s) {
     const lines = [];
     const add = (icon, text) => lines.push({ icon, text });
+    if (s.calendar) return finishInternationalStage(s);
+    if (TOP5_LEAGUES[s.type]) s.previousOpening=state.matches.filter(m=>m.matchday===1)
+        .map(m=>[m.team1.name,m.team2.name].sort().join('|'));
 
     if (TOP5_LEAGUES[s.type]) {
         const league = TOP5_LEAGUES[s.type], table = sortGroup([...state.teams]);
@@ -642,6 +646,12 @@ function userResultText() {
 // ===== Хранение серии в слоте =====
 function readSeries(id = currentSlotId) {
     const slot = readSlot(id);
+    // У старой серии не меняем текущую сетку или список уже прошедших отбор.
+    const s = slot?.series;
+    if (s?.type === 'nations' && !s.calendar && !slot.tournament && s.phase === 'qual') {
+        s.calendar = ['unl','euro','copa','unl','wc'];
+        startInternationalCycle(s, s.cycle === 'euro' ? 1 : 4);
+    }
     return slot && slot.series ? slot.series : null;
 }
 

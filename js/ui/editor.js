@@ -13,7 +13,7 @@ function openEditor() {
 
 // В каких турнирах сборных играет страна (метки в списке)
 function nationCupTags(name) {
-    const short = { euro: 'ЧЕ', worldcup: 'ЧМ', copa: 'КА' };
+    const short = { euro: 'ЧЕ', worldcup: 'ЧМ', copa: 'КА', unl:'ЛН' };
     return Object.entries(NATION_CUPS).filter(([, c]) => c.names.includes(name)).map(([k]) => short[k]);
 }
 
@@ -178,7 +178,7 @@ function renderEditorForm() {
                 </label>`).join('')}
         </div>
         <div class="muted editor-hint">По одному игроку на строку. Первые в каждой линии выходят в старт: 1 вратарь, 4 защитника, 4 полузащитника, 2 нападающих.
-            Формат строки: «номер. Имя (рейтинг)», например «19. Ламин Ямаль (94)». Номер и рейтинг можно менять у любого игрока; без них они считаются сами.</div>
+            Формат строки: «номер. Имя (рейтинг)», например «19. Ламин Ямаль (94)». Рейтинг связанного игрока меняется и в клубе, и в сборной. Номера и позиции задаются отдельно. Изменения действуют с нового турнира.</div>
 
         <div id="ed-check" class="editor-check"></div>
 
@@ -200,7 +200,7 @@ function renderEditorForm() {
             squad[line] = $(`ed-${line}`).value.split('\n').map(s => s.trim()).filter(Boolean).map(s => {
                 const p = parsePlayerLine(s);
                 const was = rosterInfo[p.name];
-                if (p.rating && (ownRatings[p.name] != null || !was || p.rating !== was.rating) && p.rating !== STAR_RATINGS[p.name]) playerRatings[p.name] = p.rating;
+                if (p.rating && (ownRatings[p.name] != null || !was || p.rating !== was.rating)) playerRatings[p.name] = p.rating;
                 if (p.number && (ownNumbers[p.name] != null || !was || p.number !== was.number)) playerNumbers[p.name] = p.number;
                 return p.name;
             });
@@ -231,8 +231,7 @@ function renderEditorForm() {
                 const player = parsePlayerLine(raw);
                 const was = rosterInfo[player.name];
                 const hasOwnRating = player.rating != null
-                    && (ownRatings[player.name] != null || !was || player.rating !== was.rating)
-                    && player.rating !== STAR_RATINGS[player.name];
+                    && (ownRatings[player.name] != null || !was || player.rating !== was.rating);
                 playerRatings.push(hasOwnRating ? player.rating : (byName[player.name] ?? rating));
             });
         });
@@ -261,7 +260,7 @@ function renderEditorForm() {
         if (!national && d.year && !(Number(d.year) >= 1800 && Number(d.year) <= 2100)) check.errors.unshift('год основания: от 1800 до 2100');
         if (national) {
             if (!/^[A-ZА-ЯЁ]{2,4}$/.test(d.code || '')) check.errors.unshift('код на табло: 2–4 буквы, например ИСЛ');
-            if (!d.cups.length) check.warnings.push('сборная не участвует ни в одном турнире');
+            if (!d.cups.length && !confedOf(t.name)) check.warnings.push('сборная не участвует ни в одном турнире');
         }
         $('ed-check').innerHTML = check.errors.map(e => `<div class="err-line">⛔ ${e}</div>`).join('')
             + check.warnings.map(w => `<div class="warn-line">⚠️ ${w}</div>`).join('')
@@ -559,7 +558,7 @@ function nationFieldsHtml(t) {
         <div class="ed-cups">
             <div class="field-label">Участвует в турнирах</div>
             ${Object.entries(NATION_CUPS).map(([k, cup]) => `<label class="ed-cup-label">
-                <input type="checkbox" class="ed-cup" value="${k}" ${t.cups.includes(k) ? 'checked' : ''}>
+                <input type="checkbox" class="ed-cup" value="${k}" ${k==="unl"?"disabled":""} ${t.cups.includes(k) ? 'checked' : ''}>
                 ${cup.icon} ${cup.title} <span class="muted">(${cup.names.length} сейчас)</span></label>`).join('')}
         </div>
         <div class="editor-colors editor-kit">

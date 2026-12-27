@@ -93,6 +93,22 @@ body .primary-nav button.active, body .mobile-nav button.active {
 .broadcast .broadcast-team .crest img { filter: none; }
 .broadcast-replay .broadcast-replay-pitch .player { z-index: 12; }
 .broadcast-replay .broadcast-replay-pitch .ball { z-index: 14; }
+#watch-region {
+    display:grid;
+    text-align:left;
+    gap:.55rem;
+    margin:1rem auto;
+    max-width:32rem;
+    font-weight:700;
+}
+#watch-region select { width:100%; min-width:0; min-height:46px; }
+#watch-region small { font-weight:400; }
+[data-brand="unl"] { --competition-accent:#09b9a2; --competition-bg:#10284b; }
+@media (prefers-reduced-motion:no-preference) {
+    #btn-start-tournament:active,#btn-start-tournament-bottom:active,#btn-next-round:active {
+        transform:scale(.975);
+    }
+}
 
 /* Штаб тренера */
 .coach-layout { display: grid; gap: 16px; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); align-items: start; margin-bottom: 14px; }

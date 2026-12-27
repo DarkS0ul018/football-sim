@@ -9,12 +9,29 @@ function seriesTeamEmoji(name) {
 }
 
 // ----- Старт с главной -----
+function checkNationalPool(type) {
+    // В сериях размер сетки задан регламентом, скрытую команду нельзя молча заменить другой.
+    const needs=type==='worlds'||type==='nations'?Object.values(CONFEDS).flat():
+        type==='euros'?CONFEDS.UEFA:type==='unl'?UNL_GROUPS.flat():[];
+    const missing=needs.filter(n=>!NATIONS[shownNameOf(n)]);
+    if(missing.length) {
+        notify('Для отбора верните скрытые сборные в настройках. Отсутствуют ' + missing.slice(0,4).join(', '));
+        return false;
+    }
+    if(['nations','copa'].includes(type) && copaParticipants({}).length<NATION_CUPS.copa.count){
+        notify('Для Кубка Америки верните в настройках 16 сборных турнира.');
+        return false;
+    }
+    return true;
+}
 function openSeriesStart(type) {
+    if(!checkNationalPool(type))return;
     const t = SERIES_TYPES[type];
+    const national=['nations','copa','worlds','euros','unl'].includes(type);
     const text = {
         rpl: '16 клубов РПЛ и 18 клубов Первой лиги. Отбор худших мест Первой лиги в Кубок России, стыки, подъём и Суперкубок каждый сезон.',
         euro: 'Формат Лиги чемпионов: 36 клубов. 28 лучших остаются, 8 мест — через отборочные стыки, где играет и тройка РПЛ.',
-        nations: 'Отбор по континентам → стыки → чемпионат Европы или мира. Кубок Америки ведётся отдельно.',
+        nations: HOME_SERIES_SUBS.nations, worlds:HOME_SERIES_SUBS.worlds, euros:HOME_SERIES_SUBS.euros, unl:HOME_SERIES_SUBS.unl,
         copa: 'Отдельный цикл Кубка Америки с собственной историей; новый турнир каждые четыре года.',
         eng: 'Сезонная таблица английских клубов из базы игры · два круга.',
         esp: 'Сезонная таблица испанских клубов из базы игры · два круга.',
@@ -24,7 +41,7 @@ function openSeriesStart(type) {
     }[type];
     openHomeSheet(`${t.icon} ${t.title}`, [
         { icon: '📺', title: 'Смотреть серию', text, run: () => beginSeries(type, 'simulator', null) },
-        { icon: type === 'nations' ? '🎽' : '👔', title: type === 'nations' ? 'Играть за сборную' : 'Играть за клуб',
+        { icon: national ? '🎽' : '👔', title: national ? 'Играть за сборную' : 'Играть за клуб',
           text: 'Вы ведёте свою команду через все этапы', run: () => pickSeriesTeam(type) }
     ]);
 }
@@ -33,12 +50,15 @@ function seriesTeamPool(type) {
     if (type === 'rpl') return [...getTeamsData('russia').names, ...getTeamsData('fnl').names];
     if (type === 'euro') return [...getTeamsData('world').names, ...getTeamsData('russia').names];
     if (TOP5_LEAGUES[type]) return TOP5_LEAGUES[type].teams.map(shownNameOf);
+    if (type==='unl') return UNL_GROUPS.flat().map(shownNameOf);
+    if (type==='euros') return confedMembers('UEFA');
     if (type === 'copa') return [...NATION_CUPS.copa.names];
     return Object.keys(CONFEDS).flatMap(confedMembers);
 }
 
 // Выбор своей команды для серии сезонов
 function pickSeriesTeam(type) {
+    const national=['nations','copa','worlds','euros','unl'].includes(type);
     const teams = seriesTeamPool(type).map(name => ({ name, rating: ratingOf(name) }));
     document.querySelector('.home-sheet-overlay')?.remove();
     const el = document.createElement('div');
@@ -54,7 +74,7 @@ function pickSeriesTeam(type) {
     const render = () => {
         list.innerHTML = filteredTeams('series', teams).map(({ name, rating, country }) => {
             const region = type === 'rpl' ? (isFnlClub(name) ? 'Первая лига' : 'РПЛ')
-                : type === 'nations' ? CONFED_NAMES[confedOf(name)] : country;
+                : national ? CONFED_NAMES[confedOf(name)] : country;
             return `<button type="button" class="series-pick-item" data-name="${escapeHtml(name)}">
                 ${crestHtml({ name, emoji: seriesTeamEmoji(name) }, 'sm')}<span>${escapeHtml(name)}</span>
                 <small class="muted">${escapeHtml(region)}</small><b>${rating}</b></button>`;
@@ -82,6 +102,7 @@ function beginSeries(type, gameMode, userTeam) {
 function openSeries() {
     const s = readSeries();
     if (!s) { goHome(); return; }
+    if(!checkNationalPool(s.type)){goHome();return;}
     const t = SERIES_TYPES[s.type];
     setText('series-kicker', `${t.icon} Серия`);
     setText('series-title', t.title);
@@ -90,9 +111,26 @@ function openSeries() {
     $('btn-series-career').onclick = () => openClubCareer({ name: s.userTeam, emoji: seriesTeamEmoji(s.userTeam) }, false, s.id);
     setText('series-next-label', seriesStageLabel(s));
     const st = seriesStage(s);
+    if(s.calendar && !s.path && st.settings.roundPath) {
+        s.path=st.settings.roundPath;
+        if(!writeSeries(s))return;
+    }
     setText('series-next-hint', st.user ? `«${st.user}» играет на этом этапе — ваши матчи вживую` :
-        (s.userTeam ? `«${s.userTeam}» на этом этапе не играет — матчи досчитаются автоматически` : `${st.names.length} команд`));
+        (s.userTeam ? `«${s.userTeam}» на этом этапе не играет — можно смотреть матчи других сборных` : `${st.names.length} команд`));
 
+    $('watch-region')?.remove();
+    if(s.calendar && s.cycle==='wc' && !s.userTeam && s.phase==='qual' && !s.path?.stage){
+        const label=document.createElement('label');
+        label.id='watch-region';
+        label.innerHTML='Показать отбор в регионе <select>'+Object.entries(CONFED_NAMES).map(([id,name])=>
+            '<option value="'+id+'" '+(id===worldRegion(s)?'selected':'')+'>'+name+'</option>').join('')+'</select><small>Остальные конфедерации играют автоматически.</small>';
+        label.querySelector('select').onchange=e=>{
+            s.region=e.target.value;
+            s.path=null;
+            if(writeSeries(s))openSeries();
+        };
+        $('series-next-hint').after(label);
+    }
     const last = $('series-last');
     if (s.last) {
         last.style.display = '';
@@ -106,6 +144,7 @@ function openSeries() {
 
     // Текущий состав лиг / участники
     const now = [];
+    if (s.path?.bye?.length) now.push(seriesListHtml('Начинают со следующего этапа',s.path.bye,s,true));
     if (s.type === 'rpl') {
         now.push(seriesListHtml('РПЛ сейчас', byRating(s.rpl), s, true));
         now.push(seriesListHtml('Первая лига сейчас', byRating(s.fnl), s, true));

@@ -53,8 +53,8 @@ function buildBaseRoster(teamName, teamRating) {
     const unique = list => (list || []).filter(n => !used.has(n) && used.add(n));
     const lines = {};
     Object.keys(LINE_KEYS).forEach(pos => { lines[pos] = unique(data[LINE_KEYS[pos]]); });
-    if ((origin === 'world' || origin === 'russia') && registeredPlayerIndex.has(registeredClubKey(teamName))) {
-        const [base] = REGISTERED_ROSTERS[registeredClubKey(teamName)];
+    if (registeredPlayerIndex.has(registeredClubKey(teamName))) {
+        const base = REGISTERED_ROSTERS[registeredClubKey(teamName)]?.[0] ?? internationalSquads.get(registeredClubKey(teamName));
         const roster = Object.entries(lines).flatMap(([position, names]) => names.map((name, i) => {
             const player = registeredPlayer(teamName, name);
             const positionDetail = player && PLAYER_POSITIONS[player.position][0] === LINE_KEYS[position] ? player.position : null;
@@ -179,6 +179,14 @@ function setLegScore(m, leg, score) {
 // Кто хозяин в игре: в первом матче пары — team1, во втором — team2, финал — нейтральное поле
 function getHomeSide(m, leg) {
     if (m.isFinal || m.isThirdPlace) return null;
+    const config = state.settings || {};
+    if (config.nationsLeague && m.stage === 'playoff' && m.legs !== 2) return null;
+    if (['worldcup','euro','copa'].includes(config.teamType)) {
+        // Финальные турниры и централизованные раунды отбора проходят без бонуса хозяев.
+        if (!config.stageOnly || ['interSemi','interFinal'].includes(config.seriesPhase)) return null;
+        if (config.qualConfed === 'OFC' || (config.qualConfed === 'CAF' && m.stage === 'playoff')
+            || (config.qualConfed === 'AFC' && config.roundPath?.stage === 3)) return null;
+    }
     return m.legs === 2 && leg === 2 ? 'team2' : 'team1';
 }
 

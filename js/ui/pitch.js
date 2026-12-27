@@ -2101,7 +2101,8 @@ function matchVenue(sim) {
     const national = home && typeof NATIONS !== 'undefined' && NATIONS[home.name];
     if (!home || national) {
         const h = hashString('venue:' + m.team1.name + m.team2.name + (m.roundName || ''));
-        return { name: m.isFinal ? 'Нейтральное поле · финал' : 'Нейтральное поле', capacity: 60000, pattern: PITCH_PATTERNS[Math.floor(h * PITCH_PATTERNS.length)], neutral: true };
+        const name = national ? 'Домашнее поле · ' + home.name : m.isFinal ? 'Нейтральное поле · финал' : 'Нейтральное поле';
+        return { name, capacity: 60000, pattern: PITCH_PATTERNS[Math.floor(h * PITCH_PATTERNS.length)], neutral: !home };
     }
     return stadiumOf(home.name);
 }

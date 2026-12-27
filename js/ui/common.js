@@ -17,10 +17,25 @@ const screens = {
     results: $('screen-results')
 };
 
+// Не задерживаем переходы таймерами. Прерывание анимации сразу
+// оставляет новый экран доступным, в том числе при двойном нажатии.
+const screenAnimations=new WeakMap();
+function animateSection(element,celebrate=false) {
+    if(!element?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    screenAnimations.get(element)?.cancel();
+    const motion=element.animate([
+        {opacity:.55,transform:celebrate?'translateY(14px) scale(.98)':'translateY(9px)'},
+        {opacity:1,transform:'none'}
+    ],{duration:celebrate?420:235,easing:'cubic-bezier(.2,.8,.25,1)'});
+    screenAnimations.set(element,motion);
+}
+
 function showScreen(name) {
     if (name !== 'match' && screens.match.classList.contains('active')) leaveMatchScreen();
     Object.values(screens).forEach(s => s && s.classList.remove('active'));
     if (screens[name]) screens[name].classList.add('active');
+    if(name!=='match') animateSection(screens[name]);
+    if(name==='results') animateSection(screens.results.querySelector('.champion-box-v2'),true);
     // Лига чемпионов — своё «звёздное» оформление на экранах турнира
     const tournamentScreen = !['home', 'setup', 'editor', 'series', 'picker'].includes(name);
     const cupTheme = tournamentScreen && typeof state !== 'undefined' && state.settings && state.settings.ucl

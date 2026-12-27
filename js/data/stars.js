@@ -63,12 +63,14 @@ let PLAYER_NUMBER_OVERRIDES = {}; // свои номера игроков из �
 // Заданный рейтинг игрока или null (тогда он считается от рейтинга команды).
 // Рейтинг из редактора и рейтинг звезды — точные: общий рейтинг клуба не должен уравнивать звёзд между собой.
 function playerRatingOverride(teamName, playerName, teamRating = null) {
+    const shared = typeof sharedRating==='function' && sharedRating(teamName,playerName);
+    if (typeof shared==='number') return shared;
     const own = PLAYER_RATING_OVERRIDES[teamName];
     if (own && own[playerName] != null) return own[playerName];
     const player = registeredPlayer(teamName, playerName);
     if (!player) return STAR_RATINGS[playerName] ?? null;
     if (STAR_RATINGS[playerName] === player.rating) return player.rating;
-    const [base] = REGISTERED_ROSTERS[registeredClubKey(teamName)];
+    const base = REGISTERED_ROSTERS[registeredClubKey(teamName)]?.[0] ?? internationalSquads.get(registeredClubKey(teamName));
     return Math.max(40, Math.min(99, player.rating + (teamRating ?? base) - base));
 }
 

@@ -10,6 +10,7 @@ const HOME_CUPS = [
       sub: '36 клубов · 6 туров и плей-офф' },
     { id: 'ruscup', icon: '🏆', title: 'Кубок России', type: 'rusall', rusCup: true,
       sub: 'Клубы РПЛ и Первой лиги · матчи на вылет' },
+    { id: 'unl', icon: '🏳️', title: 'Лига наций УЕФА', type: 'unl', nations: true },
     { id: 'worldcup', icon: '🌍', title: 'Чемпионат мира', type: 'worldcup', nations: true },
     { id: 'euro', icon: '⭐', title: 'Чемпионат Европы', type: 'euro', nations: true },
     { id: 'copa', icon: '🌎', title: 'Кубок Америки', type: 'copa', nations: true },
@@ -38,7 +39,10 @@ const HOME_MODES = {
 const HOME_SERIES_SUBS = {
     rpl: 'Переходы между лигами, отбор Первой лиги в Кубок России и Суперкубок каждый сезон',
     euro: 'Лига чемпионов по сезонам: квалификация и основной этап в общей статистике',
-    nations: 'Отбор и непрерывная очередь турниров: чемпионат Европы → чемпионат мира',
+    nations: 'Лига наций → Евро → Кубок Америки → Лига наций → ЧМ',
+    worlds: '211 сборных · 6 конфедераций · 48 мест в финальном турнире',
+    euros: 'Отбор в Европе · стыки · 24 сборные в финальном турнире',
+    unl: 'Лиги A–D · повышение и вылет · финал четырёх',
     copa: 'Отдельный турнир каждые четыре года со своей историей и статистикой',
     eng: `${TOP5_LEAGUES.eng.teams.length} клубов · таблица и два круга`,
     esp: `${TOP5_LEAGUES.esp.teams.length} клубов · таблица и два круга`,
@@ -50,19 +54,21 @@ const HOME_SERIES_SUBS = {
 const HOME_CUP_GROUPS = { europe: 'Еврокубки', nations: 'Сборные', russia: 'Россия', other: 'Другие турниры' };
 const HOME_SEASON_GROUPS = [
     { title: 'Национальные лиги', ids: ['eng', 'esp', 'ita', 'ger', 'fra', 'rpl'] },
-    { title: 'Международные турниры', ids: ['euro', 'nations', 'copa'] }
+    { title: 'Еврокубки', ids: ['euro'] },
+    { title: 'Сборные', ids: ['nations','worlds','euros','unl','copa'] }
 ];
-const HOME_COMPETITION_MARKS = new Set(['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
+const HOME_COMPETITION_MARKS = new Set(['unl', 'ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
     'rpl', 'fnl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra']);
 
 function homeCupSubtitle(c) {
     if (!c.nations) return c.sub;
+    if (c.id==='unl') return '54 сборные · 4 лиги · финал четырёх';
     const { count } = NATION_CUPS[c.type];
     return `${count} ${[24, 32].includes(count) ? 'сборные' : 'сборных'} · группы и плей-офф`;
 }
 
 function homeCompetitionMark(id) {
-    return HOME_COMPETITION_MARKS.has(id) ? `<img src="assets/competitions/${id}.${id === 'fnl' ? 'svg' : 'png'}" alt="" decoding="async" width="72" height="72">`
+    return HOME_COMPETITION_MARKS.has(id) ? `<img src="assets/competitions/${id}.${['fnl','unl'].includes(id) ? 'svg' : 'png'}" alt="" decoding="async" width="72" height="72">`
         : icon(id === 'nations' ? 'flag' : 'trophy', 24);
 }
 
@@ -88,6 +94,7 @@ function showHomeSection(id, jump = false) {
         panel.hidden = panel.dataset.homePanel !== id;
         if (!panel.hidden && jump) {
             const heading = panel.querySelector('h2');
+            animateSection(panel);
             heading.focus({ preventScroll: true });
             heading.scrollIntoView({ block: 'start' });
         }
@@ -172,7 +179,7 @@ function renderFavorites() {
 function fixtureHtml(fixture) {
     const { home, away, competition, title, round, neutral } = fixture;
     const side = team => `<span class="matchday-club">${crestHtml(team, 'lg')}<b>${escapeHtml(team.name)}</b></span>`;
-    const venue = neutral || NATIONS[home.name] ? 'Нейтральное поле' : stadiumOf(home.name).name;
+    const venue = neutral ? 'Нейтральное поле' : NATIONS[home.name] ? 'Домашнее поле · ' + home.name : stadiumOf(home.name).name;
     return `<div class="matchday-league"><span class="competition-mark">${homeCompetitionMark(competition)}</span>
         ${escapeHtml(HISTORY_COMPETITIONS[competition] || title)} · ${escapeHtml(round || 'Следующий матч')}</div>
         <div class="matchday-pair">${side(home)}<i>VS</i>${side(away)}</div>
@@ -232,7 +239,7 @@ function renderHome() {
 
     $('home-series').innerHTML = HOME_SEASON_GROUPS.map(({ title, ids }) =>
         `<section class="competition-group"><h3>${title}</h3><div class="competition-grid">
-            ${ids.map(id => homeCompetitionCard('series', id, id === 'euro' ? 'ucl' : id,
+            ${ids.map(id => homeCompetitionCard('series', id, ({euro:'ucl',worlds:'worldcup',euros:'euro'})[id] || id,
                 SERIES_TYPES[id].title, HOME_SERIES_SUBS[id])).join('')}
         </div></section>`).join('');
 
@@ -302,6 +309,14 @@ function applyHomePreset(cup, gameMode) {
 
 function startHomePreset(cup, gameMode) {
     try { localStorage.setItem('footballSimPro.lastTile', cup.id); } catch (e) { /* ignore */ }
+    if (cup.id==='unl') {
+        if (!checkNationalPool('unl')) return;
+        startNewSlot();
+        const settings={...leagueOfNationsSettings(),gameMode};
+        const pool=settings.presetGroups.flat().map(name=>({name,rating:ratingOf(name),emoji:''}));
+        proceedWithPool(settings,pool);
+        return;
+    }
     if (cup.euroCup) { openEuroDrawSheet(cup, gameMode); return; }
     if (cup.rusCup) { startRussianCup(gameMode); return; }
     if (cup.superCup) { startSuperCup(cup, gameMode); return; }
@@ -314,7 +329,9 @@ function openCupSheet(cup) {
     const modes = ['simulator', 'career', 'duo'];
     openHomeSheet(cup.title, [
         ...modes.map(m => ({ ...HOME_MODES[m], ...(cup.nations && m === 'career' ? { title: 'Играть за сборную', text: 'Выберите сборную: состав, тактика, решения по ходу матча' } : {}), run: () => startHomePreset(cup, m) })),
-        ...(cup.euroCup || cup.rusCup || cup.superCup ? [] : [{ icon: '⚙️', title: 'Настроить подробно', text: 'Формат, участники, число матчей', minor: true,
+        ...(cup.nations ? [{icon:'📅',title:'По сезонам',text:'Отдельная серия турнира',run:()=>openSeriesStart(({worldcup:'worlds',euro:'euros'})[cup.id]||cup.id)},
+          {icon:'🌍',title:'Все турниры сборных',text:HOME_SERIES_SUBS.nations,run:()=>openSeriesStart('nations')}] : []),
+        ...(cup.id==='unl' || cup.euroCup || cup.rusCup || cup.superCup ? [] : [{ icon: '⚙️', title: 'Настроить подробно', text: 'Формат, участники, число матчей', minor: true,
           run: () => { applyHomePreset(cup, 'simulator'); showScreen('setup'); } }])
     ], cup.id);
 }

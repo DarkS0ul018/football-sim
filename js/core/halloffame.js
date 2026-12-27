@@ -5,7 +5,7 @@ const HALL_KEY = 'footballSimPro.hall';
 const HALL_LIMIT = 250;
 const HISTORY_COMPETITIONS = {
     ucl: 'Лига чемпионов', uel: 'Лига Европы', uecl: 'Лига конференций',
-    euro: 'Чемпионат Европы', worldcup: 'Чемпионат мира', copa: 'Кубок Америки', clubwc: 'Клубный чемпионат мира',
+    unl: 'Лига наций УЕФА', euro: 'Чемпионат Европы', worldcup: 'Чемпионат мира', copa: 'Кубок Америки', clubwc: 'Клубный чемпионат мира',
     rpl: 'РПЛ', fnl: 'Первая лига', ruscup: 'Кубок России', superru: 'Суперкубок России', superuefa: 'Суперкубок УЕФА',
     eng: 'Чемпионат Англии', esp: 'Чемпионат Испании', ita: 'Чемпионат Италии', ger: 'Чемпионат Германии', fra: 'Чемпионат Франции'
 };
@@ -22,6 +22,7 @@ function historyCompetition(entry) {
 
 function competitionOfSettings(settings) {
     if (settings.ucl) return settings.euroCup || 'ucl';
+    if (HISTORY_COMPETITIONS[settings.teamType] && isNationType(settings.teamType)) return settings.teamType;
     if (settings.competitionId) return settings.competitionId;
     if (settings.leagueCode) return settings.leagueCode;
     if (settings.mode === 'league' && ['russia', 'fnl'].includes(settings.teamType)) return settings.teamType === 'russia' ? 'rpl' : 'fnl';

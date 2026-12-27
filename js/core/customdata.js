@@ -271,6 +271,7 @@ function applyCustomData() {
                 if (o.playerNumbers) PLAYER_NUMBER_OVERRIDES[name] = { ...o.playerNumbers };
                 // Участие в турнирах сборных
                 if (Array.isArray(o.cups)) Object.entries(NATION_CUPS).forEach(([k, c]) => {
+                    if (k==='unl') return;
                     const has = c.names.includes(name), want = o.cups.includes(k);
                     if (want && !has) c.names.push(name);
                     if (!want && has) c.names = c.names.filter(x => x !== name);
@@ -296,6 +297,8 @@ function applyCustomData() {
             applyNation(name, NATIONS[name], o);
         });
     }
+
+    refreshSharedRatings(custom);
 
     // Легендарные составы (Турнир легенд) — поверх пересобранных справочников
     if (typeof registerLegends === 'function') registerLegends();
@@ -329,6 +332,15 @@ function saveTeamOverride(key, data, oldKey = null) {
         : { code: cleanCode(data.code) || undefined, year: cleanYear(data.year) };
     const isNew = !isDefaultTeam(key);
     const rename = !isNew && data.rename ? cleanText(data.rename, 30) : '';
+    // При смене источника правки убираем устаревшие локальные дубли.
+    const edited = cleanPlayerRatings(data.playerRatings) || {};
+    const changed = new Set([...Object.keys(edited),...Object.keys(all.teams[key]?.playerRatings || {})]
+        .map(n=>ratingIdentity(key,n)).filter(id=>id!=null));
+    for (const [team,record] of Object.entries(all.teams)) {
+        if (team===key || !record.playerRatings) continue;
+        for (const n of Object.keys(record.playerRatings))
+            if(changed.has(ratingIdentity(team,n))) delete record.playerRatings[n];
+    }
     all.teams[key] = { ...data, ...extra, squad, kit, crest: crest || undefined, isNew, playerRatings: cleanPlayerRatings(data.playerRatings), playerNumbers: cleanPlayerNumbers(data.playerNumbers),
         rename: rename && rename !== key ? rename : undefined, hidden: data.hidden ? true : undefined };
     const ok = writeCustomData(all);
