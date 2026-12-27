@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 
 const screens = {
     home: $('screen-home'),
+    quick: $('screen-quick'),
     setup: $('screen-setup'),
     teamSelect: $('screen-team-select'),
     picker: $('screen-picker'),
@@ -37,7 +38,7 @@ function showScreen(name) {
     if(name!=='match') animateSection(screens[name]);
     if(name==='results') animateSection(screens.results.querySelector('.champion-box-v2'),true);
     // Лига чемпионов — своё «звёздное» оформление на экранах турнира
-    const tournamentScreen = !['home', 'setup', 'editor', 'series', 'picker'].includes(name);
+    const tournamentScreen = !['home', 'quick', 'setup', 'editor', 'series', 'picker'].includes(name);
     const cupTheme = tournamentScreen && typeof state !== 'undefined' && state.settings && state.settings.ucl
         ? (EURO_CUPS[state.settings.euroCup || 'ucl'] || EURO_CUPS.ucl).theme : null;
     ['theme-ucl', 'theme-uel', 'theme-uecl'].forEach(c => document.body.classList.toggle(c, c === cupTheme));
@@ -314,6 +315,7 @@ function openPlayerCard(statId) {
         </div>
         ${chances}
         ${traitSummary(profile)}
+        ${playerDimensionsHtml(profile)}
         ${skillsHtml(profile)}
         ${log.length ? `<h4>Матчи</h4><div class="pc-log"><table class="stats-table"><tbody>${rows}</tbody></table></div>`
             : '<p class="muted">Ещё не выходил на поле в этом турнире.</p>'}

@@ -126,6 +126,9 @@ async function confirmMatchExit() {
         notify('Поставьте матч на паузу, чтобы выйти. Во время заставки дождитесь её окончания.');
         return false;
     }
+    if (state.settings.quickMatch) {
+        return await askConfirm('Завершить быстрый матч без сохранения?', {ok:'Выйти',cancel:'Остаться',danger:true});
+    }
     if (!restartSlotId) {
         notify('Не удалось сохранить турнир перед матчем. Доиграйте матч, чтобы не потерять прогресс.');
         return false;
@@ -584,6 +587,7 @@ function prepareLeg(m, leg) {
 
 // ----- Открытие матча -----
 function matchCompetitionIdentity(match) {
+    if(match?.stage==='friendly')return {id:'custom',name:'Быстрый матч'};
     // У параллельного кубка карьеры собственное оформление, даже если его открыли из лиги.
     if (match?.cup) return { id: 'custom', name: 'Кубок лиги' };
     const identity = tournamentIdentity();
@@ -596,6 +600,9 @@ function openMatchScreen(match) {
     $('match-summary').hidden = true;
     const { id, name } = matchCompetitionIdentity(match);
     const screen = $('screen-match');
+    const quick=match.stage==='friendly';
+    screen.querySelector('.btn-back').textContent=quick?'← К выбору команд':'← К турниру';
+    $('btn-close-match').querySelector('.btn-text').textContent=quick?'В меню':'К турниру';
     screen.dataset.brand = id;
     screen.querySelectorAll('[data-broadcast-mark]').forEach(mark => { mark.innerHTML = homeCompetitionMark(id); });
     setText('broadcast-competition', name);
@@ -919,6 +926,14 @@ function finishMatch(m, winner) {
     $('match-actions').hidden = false;
     setVisible(['btn-close-match', 'btn-share-match'], true);
     lastFinishedMatch = m;
+    if(m.stage==='friendly'){
+        const again=$('btn-next-match');
+        again.style.display='flex';
+        again.title='Сыграть этими же командами ещё раз';
+        again.innerHTML='<span class="btn-text">Реванш</span>';
+        again.onclick=launchFriendly;
+        return;
+    }
 
     // В карьере остальные матчи этого тура (в плей-офф — раунда) досчитываются автоматически
     if (isCareer() && m.cup) {
@@ -968,11 +983,11 @@ function initMatchScreen() {
     });
     $('btn-sim-match').onclick = () => beginMatch(startSimulation);
     $('btn-instant-match').onclick = () => beginMatch(instantResult);
-    $('btn-close-match').onclick = openDashboard; // «К сетке»
+    $('btn-close-match').onclick = () => state.settings.quickMatch?goHome():openDashboard();
     $('btn-share-match').onclick = () => shareMatch(lastFinishedMatch);
     $('btn-share-tournament').onclick = shareTournament;
     document.querySelector('#screen-match .btn-back').onclick = async () => {
-        if (await confirmMatchExit()) openDashboard();
+        if (await confirmMatchExit()) state.settings.quickMatch?openFriendly():openDashboard();
     };
     $('btn-fs-manage').onclick = $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;

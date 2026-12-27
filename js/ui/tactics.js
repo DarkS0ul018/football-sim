@@ -128,7 +128,7 @@ function renderCoachBoard(squad, byNum, slots, selection) {
     }
     status.textContent = `${selected.name} · ${selected.natPos} · рейтинг ${selected.rating} · свежесть ${Math.round(selected.fitness)}%`;
     const traits = document.createElement('div');
-    traits.innerHTML = traitSummary(selected, true);
+    traits.innerHTML = traitSummary(selected, true)+playerDimensionsHtml(selected);
     status.append(traits);
     if (key[0] !== 'l') return;
     const reserves = Object.values(byNum).filter(p => !squad.lineup.includes(p.number) && isAvailable(p));
@@ -160,7 +160,9 @@ function renderTactics() {
     const line = LINES[squad.line] ? squad.line : 'mid';
     renderChoiceButtons('tactics-line', LINES, line, l => { squad.line = l; renderTactics(); });
     setText('tactics-line-hint', LINES[line].hint);
-    setText('tactics-strength', lineupStrength(team).toFixed(1));
+    const profile=selectedProfile(team,byNum,slots);
+    setText('tactics-strength',profile.strength.toFixed(1));
+    $('tactics-profile').innerHTML=teamDimensionsHtml(profile.phases);
 
     const sel = tacticsSelection;
     renderCoachBoard(squad, byNum, slots, sel);
@@ -228,7 +230,7 @@ function initTacticsScreen() {
         tacticsSelection = null;
         renderTactics();
     };
-    $('btn-tactics-back').onclick = () => { saveGame(); openDashboard(); };
+    $('btn-tactics-back').onclick = () => { if(state.settings.quickMatch)return openFriendly(); saveGame(); openDashboard(); };
     $('btn-tactics-play').onclick = () => {
         const squad = getSquad(tacticsTeam);
         if (squad.lineup.filter(n => n !== null).length < 11) { notify('⚠️ В стартовом составе должно быть 11 игроков'); return; }

@@ -178,6 +178,7 @@ function setLegScore(m, leg, score) {
 
 // Кто хозяин в игре: в первом матче пары — team1, во втором — team2, финал — нейтральное поле
 function getHomeSide(m, leg) {
+    if (m.stage==='friendly') return state.settings.neutral ? null : 'team1';
     if (m.isFinal || m.isThirdPlace) return null;
     const config = state.settings || {};
     if (config.nationsLeague && m.stage === 'playoff' && m.legs !== 2) return null;
@@ -262,7 +263,7 @@ const otherSide = side => side === 'team1' ? 'team2' : 'team1';
 function fieldSense(p,gap=Infinity,sprinting=false) {
     const fatigue=isRealistic()?clamp((78-(p.fitness??100))/58,0,1):0;
     const pressure=clamp(1-gap/8,0,1);
-    const reading=isRealistic()?clamp(((p.rating??75)-76)*.022+
+    const reading=isRealistic()?clamp((footballProfile(p).reading-76)*.022+
         skillEdge(p,p.position==='DEF'?'tck':'pas')*.056,-.6,.9):0;
     const focus=clamp(.65+reading*.31-pressure*.24-fatigue*.21-(sprinting ? .1 : 0),.12,1);
     const reaction=clamp(.24-reading*.09+fatigue*.12+pressure*.05,.14,.46);
@@ -787,27 +788,30 @@ class MatchSimulation {
         return list.length ? list.reduce((a, p) => a + effRating(p), 0) / list.length : 55;
     }
 
-    strength(side) {
-        const s = this.sides[side];
-        const missing = 11 - s.onPitch.length;
-        const L = pos => this.lineStrength(side, pos);
-        const total = L('GK') * 0.12 + L('DEF') * 0.28 + L('MID') * 0.32 + L('FWD') * 0.28;
-        const strength = isRealistic() ? total * 0.65 + s.team.rating * 0.35 : total;
-        return strength - missing * 4;
+    // Запоминаем профиль лишь до смены минуты или состава. В паузе
+    // результат замены и перестановки должен быть виден сразу.
+    phases(side) {
+        const s=this.sides[side], xi=s.onPitch;
+        const old=s._phases;
+        if(old && old.minute===this.minute && old.plus===this.plus && old.real===isRealistic()
+            && old.rating===s.team.rating && old.members.length===xi.length
+            && xi.every((p,i)=>old.members[i]===p && old.positions[i]===p.position && old.fitness[i]===p.fitness))return old.values;
+        const values=phaseProfile(s,this.passes[side]);
+        s._phases={minute:this.minute,plus:this.plus,real:isRealistic(),rating:s.team.rating,
+            members:xi.slice(),positions:xi.map(p=>p.position),fitness:xi.map(p=>p.fitness),values};
+        return values;
     }
 
-    // Качество атаки относительно обороны соперника. Рейтинг влияет на то,
-    // как часто команда доводит владение до опасного эпизода, а не только на выбор бьющего.
-    attackQualityEdge(side) {
+    strength(side) {
+        const s=this.sides[side];
+        return phaseStrength(this.phases(side),s.team.rating,s.onPitch.length);
+    }
+
+    attackQualityEdge(side,counter=false) {
         if (!isRealistic()) return 0;
-        const opp = otherSide(side);
-        const attack = this.lineStrength(side, 'FWD') * 0.55
-            + this.lineStrength(side, 'MID') * 0.30
-            + this.lineStrength(side, 'DEF') * 0.15;
-        const defense = this.lineStrength(opp, 'DEF') * 0.60
-            + this.lineStrength(opp, 'MID') * 0.15
-            + this.lineStrength(opp, 'GK') * 0.25;
-        return attack - defense;
+        const a=this.phases(side), d=this.phases(otherSide(side));
+        const build=counter ? a.counter : a.creation;
+        return .58*(build-d.defence)+.22*(a.control-d.press)+.2*(a.finishing-d.defence);
     }
 
     // Сколько игроков в каждой линии сейчас на поле (схема + удаления)
@@ -830,10 +834,9 @@ class MatchSimulation {
 
     // Доля атак team1: середина поля решает, у кого мяч; атака против защиты — кто чаще доходит до ворот
     team1AttackProbability(gap = this.strength('team1') - this.strength('team2')) {
-        const mid = this.lineStrength('team1', 'MID') - this.lineStrength('team2', 'MID');
-        const edge1 = this.lineStrength('team1', 'FWD') - this.lineStrength('team2', 'DEF');
-        const edge2 = this.lineStrength('team2', 'FWD') - this.lineStrength('team1', 'DEF');
-        let p = 0.5 + gap * 0.0095 + mid * 0.004 + (edge1 - edge2) * 0.002;
+        const a=this.phases('team1'), b=this.phases('team2');
+        const exit=(a.build-b.press)-(b.build-a.press);
+        let p=.5+gap*.0095+(a.control-b.control)*.004+exit*.002;
         if (isRealistic() && this.homeSide) p += this.homeSide === 'team1' ? 0.04 : -0.04;
         p += this.tacticalAttack('team1') - this.tacticalAttack('team2');
         return clamp(p, 0.25, 0.75);
@@ -845,7 +848,7 @@ class MatchSimulation {
         if (!isRealistic()) return 0;
         const oppShape = this.shape(otherSide(side)), myShape = this.shape(side);
         let v = STYLES[s.style].ownFinish + STYLES[opp.style].oppFinish + LINES[opp.line].oppFinish;
-        v += clamp((s.team.rating - opp.team.rating) * 0.0035, -0.06, 0.06);
+        v += clamp((s.team.rating - opp.team.rating) * 0.0028, -0.047, 0.047);
         v += (myShape.FWD - 2) * 0.006;                         // больше нападающих в штрафной
         v -= (oppShape.DEF - 4) * 0.012;                        // пятёрка защитников мешает
         if (s.style === 'counter' && opp.line === 'high') {
@@ -1175,7 +1178,14 @@ class MatchSimulation {
                 penultimate && i === n-2 ? penultimate : { r: x, y });
             (T[num] || (T[num] = [])).push([Math.round(point.r), Math.round(point.y)]);
             if (T[num].length > 160) T[num].shift();
-            if (i < n - 1 && num !== nums[i + 1]) { const k = num + '>' + nums[i + 1]; P[k] = (P[k] || 0) + 1; }
+            if (i < n - 1 && num !== nums[i + 1]) {
+                const next=nums[i+1], k=num+'>'+next;
+                P[k]=(P[k]||0)+1;
+                if(P[next+'>'+num]){
+                    const larger=next>num?s.onPitch.find(q=>q.number===next):p;
+                    if(larger)(larger.partnerLinks ||= new Set()).add(Math.min(num,next));
+                }
+            }
             return point;
         });
     }
@@ -1227,7 +1237,9 @@ class MatchSimulation {
         const wet = ['rain', 'storm'].includes(this.weather);
         const ability = (p, key) => (effRating(p) - 75) * .45 + skillEdge(p, key);
         const pace = clamp(10 + distance * .25 + (kind === 'cutback' ? 5 : 0) + ability(passer, 'pas') * .09, 10, 25);
-        const touch = ability(receiver, 'pas') + (tendency(receiver, 'dribble') - 1) * 4;
+        const profile=footballProfile(receiver);
+        const touch = ability(receiver, 'pas') + (tendency(receiver, 'dribble') - 1) * 4
+            + (isRealistic() ? (profile.technique-receiver.rating)*.35 : 0);
         const difficulty = (distance - 14) * .003 + (lofted ? .085 : kind === 'cutback' ? .06 : 0)
             + (wet ? .05 : 0) + (duel ? .06 : 0) + Math.max(0, pace - 17) * .006;
         const sense=fieldSense(receiver,gap);
@@ -1235,7 +1247,8 @@ class MatchSimulation {
         const risk = clamp(.035 + difficulty + error + (leg?.marker ? .06 : 0) - touch * .007 - ability(passer, 'pas') * .004, .012, .49);
         const heavy = Math.random() < risk;
         const pressure = duel || (heavy && gap < reach + 6);
-        const strength = ability(receiver, 'hea') * .55 + touch * .45;
+        const strength = ability(receiver, 'hea') * .55 + touch * .45
+            + (isRealistic() ? (profile.physical-receiver.rating)*.42 : 0);
         const action = heavy ? 'trap' : duel ? (touch > 3 && gap > 2.5 && Math.random() < .44 ? 'turn' : 'shield')
             : Math.abs(dy) > Math.abs(dx) && kind !== 'cutback' ? 'turn' : 'trap';
         const protection = action === 'shield' ? clamp(.035 + strength * .004,0,.09)
@@ -1824,7 +1837,7 @@ class MatchSimulation {
             return { lost: true };
         }
         // Защитник может прочитать передачу или отобрать мяч ещё до удара.
-        const execution = solo ? speed + (dribble - 1) * 3 : edge(passer, 'pas') * 0.7 + edge(receiver, 'pac') * 0.3;
+        const execution = solo ? speed + (dribble - 1) * 3 + (isRealistic() ? (footballProfile(runner).dribbling-76)*.25 : 0) : edge(passer, 'pas') * 0.7 + edge(receiver, 'pac') * 0.3;
         const destination = duel ? { r:Math.min(line + 2, target.r - 1), y:lane } : target;
         const interceptor = solo ? null : readLane(destination);
         // Страхующий может закрыть пространство за вышедшим из линии
@@ -2094,25 +2107,50 @@ class MatchSimulation {
                 const reach=back.position==='GK'?1.45:.73;
                 blocked=Math.max(blocked,clamp((reach+k*3.66-offset)/(2*k*3.66),0,1));
             }
-            const skill=clamp(1+skillEdge(p,'sho')*.025+(effRating(p)-78)*.012,.56,1.5);
+            const profile=footballProfile(p);
+            const finish=isRealistic()?profile.finishing-p.rating:0;
+            const calm=isRealistic()?profile.composure-76:0;
+            const foot=isRealistic()?playerTraits(p).foot:'both';
+            const angle=foot==='both'||Math.abs(pos.y-50)<6||foot===insideFoot(p.side,pos.y)?1:.91;
+            const skill=clamp(1+finish*.016+(effRating(p)-78)*.012+calm*.003,.56,1.55)*angle;
             return {space,blocked,value:shotXg(pos.r,pos.y,{counter}) * skill *
                 (1-.6*blocked)*clamp(.5+space*.14,.5,1)};
         };
         const own=evaluate(holder,at);
         const sense=(this.fieldRead?.holder===holder && this.fieldRead.players.get(holder)?.sense) || fieldSense(holder,own.space);
-        const vision=clamp(.87+skillEdge(holder,'pas')*.016+(tendency(holder,'through')-1)*.25,.62,1.13);
-        const shot=own.value*(at.r<81 ? tendency(holder,'distance') : 1);
+        const brain=footballProfile(holder);
+        const reading=isRealistic()?brain.reading-76:0;
+        const vision=clamp(.98+reading*.006+skillEdge(holder,'pas')*.012+(tendency(holder,'through')-1)*.14,.68,1.18);
+        const rushed=clamp((3-own.space)/3,0,1);
+        const shot=own.value*(at.r<81 ? clamp(tendency(holder,'distance'),.74,1.28) : 1)
+            *(1-rushed*clamp(.26-reading*.004,.12,.38));
         let best={action:'shoot',shot,score:shot,space:own.space,blocked:own.blocked};
-        for(const {player,to} of options) {
+        const defenders=[...block.values()].map(q=>q.r).sort((a,b)=>b-a);
+        const line=Math.max(at.r,defenders[1]??0);
+        for(const {player,to,start=to} of options) {
             const length=dist(at,to);
-            if(player===holder || length<4 || length>22 || to.r>at.r || to.r<at.r-9) continue;
+            // Офсайд определяет позиция в момент передачи, а не место приёма мяча.
+            if(!player || player===holder || length<3.5 || length>23 || start.r>line || to.r<at.r-9)continue;
+            const pace=isRealistic()?clamp(6.7+(footballProfile(player).pace-75)*.055-(100-player.fitness)*.018,4,9):7;
+            if(dist(start,to)>pace*(length/16+.14))continue;
             const chance=evaluate(player,to);
-            if(chance.space<2 || chance.value<=shot*1.08) continue;
-            const cut=passWindow(at,to,block,16+skillEdge(holder,'pas')*.15);
+            if(chance.space<1.6 || chance.value<=shot*1.04) continue;
+            const speed=16+skillEdge(holder,'pas')*.15;
+            const cut=passWindow(at,to,block,speed);
             if(cut && cut.margin>.6) continue;
+            // За время передачи опекун успевает накрыть и неподвижного адресата.
+            // За спиной на рывке у него меньше времени развернуться.
+            let room=chance.space;
+            for(const [back,q] of block) {
+                const turn=back.position==='GK'?0:clamp((to.r-q.r)*.024,0,.24);
+                const reaction=fieldSense(back).reaction+turn;
+                const step=Math.max(0,length/speed+.18-reaction);
+                room=Math.min(room,dist(q,to)-step*(5+skillEdge(back,'pac')*.08)-(back.position==='GK' ? .75:0));
+            }
+            if(room<1.25)continue;
             const safety=clamp(.99-length*.01-(cut?.margin||0)*.55-(own.space<2 ? .13 : 0),.35,.96);
-            const score=chance.value*vision*safety*(.65+.35*passingView(sense,at,to));
-            if(score>best.score+.006) best={action:'pass',shot,score,to,player,safety,cut};
+            const score=chance.value*vision*safety*(.66+.34*passingView(sense,at,to))*clamp(.5+room*.12,.58,1);
+            if(score>best.score+.004) best={action:'pass',shot,score,to,player,safety,cut,line,start};
         }
         return best;
     }
@@ -2196,12 +2234,31 @@ class MatchSimulation {
         const holder=chain.at(-1), opp=otherSide(side);
         const {block}=shape || this.blockAtContact(side,at,counter);
         const team=this.sides[side].onPitch;
-        const options=shape ? shape.plan.runs.map(q=>({player:team.find(p=>p.number===q.n),to:{r:q.r,y:q.y}}))
-            : team.filter(p=>p!==holder && !chain.includes(p) && ['FWD','MID'].includes(p.position))
-            .map(player=>({player,to:{
-                r:at.r-(player.position==='MID'?4:1.2),
-                y:clamp(50+(player.baseY-50)*.43+(at.y-50)*.12,35,65)
-            }}));
+        const options=shape ? shape.plan.runs.map(q=>({player:team.find(p=>p.number===q.n),to:{r:q.r,y:q.y}})) : [];
+        if(!shape) for(const player of team){
+            if(chain.includes(player)||!['FWD','MID'].includes(player.position))continue;
+            const wide=Math.abs(player.baseY-50)>=18;
+            const depth=player.position==='MID'&&!wide?4:1.2;
+            // Ближняя и дальняя штанга, второй темп. Если центрфорвард
+            // сам с мячом, крайний нападающий может занять его коридор.
+            const central=holder.position==='FWD' && Math.abs(holder.baseY-50)<18;
+            const lane=wide && central && player.position==='FWD' ? .26 : .43;
+            // Забегание центрального игрока смещается к одной из штанг.
+            // В открытой игре учитываем, с какой стороны идёт подача.
+            const post=!wide && player.position==='FWD' ? (at.y>=50?-1:1)*4 : 0;
+            let start={r:at.r-depth,y:clamp(50+post+(player.baseY-50)*lane+(at.y-50)*.12,33,67)};
+            const read=this.fieldRead;
+            // В продолжении владения используем реальное положение партнёра.
+            if(read?.holder===holder && read.players.has(player) && Math.hypot((side==='team1'?read.x:100-read.x)-at.r,(read.y-at.y)*.66)<5){
+                start={r:side==='team1'?player.x:100-player.x,y:player.y};
+            }
+            options.push({player,start,to:start});
+            if(isRealistic() && at.r<91 && start.r>=at.r-6 && start.r<=at.r && (wide||player.position==='FWD')){
+                const burst=clamp(3.2+(footballProfile(player).movement-75)*.07,2,5);
+                const to={r:Math.min(93,start.r+burst),y:start.y+(50-start.y)*.16};
+                options.push({player,start,to});
+            }
+        }
         const choice=this.finishChoice(holder,at,block,options,counter);
         const target=choice.to || at;
         const distance=q=>Math.hypot(q.r-target.r,(q.y-target.y)*.66);
@@ -2217,7 +2274,8 @@ class MatchSimulation {
             return;
         }
         const {player,to,cut,safety}=choice;
-        const pass={action:'pass',holder:holder.number,at,to,receiver:player.number};
+        const pass={action:'pass',holder:holder.number,at,to,receiver:player.number,
+            start:choice.start,line:choice.line,shot:choice.shot,score:choice.score};
         if (cut && Math.random()>safety) {
             const play=this.startPlay(side,counter?'counter':'attack',chain,at);
             play.choice=pass;
@@ -2244,7 +2302,7 @@ class MatchSimulation {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK');
         if (!field.length) return;
         const breakers = isRealistic() ? (this.countRole(opp, 'destroyer') + this.countRole(opp, 'stopper') * 0.5 - 1) * 0.012 : 0;
-        const quality = clamp(this.attackQualityEdge(side), -20, 20) * 0.004;
+        const quality = clamp(this.attackQualityEdge(side,counter), -20, 20) * 0.004;
         const roll = Math.random() + this.lineSkill(opp, 'DEF', 'tck') * 0.006 + breakers - quality;
         const shotThreshold = 0.565;
         if (roll < shotThreshold) {
@@ -2252,7 +2310,7 @@ class MatchSimulation {
             const cross = Math.random() < crossChance;
             const kind = cross ? 'cross' : 'open';
             const at = pickShotSpot(kind, counter, this.distanceChance(side));
-            const header = cross && Math.random() < 0.78;
+            const header = cross && Math.random() < 0.62;
             const shooter = this.pickShooter(side, kind, at, header, counter);
             if (!shooter) return;
             if (isRealistic() && counter && !cross && at.r>=78 && at.r<=93 && Math.abs(at.y-50)<20) {
@@ -2269,7 +2327,8 @@ class MatchSimulation {
                 if (plan.lost) return;
                 const { target, passer, receiver, ...move } = plan;
                 const chain=passer ? [passer,receiver] : [receiver];
-                if (move.type==='dribble' || (move.type==='through' && !move.switched && !move.race && !move.control?.heavy))
+                if (move.type==='dribble' || (['through','one-two','cutback'].includes(move.type)
+                    && !move.switched && !move.race && !move.control?.heavy && !move.firstTime))
                     this.finishAttack(side,chain,target,counter,move);
                 else this.shot(side, kind, chain, target, false, counter, null, move);
                 return;
@@ -2371,14 +2430,35 @@ class MatchSimulation {
         const wide = Math.abs(p.baseY - 50) >= 18;
         const advanced = (p.side === 'team1' ? p.baseX : 100 - p.baseX) >= 42;
         const position = p.position === 'DEF' ? (wide ? 1.65 : 0.42)
-            : p.position === 'MID' ? (advanced ? 4.5 : 2.9) : wide ? 3.8 : 1.7;
+            : p.position === 'MID' ? (advanced ? 4.5 : 2.9) : wide ? 3.8 : 2.45;
         const preferred = this.sides[p.side].attackFocus.creator === p.number ? 3.2 : 1;
-        return position * (ROLE_FX.assist[this.roleOf(p)] || 1)
+        const link=isRealistic()?clamp(1+(footballProfile(p).creation-p.rating)*.028,.72,1.35):1;
+        return position * link * (ROLE_FX.assist[this.roleOf(p)] || 1)
             * clamp(Math.exp((effRating(p) - 78) * 0.052 + skillEdge(p, 'pas') * 0.07), 0.25, 3.4) * preferred;
     }
 
-    // Какие игроки успеют в зону удара. Координаты берём из схемы, а не из
-    // анимации, чтобы просмотр матча и быстрая симуляция работали одинаково.
+    // Прогноз рывка из последней известной позиции. Длина окна зависит от того,
+    // сколько мячу ещё лететь и сколько времени есть на развитие комбинации.
+    arrivalWeight(side,p,at,lane,counter) {
+        if(!isRealistic())return 1;
+        const skill=footballProfile(p), read=this.fieldRead;
+        const relative=x=>side==='team1'?x:100-x;
+        const live=read?.side===side && read.players.has(p);
+        const ball=live?relative(read.x):this.possessionStart(side)?.r??55;
+        const depth=relative(p.baseX);
+        const from=live?relative(p.x):clamp(depth+Math.max(0,ball-44)*.81,5,at.r);
+        const y=live?p.y:lane;
+        const distance=Math.hypot((from-at.r)*1.05,(y-at.y)*.68);
+        const speed=clamp(7+(skill.pace-76)*.048-(100-p.fitness)*.023,4.2,9);
+        const gap=live?read.players.get(p).gap:6;
+        const reaction=live?read.players.get(p).sense.reaction:fieldSense(p,gap).reaction;
+        const eta=distance/speed+reaction;
+        const window=(counter?1.7:2.6)+Math.max(0,at.r-ball)*.118;
+        const time=live?clamp(1.08+(window-eta)*.25,.13,1.3):clamp(1+(window-eta)*.085,.64,1.13);
+        const open=live?clamp(.65+gap*.065,.65,1.2):1;
+        return time*open*clamp(1+(skill.movement-p.rating)*.045,.72,1.3);
+    }
+
     pickShooter(side, kind, at, header, counter, exclude = null) {
         const field = this.sides[side].onPitch.filter(p => p.position !== 'GK' && p !== exclude);
         const setPiece = kind === 'corner' || kind === 'freekick';
@@ -2387,6 +2467,7 @@ class MatchSimulation {
         const skill = header ? 'hea' : 'sho';
         const focus = this.sides[side].attackFocus.finisher;
         const pair = this.sides[side].onPitch.filter(p => p.position === 'FWD' && Math.abs(p.baseY - 50) < 18).length > 1;
+        const block=!setPiece && isRealistic() ? this.blockAtContact(side,at,counter).block : null;
         return weightedPick(field, p => {
             const role = this.roleOf(p);
             const wide = Math.abs(p.baseY - 50) >= 18;
@@ -2399,22 +2480,31 @@ class MatchSimulation {
             if (setPiece) {
                 weight = centreBack ? 4.8 : forward ? 3.9 : wing ? 1.7 : 1.65;
             } else if (cross) {
-                weight = forward ? 5 : wing ? 3.8 : attackingMid ? 3.4 : p.position === 'DEF' ? 0.6 : 1.85;
+                weight = forward ? 4.65 : wing ? 3.95 : attackingMid ? 3.6 : p.position === 'DEF' ? 0.6 : 1.85;
             } else if (long) {
                 weight = wing ? 4.8 : forward ? 3 : attackingMid ? 5.2 : p.position === 'MID' ? 3.7 : wide ? 1.3 : 0.5;
             } else {
-                weight = forward ? 4.9 : wing ? 4.5 : attackingMid ? 4.1 : p.position === 'MID' ? 2.45 : wide ? 0.92 : 0.3;
+                weight = forward ? 4.4 : wing ? 4.55 : attackingMid ? 4.25 : p.position === 'MID' ? 2.6 : wide ? 0.92 : 0.3;
             }
             // Два форварда делят центральную зону. Во втором темпе открываются полузащитники.
             if (pair && forward) weight *= 0.72;
             // Крайний игрок смещается в полуфланг и может замкнуть дальнюю штангу.
             const lane = wing ? 50 + (p.baseY - 50) * (cross ? -0.25 : 0.38) : p.baseY;
             const lateral = setPiece ? 1 : clamp(1 - Math.abs(lane - at.y) / 58, 0.32, 1);
+            // Защитник на пути к воротам снижает доступность забегания в своей зоне.
+            let free=1;
+            if(block)for(const [back,q] of block){
+                if(back.position==='GK'||q.r<at.r-12||q.r>at.r+3)continue;
+                const gap=Math.abs(q.y-(lane+at.y)*.5)*.68;
+                const mark=clamp((5-gap)/5,0,1)*clamp(.27+skillEdge(back,'tck')*.012,.15,.4);
+                free=Math.min(free,1-mark);
+            }
             const run = counter ? clamp(1 + skillEdge(p, 'pac') * 0.05, 0.65, 1.4) : 1;
             const zoneRole = (header ? ROLE_FX.set : long ? ROLE_FX.long : ROLE_FX.open)[role] || 1;
             const preferred = !setPiece && focus === p.number ? 3.2 : 1;
-            const ability = clamp(Math.exp((effRating(p) - 78) * 0.052 + skillEdge(p, skill) * 0.045), 0.2, 4);
-            return weight * lateral * run * zoneRole * preferred * ability * (long && !setPiece ? tendency(p, 'distance') : 1);
+            const ability = clamp(Math.exp((effRating(p) - 78) * 0.043 + skillEdge(p, skill) * 0.042), 0.2, 3.2);
+            const arrival=setPiece?1:this.arrivalWeight(side,p,at,lane,counter);
+            return weight * lateral * run * arrival * zoneRole * preferred * ability * free * (long && !setPiece ? tendency(p, 'distance') : 1);
         });
     }
 
@@ -2459,12 +2549,24 @@ class MatchSimulation {
         return list.length ? list.reduce((a, p) => a + skillEdge(p, k), 0) / list.length : 0;
     }
 
-    // Последний пас считается по цепочке, а у самостоятельного прохода цепочка состоит из одного игрока.
+    // Из касаний убраны повторы при ведении. Подбор начинает новую цепочку.
+    // При продолжении без новой передачи проверяем источник в предыдущем владении.
+    shotCreator(side,kind,play,shooter,source) {
+        if(kind==='rebound' || play.chain.at(-1)!==shooter.number)return null;
+        const prev=this.lastPlay;
+        const carry=source && prev?.side===side && !prev.end && !prev.out && !prev.loose
+            && prev.chain?.at(-1)===shooter.number && prev.chain.at(-2)===source.number;
+        const number=play.chain.at(-2)??(carry?source.number:null);
+        if(number==null || number===shooter.number)return null;
+        return this.sides[side].onPitch.find(p=>p.number===number)||null;
+    }
+
     shot(side, kind, chain, at, header, counter = false, restart = null, move = null, context = {}) {
-        const shooter = chain.at(-1);
-        const passer = chain.at(-2) || context.creator || null;
         const play = context.approach ? (this.play={...context.approach,continued:true})
             : this.startPlay(side, restart ? restart.type : (counter ? 'counter' : 'attack'), chain, at, move,null,context.pass?.at);
+        const shooter=this.sides[side].onPitch.find(p=>p.number===play.chain.at(-1));
+        if(!shooter) { this.nextPossession=otherSide(side); return; }
+        const passer=this.shotCreator(side,kind,play,shooter,context.creator);
         if (restart) play.restart = { ...restart, taker: passer.number };
         const opp = otherSide(side);
         const gk = this.goalkeeper(opp);
@@ -2509,7 +2611,12 @@ class MatchSimulation {
             + this.lineSkill(opp, 'DEF', 'tck') * 0.006 - (counter ? 0.06 : 0), 0.10, 0.43);
         const pOnTarget = clamp(0.35 + (effRating(shooter) - 80) * 0.005 + technique * 0.0035, 0.20, 0.57);
         const skill = technique - skillEdge(gk, header || duel ? 'out' : 'ref');
-        const pConvert = clamp(0.248 + (effRating(shooter) - effRating(gk)) * 0.005 + skill * 0.002 + this.finishBonus(side), 0.10, 0.48);
+        const quality=footballProfile(shooter);
+        const stress=clamp((lane?.cover??.4)+pressure+(strike?.weak ? .2:0),0,1.35);
+        const calm=isRealistic()?((quality.composure-78)*stress+(quality.consistency-78)*.38
+            +(header?quality.physical-shooter.rating:quality.finishing-shooter.rating))*.00072:0;
+        const extra=restart && isRealistic()?clamp((this.phases(side).set-this.phases(opp).defence)*.001,-.017,.017):0;
+        const pConvert = clamp(0.248 + (effRating(shooter) - effRating(gk)) * 0.0045 + skill * 0.002 + this.finishBonus(side)+calm+extra, 0.10, 0.48);
         const delivery = passer ? clamp(1 + (skillEdge(passer, 'pas') * 0.015 + (effRating(passer) - 80) * 0.004), 0.82, 1.18) : 1;
         const pGoal = clamp(flight.accuracy * flight.difficulty * pOnTarget * pConvert * xg / XG_MEAN * delivery * WEATHER[this.weather].goals, 0.004, 0.76);
         const pSave = Math.min(1 - pGoal, flight.accuracy * pOnTarget * (1 - pConvert) * clamp(0.6 + xg / XG_MEAN * 0.4, 0.6, 1.6));
@@ -2714,6 +2821,9 @@ class MatchSimulation {
             return pos ? [[num, Math.round(pos.r * 10) / 10, Math.round(pos.y * 10) / 10]] : [];
         });
         const path = touches(play);
+        if(assister && play.chain.length===1 && this.lastPlay?.side===side){
+            path.unshift(...touches(this.lastPlay).slice(0,-1));
+        }
         if (play.move?.type === 'rebound' && this.lastPlay?.loose === play.move.loose) {
             const hit = play.move.loose.contact;
             const point = [null, hit.r, hit.y];
@@ -3348,6 +3458,7 @@ function completeMatch(m, winner) {
     m.isFinished = true;
     m.winner = winner;
     m.lastSims = null; // симуляции больше не нужны
+    if (m.stage==='friendly') return;
     try { if (typeof recordH2H === 'function') recordH2H(m, winner); } catch (e) { /* ignore */ }
 
     const agg = m.aggregateScore;

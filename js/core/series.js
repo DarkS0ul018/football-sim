@@ -76,7 +76,7 @@ function poisson(lambda) {
 }
 
 function quickMatch(home, away) {
-    const d = (ratingOf(home) - ratingOf(away)) / 10;
+    const d = (regionalStrength(home) - regionalStrength(away)) / 10;
     return [poisson(1.45 * Math.exp(0.3 * d)), poisson(1.15 * Math.exp(-0.3 * d))];
 }
 

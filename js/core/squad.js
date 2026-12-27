@@ -341,13 +341,12 @@ function prepareTeamForMatch(team) {
     else getSquad(team).lineup = autoLineup(team);
 }
 
-// Средняя сила стартового состава
+// Соперник и своя команда оцениваются по одной шкале.
 function lineupStrength(team) {
     const squad = getSquad(team);
     const byNum = Object.fromEntries(getSquadPlayers(team).map(p => [p.number, p]));
     const slots = FORMATIONS[squad.formation];
-    const vals = squad.lineup.map((n, i) => byNum[n] ? effectiveRating(byNum[n], slots[i][0], slots[i][2]) : 40);
-    return vals.reduce((a, b) => a + b, 0) / vals.length;
+    return selectedProfile(team,byNum,slots).strength;
 }
 
 // После игры: свежесть, восстановление, дисквалификации

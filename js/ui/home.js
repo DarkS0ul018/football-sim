@@ -358,6 +358,7 @@ function openHomeHistory() {
 }
 
 function initHome() {
+    initFriendly();
     const compact=matchMedia('(max-width:825px)');
     const layout=()=>{ $('home-shortcuts').open=!compact.matches; };
     layout();

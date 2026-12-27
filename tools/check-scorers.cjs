@@ -143,13 +143,16 @@ MatchSimulation.prototype.step = function () {
     }
     assert.equal(shot.shotType, move.layoff ? 'square' : type);
     assert.notEqual(shot.player, shot.creator);
-    if (type === 'one-two') assert.equal(route[0].n, shot.player);
-    if (type === 'cutback') assert.ok(route.at(-2).r > shot.r);
+    if (type === 'one-two') assert.equal(route[0].n, move.layoff?.holder??shot.player);
+    if (type === 'cutback') assert.ok(route.at(move.layoff?-3:-2).r > (move.layoff?.at.r??shot.r));
     if (type === 'one-on-one') assert.notEqual(shot.result, 'blocked');
     if (move.layoff) {
         assert.equal(shot.creator,move.runner);
         assert.equal(shot.player,move.layoff.receiver);
-        assert.ok(shot.r<=move.layoff.at.r);
+        assert.ok(move.layoff.start.r<=move.layoff.line);
+        if(shot.r>move.layoff.at.r)distribution.forwardRuns++;
+        assert.equal(shot.r,move.layoff.to.r);
+        assert.ok(move.layoff.score>move.layoff.shot);
     } else if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
     if (type === 'rebound') {
         assert.equal(previous.loose, move.loose);
@@ -171,6 +174,7 @@ MatchSimulation.prototype.step = function () {
 };
 const tactical = { offsides: 0, traps: 0, counterpresses: 0, recoveries: 0 };
 let games = 0, goals = 0, subs = 0, expected = 0;
+const distribution={shots:0,headers:0,created:0,forwardKeyPasses:0,assisted:0,layoffs:0,forwardRuns:0};
 const original = MatchSimulation.prototype.goal;
 MatchSimulation.prototype.goal = function (side, p, a, ...args) {
     const active = this.sides[side].onPitch;
@@ -182,6 +186,23 @@ function play(a, b) {
     const sim = new MatchSimulation(new Match(++games, a, b));
     const xi = Object.values(sim.sides).flatMap(s => s.onPitch);
     sim.runToEnd();
+    const roster=Object.fromEntries(['team1','team2'].map(side=>{
+        const s=sim.sides[side];
+        return [side,new Map([...s.onPitch,...s.subbedOff,...s.sentOff].map(p=>[p.number,p]))];
+    }));
+    for(const shot of sim.shotLog){
+        if(shot.result==='cancelled')continue;
+        distribution.shots++;
+        if(shot.header)distribution.headers++;
+        if(shot.shotType==='square')distribution.layoffs++;
+        if(shot.creator!=null){
+            const provider=roster[shot.side].get(shot.creator);
+            assert.ok(provider && shot.player!==shot.creator);
+            distribution.created++;
+            if(['SS','CF'].includes(provider.positionDetail))distribution.forwardKeyPasses++;
+            if(shot.result==='goal')distribution.assisted++;
+        }
+    }
     for (const key of Object.keys(tactical)) tactical[key] += sim.stats[key].team1 + sim.stats[key].team2;
     for (const passes of Object.values(sim.passes)) {
         for (const pair of Object.keys(passes)) {
@@ -281,6 +302,8 @@ console.log({ recovered, secondChances, switches, switchedGoals });
 assert.ok(goals / games > 1.8 && goals / games < 3.6);
 assert.ok(types.CF / goals < 0.46 && (types.LW + types.RW) / goals > 0.18);
 console.log({ games, goals, subs, types });
+console.log(distribution);
+assert.ok(distribution.forwardRuns && distribution.layoffs && distribution.assisted);
 const sample = Object.entries(stats).filter(([k]) => /Ямаль|Габриэл Жезус|Рафинья|Сака|Килиан Мбаппе|Винисиус|Гордон|Гарри Кейн|Усман Дембеле/.test(k));
 const perSeason = row => Object.fromEntries(Object.entries(row).map(([field, v]) => [field, +(v / seasons).toFixed(1)]));
 console.table(Object.fromEntries(sample.map(([k, row]) => [k, perSeason(row)])));

@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="css/archive.css">
     <link rel="stylesheet" href="css/club.css">
     <link rel="stylesheet" href="css/matchday.css">
+    <link rel="stylesheet" href="css/friendly.css">
     <link rel="stylesheet" href="css/device.css">
 </head>
 <body class="entry-pending">
@@ -65,12 +66,52 @@
 
     <main class="app-container">
         <!-- ЭКРАН 0: ГЛАВНОЕ МЕНЮ -->
+        <section id="screen-quick" class="screen">
+            <div class="friendly-wrap">
+                <header class="friendly-head">
+                    <button id="friendly-back" class="btn-secondary" type="button">← Меню</button>
+                    <h1>Быстрый матч</h1>
+                    <button id="friendly-random" type="button" class="btn-secondary">Случайная пара</button>
+                </header>
+                <div class="friendly-banner">
+                    <div class="friendly-pair" aria-live="polite">
+                        <button id="friendly-home" type="button"></button>
+                        <button id="friendly-swap" type="button" aria-label="Поменять команды местами" title="Поменять команды местами"><i class="flight-ball" aria-hidden="true"></i>⇄</button>
+                        <button id="friendly-away" type="button"></button>
+                    </div>
+                    <div class="friendly-controls">
+                        <label>Управление<select id="friendly-control">
+                            <option value="watch">Смотреть матч</option>
+                            <option value="home">За хозяев</option>
+                            <option value="away">За гостей</option>
+                            <option value="duo">Вдвоём</option>
+                        </select></label>
+                        <label>Стадион<select id="friendly-venue">
+                            <option value="home">Поле хозяев</option>
+                            <option value="neutral">Нейтральное поле</option>
+                        </select></label>
+                        <button id="friendly-start" class="btn-primary" type="button">К матчу →</button>
+                    </div>
+                    <small>90 минут · Возможна ничья · Без записи в историю турниров</small>
+                </div>
+                <div class="friendly-tools">
+                    <h2 id="friendly-hint"></h2>
+                    <select id="friendly-kind" aria-label="Тип команд">
+                        <option value="clubs">Клубы</option><option value="nations">Сборные</option>
+                        <option value="legends">Легенды</option><option value="all">Все команды</option>
+                    </select>
+                </div>
+                <div id="friendly-filters"></div>
+                <div id="friendly-list" aria-labelledby="friendly-hint"></div>
+            </div>
+        </section>
         <section id="screen-home" class="screen active">
             <div id="home-hero" class="season-banner">
                 <div class="season-banner-copy">
                     <p class="season-edition">Football Sim Pro <span>2026/27</span></p>
                     <h1 id="home-title" tabindex="-1">Сезонный центр</h1>
                     <div class="season-start">
+                        <button id="btn-friendly" class="season-new" type="button">Быстрый матч</button>
                         <button id="btn-home-new" class="season-new" type="button" data-home-section="tournaments" data-home-jump>Выбрать турнир <span aria-hidden="true">↓</span></button>
                         <button id="btn-new-career" class="season-new" type="button">Начать карьеру</button>
                         <button id="btn-my-career" class="season-new" type="button" hidden>Моя карьера</button>
@@ -491,7 +532,8 @@
                     <div class="style-hint" id="tactics-line-hint"></div>
                 </div>
                 <div class="tactics-summary">
-                    <div>Сила состава: <b id="tactics-strength"></b></div>
+                    <div>Сила команды <b id="tactics-strength"></b></div>
+                    <div id="tactics-profile"></div>
                     <div>Соперник: <b id="tactics-opp-strength"></b></div>
                     <button id="btn-auto-lineup" class="btn-secondary">Автосостав</button>
                 </div>
@@ -963,7 +1005,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=46" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=47" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -975,7 +1017,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=46" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=47" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>
@@ -1091,6 +1133,7 @@
     <script src="js/core/engine.js"></script>
     <script src="js/core/squad.js"></script>
     <script src="js/core/individuality.js"></script>
+    <script src="js/core/strength.js"></script>
     <script src="js/core/roles.js"></script>
     <script src="js/core/derby.js"></script>
     <script src="js/core/career.js"></script>
@@ -1124,6 +1167,7 @@
     <script src="js/ui/cup.js"></script>
     <script src="js/ui/news.js"></script>
     <script src="js/ui/tactics.js"></script>
+    <script src="js/ui/friendly.js"></script>
     <script src="js/ui/editor.js"></script>
     <script src="js/ui/transfers.js"></script>
     <script src="js/ui/shootout.js"></script>

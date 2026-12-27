@@ -65,6 +65,9 @@ function tournamentEntries(settings, pool) {
         unique.push({ ...d, name: String(d.name).trim() });
     };
     (pool || []).forEach(addUnique);
+    if (settings.quickMatch && (wanted!==2 || unique.length!==2)) {
+        throw new TournamentFormatError('Для быстрого матча выберите две разные команды.');
+    }
     if (unique.length < wanted && !settings.presetGroups && !settings.presetPairs && !settings.seriesId) {
         const data = getTeamsData(settings.teamType);
         data.names.forEach((name, i) => addUnique({ name, emoji: data.emojis[i] || '⚽', rating: teamRatings[name] || 70 }));
@@ -160,7 +163,7 @@ function createTournament(settings, teamsPool, userTeamName = null) {
     // Фиксируем составы участников на весь турнир
     // (в карьере — с учётом развития игроков и трансферов из прошлых сезонов)
     // Сборные: составы из редактора, без трансферов и развития клубной карьеры
-    if (settings.gameMode === 'career' && names[0] && !settings.seriesId && !(typeof NATION_CUPS !== 'undefined' && NATION_CUPS[settings.teamType])) activateCareerPlayers(names[0]);
+    if (!settings.quickMatch && settings.gameMode === 'career' && names[0] && !settings.seriesId && !(typeof NATION_CUPS !== 'undefined' && NATION_CUPS[settings.teamType])) activateCareerPlayers(names[0]);
     else careerPlayers = null;
     state.rosters = null;
     const rosters = {};
@@ -171,6 +174,11 @@ function createTournament(settings, teamsPool, userTeamName = null) {
     initPlayerStats();
     initSquads();
 
+    if (settings.quickMatch) {
+        state.matches=[new Match(0,teams[0],teams[1],1,'friendly','Товарищеский матч')];
+        state.cup=null;
+        return;
+    }
     if (settings.mode === 'ucl') {
         // Лига чемпионов: общий этап на 36 клубов (js/core/ucl.js)
         state.settings.mode = 'league';

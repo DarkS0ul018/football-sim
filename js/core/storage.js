@@ -141,6 +141,7 @@ function fixturePreview(match) {
 }
 
 function saveGame() {
+    if (state.settings?.quickMatch) return false;
     if (!state.teams.length || state.champion || (typeof matchInProgress !== 'undefined' && matchInProgress)) return false;
     // Матч, не доигранный до конца, не сохраняем — его счёт ещё не окончательный
     const cupMatches = state.cup ? state.cup.rounds.flatMap(r => r.matches) : [];

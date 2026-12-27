@@ -1,0 +1,78 @@
+/* Общие компоненты экрана одного матча и профилей игроков. */
+#home-hero #btn-friendly { background:var(--matchday-lime,#cdff61);color:#152205; }
+#screen-quick { margin-inline:auto;max-width:980px; }
+.friendly-wrap { display:grid;gap:14px;min-width:0; }
+.friendly-head,.friendly-tools { display:flex;gap:12px;align-items:center;justify-content:space-between; }
+.friendly-head h1,.friendly-tools h2 { margin:0;line-height:1.04; }
+.friendly-tools h2 { font-size:1.45rem; }
+.friendly-banner {
+    background:linear-gradient(100deg,#08182bfa,#102c53bd 50%,#08172af5),var(--stadium-photo) center 68%/cover,#091428;
+    color:#fff;padding:22px;border-radius:20px;box-shadow:0 12px 30px #040d191a;
+}
+#screen-quick .friendly-banner>small { color:#d5e5fb;display:block;text-align:center;margin-top:12px; }
+.friendly-pair { display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center; }
+.friendly-pair button {
+    display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;min-width:0;
+    background:#06142a77;color:#fff;border:1px solid #b8d7ff40;border-radius:16px;cursor:pointer;
+    padding:13px;font:inherit;align-self:stretch;
+}
+.friendly-pair button[aria-pressed=true] { border-color:#83e5ff;background:#24669560;box-shadow:inset 0 0 0 1px #83e5ff; }
+.friendly-pair button b { font-size:clamp(1rem,2.4vw,1.44rem);line-height:1.15;overflow-wrap:anywhere; }
+#screen-quick .friendly-pair small { text-transform:uppercase;letter-spacing:.11em;font-weight:800;font-size:.73rem;color:#c1e3ff; }
+.friendly-pair button>span:last-child { color:#caff73;font-weight:700;font-size:.87rem; }
+#friendly-swap { align-self:center;font-size:1.5rem;width:66px;height:100px;border-radius:32px;gap:4px;line-height:1; }
+#friendly-swap:hover { background:#173761;border-color:#94eaff; }
+.flight-ball { flex:none;display:inline-block;width:104px;aspect-ratio:160/72;pointer-events:none;
+    background:url('../assets/match-flight.webp') left center / 2400% 100% no-repeat;
+    animation:flight-roll .8s steps(23,end) both; }
+@keyframes flight-roll { to { background-position:100% center; } }
+@media(prefers-reduced-motion:reduce) { .flight-ball { animation:none; } }
+.friendly-controls,#friendly-filters { display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;gap:12px; }
+.friendly-controls { margin-top:15px; }
+.friendly-controls label { display:grid;min-width:0;font:inherit;font-weight:600;gap:5px;color:#d0def1;font-size:.86rem; }
+.friendly-wrap select,.friendly-wrap input { padding:9px 10px;min-width:0;width:100%;border:1px solid var(--line);border-radius:11px;min-height:44px;background:var(--surface);color:var(--text);font:inherit; }
+#friendly-kind { width:auto;max-width:45%; }
+#friendly-start { width:100%;min-height:44px;margin:0; }
+.friendly-controls select { background:#182d4a;color:#fff;border-color:#536986; }
+#friendly-list { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr));gap:7px;max-height:52vh;overflow:auto;align-content:start;scrollbar-gutter:stable; }
+#friendly-list button { display:flex;align-items:center;gap:9px;min-height:58px;background:var(--surface);color:var(--text);
+    text-align:left;padding:9px 10px;cursor:pointer;border:1px solid var(--line);border-radius:13px;font:inherit;font-size:.9rem; }
+#friendly-list button>span:not(.crest) { overflow-wrap:anywhere; }
+#friendly-list small { display:block;margin-top:3px;color:var(--muted); }
+#friendly-list button>b { margin-left:auto;color:var(--accent); }
+#friendly-list button[aria-pressed=true],#friendly-list button:hover { border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface)); }
+#friendly-list button:disabled { opacity:.55;cursor:default; }
+#tactics-profile { flex-basis:100%;min-width:0; }
+.phase-panel { text-align:left;max-width:100%;font-size:.87rem;color:var(--text);margin:7px auto;
+    border-radius:12px;border:1px solid var(--line);background:var(--surface);padding:10px 12px; }
+.phase-panel summary { cursor:pointer;font-weight:700;text-align:center;color:var(--accent); }
+.phase-panel small { display:block;line-height:1.35;color:var(--muted);margin-top:10px; }
+.phase-personal { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));column-gap:18px; }
+.phase-personal>div,.phase-line { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;margin-top:9px; }
+.phase-line { grid-template-columns:minmax(110px,1.5fr) 1fr auto; }
+.phase-vs .phase-line { grid-template-columns:2ch 1fr minmax(100px,37%) 1fr 2ch;text-align:center; }
+.phase-panel i { display:block;height:5px;border-radius:5px;background:linear-gradient(to right,var(--accent) var(--pct),var(--line) var(--pct)); }
+.phase-personal i { grid-column:1/-1; }
+.phase-vs i:first-of-type { transform:scaleX(-1); }
+@media(max-width:640px) {
+    .friendly-pair .crest-xl { --size:clamp(62px,21vw,94px); }
+    #friendly-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #friendly-list button { padding:8px;gap:6px;font-size:.79rem; }
+    #friendly-list button span { min-width:0; }
+    #friendly-list .crest { flex-shrink:0; }
+    .friendly-head h1 { font-size:1.35rem;text-align:center; }
+    .friendly-head button { font-size:.76rem;padding:8px;max-width:30%; }
+    .friendly-banner { padding:12px; }
+    .friendly-pair { gap:5px; }
+    .friendly-pair button { padding:9px 4px;gap:5px; }
+    #friendly-swap { width:42px;height:76px; }
+    #friendly-swap .flight-ball { width:76px; }
+    .friendly-controls,#friendly-filters { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+    #friendly-start,#friendly-search { grid-column:1/-1; }
+    .friendly-wrap select { padding:8px 4px;font-size:.82rem; }
+    .friendly-wrap { gap:10px; }
+    .friendly-tools h2 { font-size:1.15rem; }
+    .friendly-banner>small { font-size:.72rem; }
+    .phase-panel { font-size:.78rem;padding:9px; }
+    .phase-vs .phase-line { grid-template-columns:2ch 1fr minmax(88px,42%) 1fr 2ch; }
+}

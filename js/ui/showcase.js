@@ -18,7 +18,7 @@ function previewSide(sim, side) {
     return `<div class="pv-side">
         ${crestHtml(t, 'lg')}
         <div class="pv-name">${escapeHtml(t.name)}</div>
-        <div class="pv-meta">рейтинг ${t.rating} · ${s.formation} · ${(STYLES[s.style] || {}).label || ''}</div>
+        <div class="pv-meta">сила ${sim.strength(side).toFixed(1)} · ${s.formation} · ${(STYLES[s.style] || {}).label || ''}</div>
         <div class="pv-form">${teamFormHtml(t) || '<span class="muted">первый матч</span>'}</div>
         <div class="pv-stars">${stars.map(p => `<span title="рейтинг ${p.rating}">⭐ ${escapeHtml(shortName(p.name))} <b>${p.rating}</b></span>`).join('')}</div>
         ${absent.length ? `<div class="pv-absent">${absent.map(a => `<span>${a.injured ? '🚑' : '🚫'} ${escapeHtml(shortName(a.name))}</span>`).join('')}</div>` : ''}
@@ -44,6 +44,7 @@ function renderMatchPreview(m, sim) {
             <span style="flex:${p1}">${p1}%</span><span class="pv-draw" style="flex:${pd}">${pd}%</span><span style="flex:${p2}">${p2}%</span>
         </div>
         <div class="pv-legend"><span>победа</span><span>ничья</span><span>победа</span></div>
+        ${isRealistic()?teamDimensionsHtml(sim.phases('team1'),sim.phases('team2')):''}
         <div class="pv-info"><span>${w.icon} ${escapeHtml(w.label)}</span><span>🏟️ ${escapeHtml(venue)}</span>
             ${h2h.length ? `<span>🤝 В этом турнире: ${h2h.join(', ')}</span>` : ''}</div>`;
     box.style.display = '';

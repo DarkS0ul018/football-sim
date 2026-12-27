@@ -1,0 +1,123 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="320" height="144" name="Flight" id="0:2">
+        <LayoutComponentStyle name="Style" id="0:5"/>
+        <Shape x="160" y="29" rotation="-0.15" name="Line 1" id="0:14">
+            <Rectangle width="53" height="4" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FFCDFF61" name="Color"/></Fill>
+        </Shape>
+        <Shape x="160" y="43" rotation="-0.15" name="Line 2" id="0:15">
+            <Rectangle width="83" height="10" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FF80E8FF" name="Color"/></Fill>
+        </Shape>
+        <Shape x="160" y="58" rotation="-0.15" name="Line 3" id="0:16">
+            <Rectangle width="150" height="3" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FF7FB4FF" name="Color"/></Fill>
+        </Shape>
+        <Shape x="160" y="78" rotation="-0.15" name="Line 4" id="0:17">
+            <Rectangle width="180" height="16" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FF50DAFF" name="Color"/></Fill>
+        </Shape>
+        <Shape x="160" y="96" rotation="-0.15" name="Line 5" id="0:18">
+            <Rectangle width="98" height="6" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FFCEF86F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="160" y="110" rotation="-0.15" name="Line 6" id="0:19">
+            <Rectangle width="48" height="3" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FFEDFCFF" name="Color"/></Fill>
+        </Shape>
+        <StateMachine name="Play" id="0:7">
+            <StateMachineLayer name="Layer" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState><StateTransition stateToId="0:12"/></EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation loopValue="loop" duration="48" name="Acceleration" id="0:6">
+            <KeyedObject objectId="0:14">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="90" interpolationType="linear" frame="15"/>
+                    <KeyFrameDouble value="65" interpolationType="linear" frame="29"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="11"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="27"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:15">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="105" interpolationType="linear" frame="16"/>
+                    <KeyFrameDouble value="80" interpolationType="linear" frame="30"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="12"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="28"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:16">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="59" interpolationType="linear" frame="17"/>
+                    <KeyFrameDouble value="34" interpolationType="linear" frame="31"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="13"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="29"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:17">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="93" interpolationType="linear" frame="18"/>
+                    <KeyFrameDouble value="68" interpolationType="linear" frame="32"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="14"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="30"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:18">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="55" interpolationType="linear" frame="19"/>
+                    <KeyFrameDouble value="30" interpolationType="linear" frame="33"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="15"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="31"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:19">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="160" interpolationType="linear"/>
+                    <KeyFrameDouble value="81" interpolationType="linear" frame="20"/>
+                    <KeyFrameDouble value="56" interpolationType="linear" frame="34"/>
+                    <KeyFrameDouble value="160" interpolationType="linear" frame="46"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="16"/>
+                    <KeyFrameDouble value="1" interpolationType="linear" frame="32"/>
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="44"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>
