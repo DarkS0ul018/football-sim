@@ -613,8 +613,8 @@
                                 <div class="broadcast-speed">
                                     <button type="button" data-speed-step="-1" aria-label="Уменьшить скорость">−</button>
                                     <label for="match-speed" class="sr-only">Скорость матча</label>
-                                    <input type="range" id="match-speed" min="1" max="10" value="5">
-                                    <output id="speed-value" for="match-speed">×5</output>
+                                    <input type="range" id="match-speed" min="0" max="12" value="0">
+                                    <output id="speed-value" for="match-speed">×1</output>
                                     <button type="button" data-speed-step="1" aria-label="Увеличить скорость">+</button>
                                 </div>
                                 <button type="button" id="btn-hl-mode" title="Ускорить спокойные минуты">Хайлайты</button>
@@ -1006,7 +1006,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=52" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=53" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -1018,7 +1018,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=52" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=53" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>
@@ -1092,7 +1092,7 @@
     <nav id="touch-match" aria-label="Быстрое управление матчем" hidden>
         <button id="touch-pause" type="button">Пауза</button>
         <button type="button" data-speed-step="-1" aria-label="Замедлить матч">−</button>
-        <output id="touch-speed" aria-label="Скорость">×5</output>
+        <output id="touch-speed" aria-label="Скорость">×1</output>
         <button type="button" data-speed-step="1" aria-label="Ускорить матч">+</button>
         <button type="button" id="touch-squad">Состав</button>
         <button type="button" id="touch-full" aria-label="На весь экран">⛶</button>

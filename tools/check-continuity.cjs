@@ -450,14 +450,14 @@ function playLive(fps,ms,change=false) {
         advanceLivePitch(1/fps,decide);
         if(oldRate && pitch.rate && change && !sim.periodKick) assert.ok(Math.abs(oldRate-pitch.rate)<.8);
         assert.ok(Number.isFinite(pitch.ball.x+pitch.ball.y));
-        assert.ok(++frames<fps*600);
+        assert.ok(++frames<fps*1200);
     }
     assert.ok(continuations>5 && reads>trace.length*3);
     assert.equal(sim.possessionTicks.team1+sim.possessionTicks.team2,sim.minute+
         sim.events.filter(e=>e.type==='stoppage').reduce((n,e)=>n+e.added,0));
     assert.ok(changed && redirected && pickups);
-    console.log('PASS live clock',{fps,frames,reads,continuations,changed,redirected,pickups,steps:trace.length});
-    return trace;
+    console.log('PASS live clock',{fps,ms,frames,reads,continuations,changed,redirected,pickups,steps:trace.length});
+    return {trace,seconds:frames/fps};
 }
 // Скорость реакции учитывается в шагах поля, а не в кадрах монитора.
 {
@@ -499,5 +499,9 @@ for (const side of ['team1','team2']) {
     assert.equal(readGoal(holder,keeper,at,new Map(),54,fieldSense(holder)).aim,54);
 }
 const baseline=playLive(60,500);
-for(const fps of [30,120])assert.deepEqual(playLive(fps,500),baseline);
-assert.deepEqual(playLive(60,800,true),baseline);
+for(const [fps,speed] of [[10,1],[15,1.25],[30,2],[120,2],[60,10]]){
+    const sample=playLive(fps,1000/speed);
+    assert.deepEqual(sample.trace,baseline.trace);
+    assert.ok(Math.abs(sample.seconds*speed-baseline.seconds*2)<=speed/fps+2/60,'match duration');
+}
+assert.deepEqual(playLive(60,800,true).trace,baseline.trace);

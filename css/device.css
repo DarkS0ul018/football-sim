@@ -58,7 +58,7 @@
     #touch-match:not([hidden]) + #mobile-nav, body.fs-lock #touch-match:not([hidden]), body:has(.fs-on) #touch-match:not([hidden]) { display: none; }
     #touch-match button { padding: 6px; font-size: .8rem; }
     #touch-match [data-speed-step], #touch-match #touch-full { font-size: 1.2rem; }
-    #touch-speed { min-width: 31px; font-size: .88rem; text-align: center; font-weight: 750; color: var(--accent); }
+    #touch-speed { min-width: 4.8ch; font-size: .88rem; font-variant-numeric: tabular-nums; text-align: center; font-weight: 750; color: var(--accent); }
     #touch-match #touch-pause, #touch-match #touch-squad { flex: 1; max-width: 128px; }
     body:has(#touch-match:not([hidden])) #screen-match { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 }

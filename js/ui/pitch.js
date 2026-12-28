@@ -11,7 +11,7 @@ const pitch = {
     possession: 'team1',      // какая команда атакует
     path: [],                 // очередь движения мяча: { x, y, dur, t, onArrive }
     sim: null,
-    msPerMinute: 600,
+    msPerMinute: 1000,
     kickoff: true,            // расстановка на розыгрыш с центра
     raf: null,
     lastTs: 0,
@@ -333,10 +333,12 @@ function stopPitchLoop() {
 
 function pitchFrame(ts) {
     const elapsed=pitch.lastTs ? (ts-pitch.lastTs)/1000 : 0;
-    const dt=Math.min(.05,Math.max(0,elapsed));
+    // Учитываем и медленные кадры (в том числе WebGL на телефоне).
+    // После подвисания или сворачивания не догоняем пропущенную игру.
+    const dt=elapsed>0 && elapsed<.5 ? Math.min(.25,elapsed) : 0;
     pitch.lastTs = ts;
-    if (pitch.sim && !document.hidden && !matchReplay && (!isPaused || pitch.walkout)) {
-        pitch.poseTime=(pitch.poseTime||0)+dt*1000;
+    if (pitch.sim && !document.hidden && !matchReplay && !replayPaused && (!isPaused || pitch.walkout)) {
+        if (pitch.walkout || pitch.restart) pitch.poseTime=(pitch.poseTime||0)+dt*1000;
         if (pitch.walkout) stepPitchWalkout(ts);
         else if (pitch.restart) stepCenterRestart(dt);
         else if (!pitch.kickoff) {
@@ -346,7 +348,7 @@ function pitchFrame(ts) {
     }
     if (pitch.sim && !matchReplay && !document.hidden) {
         if (Telecast.available) Telecast.frame(ts);
-        else stepCamera(dt);
+        else if (!isPaused || pitch.walkout) stepCamera(dt);
     }
     pitch.raf = requestAnimationFrame(pitchFrame);
 }
@@ -365,17 +367,26 @@ function samplePitchRate(elapsed) {
     sample.elapsed=sample.frames=0;
 }
 
+// В координатах поля одна продольная единица равна 1,05 м.
+// Старые траектории были ускорены в 4,4 раза относительно заданного темпа.
+const LIVE_DISTANCE_SCALE=1.05/4.4;
+
 // Фиксированный шаг в игровом времени. Смена скорости плавно меняет
 // количество шагов, а не физику бега и не точку приёма мяча.
 function advanceLivePitch(dt,decide) {
     const sim=pitch.sim;
     if (!pitch.path.length) decide();
     if (!pitch.path.length || pitch.restart || pitch.sim!==sim) return;
-    const requested=(1000/Math.max(100,pitch.requestedMs || pitch.msPerMinute))**.72;
-    const previous=pitch.rate || requested;
-    pitch.rate=requested+(previous-requested)*Math.exp(-dt/.16);
+    // У крупного плана пенальти длительность уже учитывает скорость.
+    const live=pitch.path[0].liveTime;
+    const requested=live ? 1000/Math.max(100,pitch.requestedMs || pitch.msPerMinute) : 1;
+    const previous=live && pitch.rate || requested;
+    // Интеграл экспоненциального перехода одинаков при 15, 60 и 120 кадрах/с.
+    const tau=.21;
+    pitch.rate=requested+(previous-requested)*Math.exp(-dt/tau);
     const tick=1/60;
-    pitch.budget=(pitch.budget || 0)+Math.min(.05,dt)*(pitch.rate+previous)/2;
+    pitch.budget=(pitch.budget || 0)+dt*requested+(previous-pitch.rate)*tau;
+    let advanced=0;
     pitch.stepping=true;
     try {
         while (pitch.budget+1e-9>=tick) {
@@ -383,20 +394,22 @@ function advanceLivePitch(dt,decide) {
             if (!pitch.path.length) decide();
             if (!pitch.path.length || pitch.restart || pitch.sim!==sim) { pitch.budget=0; break; }
             const seg=pitch.path[0];
-            stepBall(1000*tick/(seg.liveTime ? 1 : speedScale()**.72));
+            advanced+=tick;
+            pitch.poseTime=(pitch.poseTime||0)+1000*tick;
+            stepBall(1000*tick);
             if (pitch.restart || pitch.sim!==sim) { pitch.budget=0; break; }
             const contact=seg!==pitch.path[0];
             pitch.ticks=(pitch.ticks || 0)+1;
             if (contact || pitch.ticks%6===1) sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
             if (contact || pitch.ticks%2===1 || seg!==pitch.lastSegment) computeTargets();
             pitch.lastSegment=seg;
-            stepPlayers(tick,1);
+            stepPlayers(tick*(seg.liveTime ? LIVE_DISTANCE_SCALE : 1),1);
         }
     } finally { pitch.stepping=false; }
     if (pitch.sim!==sim) return;
     drawBall();
-    drawPlayers(sim,dt);
-    stepReferee(dt);
+    drawPlayers(sim,advanced);
+    stepReferee(advanced);
 }
 
 // Стартовые составы выходят из одного тоннеля, приветствуют трибуны и расходятся по позициям.
@@ -662,7 +675,7 @@ function releaseBall(seg) {
     seg.t = 0;
     seg.fromX = pitch.ball.x;
     seg.fromY = pitch.ball.y;
-    const tempo = seg.liveTime ? 1 : speedScale() ** .72;
+    const tempo = seg.liveTime ? LIVE_DISTANCE_SCALE : speedScale() ** .72;
     const p = seg.follow;
     if (p && !seg.motion) {
         const dx = (p.tx ?? seg.x) - p.x, dy = (p.ty ?? seg.y) - p.y;
@@ -816,8 +829,8 @@ function flushPendingPath() {
 }
 
 // Одинаковое действие занимает одинаковое время в короткой и длинной атаке.
-function pathDurationPlan(wps, ms, start = pitch.ball) {
-    const tempo=(1000/Math.max(100,ms))**.72;
+function pathDurationPlan(wps, ms, start = pitch.ball, live = false) {
+    const tempo=live ? 1 : (1000/Math.max(100,ms))**.72;
     let from = { ...start };
     return wps.map(w => {
         const d = Math.hypot(w.x - from.x, (w.y - from.y) * .66);
@@ -825,15 +838,18 @@ function pathDurationPlan(wps, ms, start = pitch.ball) {
         if (w.wait) return w.prepare ? w.wait/tempo : w.wait;
         const shot = w.shot || w.goal || w.save || w.post || w.miss;
         const pace = w.flight?.pace || w.control?.pace || (shot ? 23 : w.carry ? 8 : w.loft ? 19 : 15);
-        const travel=d*1000/(pace*4.4);
+        // Скорость передачи, ведения и удара задаётся в метрах в секунду.
+        // Ускорение живой игры применяется только в advanceLivePitch.
+        const travel=live ? d*1.05*1000/pace : d*1000/(pace*4.4);
         return Math.max(shot ? 145 : w.collect ? 125 : 65,travel)/tempo;
     });
 }
 
 // Бюджет минуты — ориентир. Длинная передача и рывок к мячу должны
 // занять несколько кадров даже при ускорении трансляции.
-function timePitchRuns(wps, durations, ms, start = pitch.ball) {
-    const tempo = (1000 / Math.max(100, ms)) ** .72;
+function timePitchRuns(wps, durations, ms, start = pitch.ball, live = false) {
+    const tempo = live ? LIVE_DISTANCE_SCALE : (1000 / Math.max(100, ms)) ** .72;
+    const waitScale = live ? 1 : tempo;
     const distance = (a,b) => Math.hypot(a.x - b.x, (a.y - b.y) * .66);
     const positions = new Map();
     let elapsed=0;
@@ -842,12 +858,13 @@ function timePitchRuns(wps, durations, ms, start = pitch.ball) {
         const shot = w.shot || w.goal || w.save || w.post || w.miss;
         const to = !w.fixed && !w.motion && !w.wait && !shot ? w.receiver || w.player || w : w;
         const travel = distance(from,to);
-        let time = Math.max(shot ? 140 : 65, travel * 1000 / (shot ? 120 : w.carry ? 34 : 80));
+        const flight = travel * 1000 / ((shot ? 120 : w.carry ? 34 : 80)*tempo);
+        let time = shot ? 140 : 65;
         if (w.restartSetup || w.distribution) time = Math.max(time, 220);
         if (w.prepare) time = Math.max(time,w.wait);
         if (w.protect || w.recovery) time = Math.max(time,320);
         if (w.out) time = Math.max(time,270);
-        durations[i] = Math.max(durations[i], time / tempo, Math.min(115, travel * 2.4));
+        durations[i] = Math.max(durations[i], flight, time / waitScale, Math.min(115, travel * 2.4));
         if (!i && w.carry && w.player===pitch.holder && travel<.05 && !w.wait) durations[i]=1;
         w.canWait = (i>0 || !!pitch.holder) && !shot && !w.wait && !w.carry && !w.collect && !w.out && !w.restartSetup && !w.sweep && !w.interception;
         // Учитываем время открывания во время предыдущих передач только
@@ -918,12 +935,14 @@ function playerAction(p, pose, duration, direction = 1, foot = null) {
     const el = p.el;
     clearTimeout(el.actionEnd);
     el.style.setProperty('--reaction-dir', direction);
-    el.style.setProperty('--action-time', duration + 'ms');
+    const timed=pitch.stepping && pitch.path[0]?.liveTime;
+    const shown=timed ? Math.max(70,duration/(pitch.rate||1)) : duration;
+    el.style.setProperty('--action-time', shown + 'ms');
     if (foot) el.dataset.foot = foot;
     else delete el.dataset.foot;
-    el.pose3d = { pose, start:performance.now(), duration, sign:direction, left:foot === "left" };
+    el.pose3d = { pose, start:timed ? pitch.poseTime : performance.now(), timed, duration, sign:direction, left:foot === "left" };
     el.dataset.action = pose;
-    el.actionEnd = setTimeout(() => { delete el.dataset.action; delete el.dataset.foot; }, duration);
+    el.actionEnd = setTimeout(() => { delete el.dataset.action; delete el.dataset.foot; }, shown);
 }
 
 function shotResponse(target, keeper, goalX, direction) {
@@ -974,7 +993,7 @@ function animateMinute(sim, events, ms) {
     pitch.msPerMinute = ms;
     const liveTime=!!sim.fieldRead;
     const period=liveTime ? 1000 : ms;
-    const displayRate=liveTime ? speedScale()**.72 : 1;
+    const displayRate=liveTime ? speedScale() : 1;
     const fast = ms < 250;
     const play = sim.play || { side: sim.attackingSide, kind: 'keep', chain: [], end: null };
     const side = play.side, opp = otherSide(side);
@@ -1586,8 +1605,8 @@ function animateMinute(sim, events, ms) {
             }
         }
     }
-    const durations = pathDurationPlan(wps, period);
-    timePitchRuns(wps, durations, period);
+    const durations = pathDurationPlan(wps, period, pitch.ball, liveTime);
+    timePitchRuns(wps, durations, period, pitch.ball, liveTime);
 
     // Сейв и добивание относятся к одному повтору, даже на ускоренном просмотре.
     const followUp = play.move?.type === 'rebound' && pitch.lastLoose === play.move.loose;
@@ -1624,7 +1643,7 @@ function animateMinute(sim, events, ms) {
             }
             if (w.prepare) {
                 recordPose(w.actor,w.prepare,w.sign);
-                playerAction(w.actor,w.prepare,Math.max(120,durations[i]/displayRate),w.sign);
+                playerAction(w.actor,w.prepare,Math.max(120,durations[i]),w.sign);
                 if (!fast && w.prepare !== 'trap') showBallTag(BALL_ACTIONS[w.prepare],500);
             }
             if (w.wait) return;
@@ -1831,7 +1850,8 @@ function playPenaltyFlight(sim,shotDir,cues,view) {
     highlightPlayer(null);
     const taker=sim.sides[side].onPitch.find(p=>p.number===end.taker);
     const reach=view&&keeper?meetBall(keeper,saved?target:{x:abs(side,98),y:view.diveDir==='left'?47:53},.18):null;
-    const attempt={...target,shot:true,net:end.type==='penalty-goal',post,dur:view?435:240,loft:3,
+    const pace=view?.pace ?? 1;
+    const attempt={...target,shot:true,net:end.type==='penalty-goal',post,dur:view?435*pace:240,loft:3,
         kick:taker?{player:taker,action:'strike',left:end.foot==='left'}:null,
         stop:view&&keeper?{player:keeper,action:view.diveDir==='center'?'low':'dive',sign:view.diveDir==='left'?-1:1,delay:.18,height:.24}:null,
         motion:reach||(saved?meetBall(keeper,target):null),
@@ -1843,7 +1863,7 @@ function playPenaltyFlight(sim,shotDir,cues,view) {
             const pose=view.diveDir==='center'?'low':'dive', sign=view.diveDir==='left'?-1:1;
             recordPose(keeper,pose,sign);
             playerAction(keeper,pose,580,sign);
-            playSound('kick');
+            if (view.onKick) view.onKick(); else playSound('kick');
         },
         onArrive:()=>{
             if (saved && keeper) {
@@ -1856,16 +1876,16 @@ function playPenaltyFlight(sim,shotDir,cues,view) {
                 recordFrame(pitch.holder);
                 const ev=sim.events.findLast(e=>e.type==='goal'&&e.shotType==='penalty'&&e.side===side&&e.minute===sim.minute);
                 if(attempt.net&&ev)recordHighlight(sim,ev,pitch.recording.slice());
-                if(saved||post)playSound(saved?'save':'post');
+                if(!view.onKick && (saved||post))playSound(saved?'save':'post');
                 if(!attempt.net){standReaction(side,'sigh');standReaction(opp,saved?'cheer':'applause');}
-                later(view.onDone,260);
+                later(view.onDone,260*pace);
             }
         }};
     pitch.path=[attempt];
     if(view&&taker){
         const spot={x:pitch.ball.x,y:pitch.ball.y};
         pitch.overrides.set(taker,{x:abs(side,87.6),y:50.5});
-        pitch.path.unshift({...spot,dur:470,loft:0,runUp:freeKickRunUp(taker,side,spot)});
+        pitch.path.unshift({...spot,dur:470*pace,loft:0,runUp:freeKickRunUp(taker,side,spot)});
     }
 }
 
@@ -1923,6 +1943,9 @@ function pitchKickoff(instant, side) {
     // смену скорости. Новый матч начинает со своей настройки.
     if (pitch.clockSim!==pitch.sim) {
         pitch.rate=0;
+        pitch.hotPlay=false;
+        pitch.requestedMs=null;
+        pitch.poseTime=0;
         pitch.clockSim=pitch.sim;
     }
     pitch.budget=0;
@@ -2596,7 +2619,7 @@ function stepReferee(dt) {
     const bx = pitch.ball.x, by = pitch.ball.y;
     const tx = clampv(bx + (bx > 50 ? -11 : 11), 8, 92), ty = clampv(by + (by > 50 ? -14 : 14), 6, 94);
     const dx = tx - r.x, dy = (ty - r.y) * 0.66, dist = Math.hypot(dx, dy);
-    const vmax = 13 * speedScale();
+    const vmax = 6; // шаг арбитра уже учитывает скорость трансляции
     const v = Math.min(vmax, dist * 2.4);
     const wantX = dist > 0.05 ? dx / dist * v : 0, wantY = dist > 0.05 ? dy / dist * v : 0;
     const acc = Math.min(1, dt * 5);

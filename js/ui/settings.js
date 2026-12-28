@@ -53,8 +53,9 @@ function openSettings() {
             <div class="set-swatches">${Object.entries(ACCENTS).map(([k, a]) => `<button type="button" data-accent="${k}" class="${prefs.accent === k ? 'active' : ''}" style="--sw:${a.dark[0]}" title="${a.name}"><i></i><span>${a.name}</span></button>`).join('')}</div>
         </div>
         <div class="set-group">
-            <div class="set-label">Скорость матча по умолчанию: <b id="set-speed-val">${prefs.speed}</b></div>
-            <input type="range" min="1" max="10" value="${prefs.speed}" id="set-speed">
+            <label for="set-speed" class="set-label">Скорость матча по умолчанию · <b id="set-speed-val">${matchSpeedLabel(prefs.speed)}</b></label>
+            <input type="range" min="0" max="${MATCH_SPEEDS.length-1}" value="${MATCH_SPEEDS.indexOf(prefs.speed)}" aria-valuetext="${matchSpeedLabel(prefs.speed)}" id="set-speed">
+            <small class="muted set-note">×1 — естественный темп движений в 2D и 3D. Время на табло сжато. В режиме «Хайлайты» спокойные эпизоды ускоряются до ×10.</small>
         </div>
         <div class="set-group">
             <div class="set-label">Штрафные и угловые в живом матче</div>
@@ -113,9 +114,11 @@ function openSettings() {
     el.querySelectorAll('[data-pref]').forEach(inp => inp.onchange = () => { if (inp.dataset.pref === 'view3d') Telecast.enable(inp.checked); else setPref(inp.dataset.pref, inp.checked); if (inp.dataset.pref === 'camera' && typeof renderCameraToggle === 'function') renderCameraToggle(); });
     const sp = el.querySelector('#set-speed');
     sp.oninput = () => {
-        setPref('speed', Number(sp.value));
-        setText('set-speed-val', sp.value);
-        if (!simStep) setMatchSpeed(sp.value);
+        const speed = MATCH_SPEEDS[sp.value];
+        setPref('speed', speed);
+        setText('set-speed-val', matchSpeedLabel(speed));
+        sp.setAttribute('aria-valuetext',matchSpeedLabel(speed));
+        setMatchSpeed(speed);
     };
 }
 

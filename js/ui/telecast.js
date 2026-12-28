@@ -8,7 +8,7 @@ const Telecast = (() => {
     canvas.className='air-3d';marker.className='air-marker';
     canvas.setAttribute('aria-hidden','true');marker.setAttribute('aria-hidden','true');
     let gpu,arena,venue,kits,host,scene,view,failed=false,dirty=true,last=0,ratio=1;
-    let matchClock=0,reactions={};
+    let matchClock=0,reactions={},lastPose=null;
     const moods={goal:[1,3.8],cheer:[.78,1.9],applause:[.49,1.36],sigh:[-.85,1.45],wave:[1,3.6]};
     function react(side,mood){
         if(reduced.matches||!prefs.view3d||failed||!moods[mood])return;
@@ -51,7 +51,7 @@ const Telecast = (() => {
         canvas.remove();marker.remove();
         FieldGuide.hide();
         host=null;scene=null;view=null;
-        states.clear();last=0;
+        states.clear();last=0;lastPose=null;
     }
     function fallback(e){
         console.warn('Переход к 2D',e.message);
@@ -181,10 +181,11 @@ const Telecast = (() => {
         const dz=seg?clampv((Z(seg.y)-ball.z)*.18,-6,6):0;
         const targetX=follow?X(follow.x):clampv(ball.x*.92+dx,-46,46);
         const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-30,30);
-        const fast=!run&&pitch.msPerMinute<250;
-        const width=follow?15:(mobile?30:42)+(fast?16:0)+spread*19+(pitch.kickoff&&!run?8:0);
+        // Расширяем план плавно с ростом темпа, без скачка зума при смене деления.
+        const zoomOut=run||pitch.kickoff ? 0 : clampv(((pitch.rate||1)-1)/5,0,1);
+        const width=follow?15:(mobile?33:47)+zoomOut*13+spread*19+(pitch.kickoff&&!run?8:0);
         if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
-        const k=1-Math.exp(-dt*(fast?9:run?8:5.7));
+        const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
         view.w+=(width-view.w)*(1-Math.exp(-dt*(width>view.w?6:2.6)));
         if(!follow){
@@ -220,7 +221,7 @@ const Telecast = (() => {
             for(const p of team.onPitch){
                 const role=pitch.restart?.group?.members.get(p);
                 const pose=p.el?.pose3d;
-                const t=pose?clampv((now-pose.start)/pose.duration,0,1):1;
+                const t=pose?clampv(((pose.timed?pitch.poseTime:now)-pose.start)/pose.duration,0,1):1;
                 const party=role&&{...role,time:pitch.restart.elapsed/1000,
                     progress:pitch.restart.elapsed/pitch.restart.celebrate,
                     distance:hypot(X(role.target.x)-X(p.x),Z(role.target.y)-Z(p.y))};
@@ -287,7 +288,13 @@ const Telecast = (() => {
         else attach($('field-viewport'),pitch.sim.match,pitch.sim,pitch.sim.leg);
         if(!run&&!dirty&&last&&(isPaused||!simStep||pitch.sim.match.isFinished)&&!pitch.walkout)return;
         if(dirty&&!resize())return;
-        const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.065);
+        const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.15);
+        // Поступательное движение и шаги ног используют одно время поля.
+        // Для повтора и выхода команд действует их собственная шкала.
+        const poseTime=pitch.poseTime||0;
+        const motionDt=run||pitch.walkout||pitch.restart||lastPose==null ? dt
+            : clampv((poseTime-lastPose)/1000,0,.25);
+        lastPose=poseTime;
         last=now;
         if(!run&&gap>0&&gap<.25&&ratio>.57){
             elapsed+=gap;samples++;
@@ -314,7 +321,7 @@ const Telecast = (() => {
             const distance=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[1]-1,cameraFrame.eye[2]-p.z);
             p.close=distance<24;
             p.portrait=distance<8;
-            const pose=Footballers.actor(gpu,kits,states,p,ball,dt);
+            const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
             // Привязка только на короткой фазе контакта. Не двигаем мяч
             // симуляции и не притягиваем к игроку уже улетевший пас.
             if(pose?.contact){

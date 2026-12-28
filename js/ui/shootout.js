@@ -229,14 +229,15 @@ function playShootout(m, sim, userSide, onDone) {
 // ===== Пенальти по ходу матча — крупным планом, как в серии =====
 // Исход уже решён движком; показываем удар: куда бьёт, куда прыгает вратарь.
 function showPenaltyMoment(m, sim, info, onDone) {
-    // В объёмном режиме камера остаётся над полем. Завершение привязано
-    // к прибытию мяча, в том числе при медленном кадре или смене скорости.
+    // Оба ракурса используют один разбег и один полёт. Окончание назначает поле.
+    const shotDir = info.direction || (Math.random()<.15?'center':Math.random()<.5?'left':'right');
+    const diveDir = info.outcome==='save' ? shotDir : shotDir==='right'?'left':'right';
+    const pace = clampv(normalMatchInterval()/1000,.4,1);
+    const begin = view => later(()=>info.onStrike(shotDir,{diveDir,pace,...view}),640*pace);
     if (Telecast.available) {
-        const shotDir = info.direction || (Math.random()<.15?'center':Math.random()<.5?'left':'right');
-        const diveDir = info.outcome==='save' ? shotDir : shotDir==='right'?'left':'right';
         cameraGoalView(info.side, abs(info.side,89.5), 50, 2600, true);
-        showBallTag(info.taker,650);
-        later(()=>info.onStrike(shotDir,{diveDir,onDone}),clampv(getMatchInterval(),210,640));
+        showBallTag(info.taker,650*pace);
+        begin({onDone});
         return;
     }
     const overlay = soEl('shootout-overlay');
@@ -262,23 +263,16 @@ function showPenaltyMoment(m, sim, info, onDone) {
     soSetBall(50, SO_GEOMETRY.spotY, 0);
     overlay.classList.remove('interactive');
     overlay.style.display = 'flex';
-    const dirs = ['left', 'center', 'right'];
-    const pick = () => dirs[Math.floor(Math.random() * 3)];
-    const shotDir = info.direction || (Math.random() < 0.15 ? 'center' : (Math.random() < 0.5 ? 'left' : 'right'));
-    let diveDir = pick(), note = '';
-    if (info.scored) { while (diveDir === shotDir && Math.random() < 0.85) diveDir = pick(); note = 'гол'; }
-    else if (info.outcome === 'save') { diveDir = shotDir; note = 'вратарь угадал'; }
-    else { while (diveDir === shotDir) diveDir = pick(); note = info.outcome === 'post' ? 'штанга' : 'мимо ворот'; }
-    const pace = Math.max(0.25, Math.min(1, (typeof getMatchInterval === 'function' ? getMatchInterval() : 600) / 600));
-    setTimeout(async () => {
-        info.onStrike?.(shotDir);
-        await soAnimateKick({ side, shotDir, diveDir, scored: info.scored, note }, pace);
-        setText('so-last', `${info.taker}: ${KICK_DIR_LABELS[shotDir]}, вратарь — ${KICK_DIR_LABELS[diveDir]}`);
-        setTimeout(() => {
+    const note=info.scored?'гол':info.outcome==='save'?'вратарь угадал':info.outcome==='post'?'штанга':'мимо ворот';
+    let mounted=true;
+    begin({
+        onKick:()=>soAnimateKick({ side, shotDir, diveDir, scored:info.scored, note },pace,()=>!mounted),
+        onDone:()=>{
+            mounted=false;
             unmount();
             head.textContent = 'Серия пенальти';
             hidden.forEach((el, i) => { el.style.display = prev[i]; });
             onDone();
-        }, Math.round(900 * pace));
-    }, Math.round(700 * pace));
+        }
+    });
 }

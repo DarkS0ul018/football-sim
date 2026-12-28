@@ -69,6 +69,14 @@ const start={x:0,y:50}, durations=env.pathDurationPlan(route,620,start);
 assert.ok(durations[0]>durations[1] && durations[1]>durations[2]);
 assert.equal(env.pathDurationPlan(route.slice(0,1),620,start)[0],durations[0]);
 assert.ok(env.pathDurationPlan(route,200,start).every((d,i)=>d<durations[i]));
+// Время внутри живого матча не зависит от скорости воспроизведения.
+const pathInMetres=[{x:15/1.05,y:50},{x:40/1.05,y:50,shot:true,flight:{pace:25}},
+    {x:48/1.05,y:50,carry:true},{x:48/1.05,y:50,wait:310,prepare:'jockey'}];
+for(const ms of [100,400,800,1000]){
+    const times=env.pathDurationPlan(pathInMetres,ms,start,true);
+    env.timePitchRuns(pathInMetres,times,ms,start,true);
+    [1000,1000,1000,310].forEach((expected,i)=>assert.ok(Math.abs(times[i]-expected)<.01,'physical pace'));
+}
 let previous=0;
 for(let i=1;i<=200;i++){
     const u=env.strideProgress(i/200);

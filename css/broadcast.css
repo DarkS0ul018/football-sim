@@ -145,7 +145,11 @@
 #btn-fullscreen { margin-left: auto; font-size: 1.15rem; }
 .broadcast-speed { display: inline-flex; align-items: center; gap: 5px; }
 .broadcast-speed input { width: clamp(48px, 9vw, 105px); min-width: 0; height: 24px; accent-color: var(--broadcast-lime); }
-.broadcast-speed output { min-width: 2.3ch; color: var(--broadcast-lime); font-weight: 750; font-size: .81rem; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+.broadcast-speed output { min-width: 4.8ch; color: var(--broadcast-lime); font-weight: 750; font-size: .81rem; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+#football-field.match-paused:not(.replaying) .player * { animation-play-state: paused; }
+#football-field:not(.replaying) .player.running:not([data-action]) :is(.player-fig,.pf-leg-l,.pf-leg-r,.pf-arm-l,.pf-arm-r) {
+    animation-duration: var(--run-beat,320ms);
+}
 .broadcast-venue { margin: 7px 2px 1px; color: var(--broadcast-muted); font-size: .74rem; overflow-wrap: anywhere; }
 .broadcast .sr-only {
     position: absolute;

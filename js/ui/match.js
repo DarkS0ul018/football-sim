@@ -4,7 +4,7 @@
 let matchClockRunning = false;
 let nextMatchBeat = 0;
 const pendingTimers = new Set();
-let currentMatchSpeed = 5;
+let currentMatchSpeed = 1;
 let currentSim = null; // симуляция игры, показанной на экране
 let matchInProgress = false;
 let restartSlotId = null;
@@ -28,33 +28,33 @@ function nextLiveAction() {
 }
 
 function setMatchSpeed(value, persist = false) {
-    currentMatchSpeed = clamp(Number(value) || 1, 1, 10);
-    $('match-speed').value = currentMatchSpeed;
-    setText('touch-speed', '×' + currentMatchSpeed);
-    setText('speed-value', `×${currentMatchSpeed}`);
-    $('match-speed').setAttribute('aria-valuetext', `×${currentMatchSpeed}`);
+    currentMatchSpeed = matchSpeedValue(value);
+    const label=matchSpeedLabel(currentMatchSpeed);
+    $('match-speed').value = MATCH_SPEEDS.indexOf(currentMatchSpeed);
+    setText('touch-speed', label);
+    setText('speed-value', label);
+    $('match-speed').setAttribute('aria-valuetext', label);
+    $('football-field').style.setProperty('--run-beat', (320/Math.min(currentMatchSpeed,3))+'ms');
     document.querySelectorAll('[data-speed-step]').forEach(button => {
         button.disabled = Number(button.dataset.speedStep) < 0 ? currentMatchSpeed === 1 : currentMatchSpeed === 10;
     });
     if (persist) setPref('speed', currentMatchSpeed);
-    if (simStep && !prefs.hlMode) pitch.requestedMs=normalMatchInterval();
+    if (simStep) pitch.requestedMs=playInterval();
 }
 
 function getMatchInterval() {
-    // 1x = 1 сек на игровую минуту, 10x = 0.1 сек; в режиме «Хайлайты» спокойные минуты — 0.12 сек
+    // Миллисекунды на секунду движения. Время на табло сжато.
     return prefs.hlMode ? HL_FAST_MS : normalMatchInterval();
 }
 
 function normalMatchInterval() {
-    return Math.max(50, 1000 - (currentMatchSpeed - 1) * 100);
+    return 1000 / currentMatchSpeed;
 }
 
 // ----- Режим «Хайлайты»: спокойная игра пролетает, опасный момент — в темпе выбранной скорости -----
-const HL_FAST_MS = 120;
-function hlSpan(events, isShot) {
-    if (!prefs.hlMode) return 1;
-    const hot = isShot || events.some(e => ['goal', 'card-red', 'card-yellow', 'penalty-miss', 'half'].includes(e.type));
-    return hot ? Math.max(2, Math.round(normalMatchInterval() * (isShot ? 2 : 1) / HL_FAST_MS)) : 1;
+const HL_FAST_MS = 100;
+function playInterval() {
+    return pitch.hotPlay ? normalMatchInterval() : getMatchInterval();
 }
 
 function renderHlToggle() {
@@ -66,6 +66,7 @@ function renderHlToggle() {
 
 function toggleHlMode() {
     setPref('hlMode', !prefs.hlMode);
+    if (simStep) pitch.requestedMs=playInterval();
     renderHlToggle();
 }
 
@@ -97,6 +98,7 @@ function stopMatchTimers() {
     if ($('btn-pause-match')) $('btn-pause-match').style.display = 'none';
     if ($('interlude')) $('interlude').style.display = 'none';
     pitch.livePenalty = false;
+    $('football-field').classList.remove('match-paused');
     stopCrowd();
 }
 
@@ -172,6 +174,7 @@ function pauseForReplay() {
 }
 
 function resumeAfterReplay() {
+    pitch.lastTs = 0;
     replayPaused = false;
     setMatchInProgress(matchInProgress);
     syncMatchClock();
@@ -692,8 +695,14 @@ function startSimulation(m) {
         const events = sim.step();
         let lineupChanged = false;
         const isShot = sim.play && sim.play.end && SHOT_ENDS.includes(sim.play.end.type);
-        const ms = prefs.hlMode && hlSpan(events,isShot)>1 ? normalMatchInterval() : getMatchInterval();
+        pitch.hotPlay = isShot || events.some(e => ['goal','card-red','card-yellow','penalty-miss','half'].includes(e.type));
+        const ms = playInterval();
         const span = isShot ? 2 : 1;
+        // Перемотка предыдущей передачи не должна проглотить сам удар.
+        if (prefs.hlMode && pitch.hotPlay && pitch.requestedMs===HL_FAST_MS && ms>HL_FAST_MS) {
+            pitch.rate=currentMatchSpeed;
+            pitch.budget=0;
+        }
         pitch.requestedMs=ms;
 
         events.forEach(ev => {
@@ -1009,17 +1018,19 @@ function initMatchScreen() {
 
     if ($('btn-hl-mode')) { $('btn-hl-mode').onclick = toggleHlMode; renderHlToggle(); }
     const speed = $('match-speed');
-    speed.addEventListener('input', () => setMatchSpeed(speed.value));
-    speed.addEventListener('change', () => setMatchSpeed(speed.value, true));
+    speed.max = MATCH_SPEEDS.length-1;
+    speed.addEventListener('input', () => setMatchSpeed(MATCH_SPEEDS[speed.value]));
+    speed.addEventListener('change', () => setMatchSpeed(MATCH_SPEEDS[speed.value], true));
     setMatchSpeed(prefs.speed);
     document.querySelectorAll('[data-speed-step]').forEach(button => {
-        button.onclick = () => setMatchSpeed(currentMatchSpeed + Number(button.dataset.speedStep), true);
+        button.onclick = () => setMatchSpeed(MATCH_SPEEDS[MATCH_SPEEDS.indexOf(currentMatchSpeed) + Number(button.dataset.speedStep)], true);
     });
     $('broadcast-filters').addEventListener('click', event => {
         const button = event.target.closest('[data-feed]');
         if (button) setMatchFeed(button.dataset.feed);
     });
     document.addEventListener('visibilitychange', () => {
+        pitch.lastTs = 0;
         if (!simStep) return;
         syncMatchClock();
         if (!matchClockRunning) stopCrowd(); else startCrowd();
@@ -1028,6 +1039,7 @@ function initMatchScreen() {
 
 // ----- Кнопка паузы: остановить и продолжить живой матч одним нажатием -----
 function setPauseLabel(paused) {
+    $('football-field').classList.toggle('match-paused',paused);
     const b = $('btn-pause-match');
     b.innerHTML = paused ? '<span aria-hidden="true">▶</span><span class="btn-text">Продолжить</span>' : '<span aria-hidden="true">⏸</span><span class="btn-text">Пауза</span>';
     setMatchInProgress(matchInProgress);
@@ -1037,6 +1049,7 @@ function togglePause() {
     if (!simStep) return;
     if (interludeOn || replayPaused || $('manage-overlay').style.display === 'flex') return;
     isPaused = !isPaused;
+    pitch.lastTs = 0;
     syncMatchClock();
     if (!matchClockRunning) stopCrowd(); else startCrowd();
     setPauseLabel(isPaused);
