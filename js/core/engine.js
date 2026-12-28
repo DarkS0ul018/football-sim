@@ -36,6 +36,9 @@ function getTeamRoster(teamName, teamRating) {
 // всегда одинаковый для игрока
 function baseAge(teamName, playerName) {
     const real = typeof knownAge === 'function' ? knownAge(teamName, playerName) : null;
+    // Для реальной заявки сборной без даты возраст неизвестен. Не включаем
+    // игрока в возрастные награды на основании случайно назначенного числа.
+    if (typeof INTERNATIONAL_ROSTERS !== 'undefined' && INTERNATIONAL_ROSTERS[teamName]) return real;
     return real ?? 20 + Math.floor(hashString('age:' + teamName + playerName) * 12);
 }
 

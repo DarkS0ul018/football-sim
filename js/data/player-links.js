@@ -9,6 +9,18 @@ function sharedRating(team, name) {
     return sharedRatings.get(ratingIdentity(team,name));
 }
 
+// Оценка для футболистов без клубной карточки и индивидуальной оценки.
+// Матчи и голы относятся только к исходной заявке, в статистику карьеры не попадают.
+function internationalRating(base, line, caps, goals) {
+    // Маленькая выборка и один удачный матч не должны создавать суперзвезду.
+    const level = Math.min(base, 78 + (base - 78) * .45);
+    if (!Number.isFinite(caps)) return Math.max(40, Math.round(level - 3));
+    const experience = 7 * (1 - Math.exp(-caps / 22));
+    const impact = line === 'FW' ? 8 : line === 'MF' ? 6 : 0;
+    const finishing = caps > 0 ? Math.min(3, impact * (goals || 0) / (caps + 12)) : 0;
+    return Math.max(40, Math.min(90, Math.round(level - Math.min(6, (base - 40) / 2) + experience + finishing)));
+}
+
 (function registerInternationalSquads() {
     const source = new Map();
     const lines = {GK:'goalkeepers',DF:'defenders',MF:'midfielders',FW:'forwards'};
@@ -26,15 +38,16 @@ function sharedRating(team, name) {
         for (const row of rows) {
             const [line,name] = row;
             const key = lines[line];
-            const birthDate = national ? row[2] : row[4];
-            const number = national ? row[3] : row[2];
-            const id = national ? row[4] : birthDate ? 'ext:'+name+':'+birthDate : null;
+            // В клубной записи после имени идут номер, рейтинг и дата рождения.
+            const [birthDate,number,clubId,role,caps,goals,assessment] = national
+                ? row.slice(2) : [row[4],row[2]];
+            const id = national ? clubId : birthDate ? 'ext:'+name+':'+birthDate : null;
             const link = id && source.get(id);
             if (id) ids.set(name,id);
-            const order = squad[key].length;
-            const position = link && PLAYER_POSITIONS[link.position][0] === key ? link.position : {GK:'GK',DF:'D',MF:'M',FW:'F'}[line];
-            const rating = national ? link?.rating ?? STAR_RATINGS[name] ??
-                Math.max(40,base+1-Math.floor(order*.8)-(order>={GK:1,DF:4,MF:4,FW:2}[line]?5:0)) : row[3];
+            const clubRole = link && PLAYER_POSITIONS[link.position][0] === key ? link.position : null;
+            const position = (clubRole && !['D','M','F'].includes(clubRole) ? clubRole : null)
+                ?? role ?? clubRole ?? {GK:'GK',DF:'D',MF:'M',FW:'F'}[line];
+            const rating = national ? link?.rating ?? assessment ?? internationalRating(base,line,caps,goals) : row[3];
             const player = {id,number,birthDate,position,rating};
             players.set(name,player);
             if (!national && id) source.set(id,player);

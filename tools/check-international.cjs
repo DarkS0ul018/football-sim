@@ -20,19 +20,57 @@ for(const n of all) {
     assert.equal(squad.filter(p=>p.starter).length,11,n);
     assert.equal(new Set(squad.map(p=>p.name)).size,squad.length,n);
     assert.equal(new Set(squad.map(p=>p.number)).size,squad.length,n);
-    assert.ok(squad.every(p=>Number.isFinite(p.rating+p.age)),n);
+    const rows=INTERNATIONAL_ROSTERS[n][2];
+    assert.equal(squad.length,rows.length,n);
+    const numbers=rows.map(row=>row[3]).filter(num=>num!=null);
+    assert.equal(new Set(numbers).size,numbers.length,n);
+    for(const [line,name,birthDate,number,id,role,caps,goals,assessment] of rows){
+        const label=n+' / '+name;
+        const p=squad.find(player=>player.name===name);
+        assert.ok(p,label);
+        assert.equal(p.position,{GK:'GK',DF:'DEF',MF:'MID',FW:'FWD'}[line],label);
+        assert.equal(PLAYER_POSITIONS[p.positionDetail]?.[0],LINE_KEYS[p.position],label);
+        if(role)assert.equal(PLAYER_POSITIONS[role]?.[0],LINE_KEYS[p.position],label);
+        assert.equal(p.playerId,id,label);
+        assert.equal(p.birthDate,birthDate,label);
+        if(birthDate)assert.equal(new Date(birthDate).toISOString().slice(0,10),birthDate,label);
+        assert.equal(p.age,birthDate?ageOnDate(birthDate):null,label);
+        for(const count of [caps,goals])assert.ok(count==null||Number.isInteger(count)&&count>=0,label);
+        assert.ok(Number.isInteger(p.rating)&&p.rating>=40&&p.rating<=99,label);
+        if(!id)assert.equal(p.rating,assessment??internationalRating(INTERNATIONAL_ROSTERS[n][1],line,caps,goals),label);
+    }
 }
+assert.equal(ageOnDate('2000-10-04',new Date(2026,9,3)),25);
+assert.equal(ageOnDate('2000-10-04',new Date(2026,9,4)),26);
+assert.equal(registeredPlayer('Мальта','Rashed Al-Tumi').birthDate,'2000-10-04');
+assert.equal(registeredPlayer('Непал','Yogesh Gurung').position,'DM');
+assert.equal(registeredPlayer('Макао','Nuno Pereira').birthDate,'1997-11-22');
+assert.equal(registeredPlayer('Самоа','Paul Taupau').birthDate,'2001-01-31');
+assert.equal(registeredPlayer('Малайзия','Safawi Rasid').position,'RM');
+assert.equal(INTERNATIONAL_ROSTERS['Малайзия'][2].length,23);
+assert.ok(!registeredPlayer('Малайзия','Nooa Laine'));
+assert.equal(registeredPlayer('Танзания','Yona Amosi').position,'GK');
+assert.ok(!registeredPlayer('Танзания','Yonna Geoffrey'));
+assert.equal(registeredPlayer('Чад','Franky Tchaouna').position,'CM');
+assert.equal(registeredPlayer('Чад','Franck Tchaouna').position,'CF');
+assert.notEqual(registeredPlayer('Мальдивы','Ahmed Aiham').birthDate,
+    registeredPlayer('Мальдивы','Ahmed Aiham (Мазия)').birthDate);
+assert.ok(internationalRating(74,'FW',48,22)>internationalRating(74,'FW',48,1));
+assert.ok(internationalRating(74,'MF',48,0)>internationalRating(74,'MF',1,0));
+assert.equal(internationalRating(74,'GK',48,0),internationalRating(74,'GK',48,22));
 const linked=new Map();
 for(const team of all) for(const [name,id] of playerLinks.get(team)){
     assert.ok(!linked.has(id),name+' в двух сборных');
     linked.set(id,registeredPlayer(team,name));
 }
-assert.equal(linked.size,1107);
+assert.equal(linked.size,1122);
 for(const [country,club,name] of [
     ['Россия','Монако','Александр Головин'],['Россия','Зенит','Максим Глушенков'],
     ['Россия','Зенит','Александр Соболев'],['Россия','Локомотив','Александр Сильянов'],
     ['Шотландия','Севилья','Robbie Ure'],['Ирландия','Брентфорд','Caoimhín Kelleher'],
-    ['Буркина-Фасо','Лорьян','Arsène Kouassi']
+    ['Буркина-Фасо','Лорьян','Arsène Kouassi'],
+    ['Испания','Тоттенхэм','Педро Порро'],['Грузия','Хетафе','Саба Сазонов'],
+    ['Чехия','Виктория Пльзень','Филип Пребсл'],['Коморы','Гамбург','Вармед Омари']
 ]){
     const national=registeredPlayer(country,name),local=registeredPlayer(club,name);
     assert.ok(national?.id&&local?.id,name);
@@ -59,6 +97,23 @@ for(const [team,roster] of registeredPlayerIndex) {
     }
 }
 assert.equal(linked.size,0);
+if(process.argv.includes('--live')){
+    const previous={teams:state.teams,squads:state.squads};
+    for(let i=0;i<all.length;i+=2){
+        state.teams=[new Team(1,all[i]),new Team(2,all[(i+1)%all.length])];
+        initSquads();
+        const sim=new MatchSimulation(new Match(i+1,...state.teams,1,'friendly'));
+        for(const [index,side] of [sim.sides.team1,sim.sides.team2].entries()){
+            const n=state.teams[index].name;
+            const selected=[...side.onPitch,...side.bench];
+            assert.equal(side.onPitch.length,11,n);
+            assert.equal(new Set(selected.map(p=>p.name)).size,selected.length,n);
+            assert.ok(selected.every(p=>registeredPlayer(n,p.name)),n);
+        }
+    }
+    Object.assign(state,previous);
+    console.log('PASS matchday selection in 211 national teams');
+}
 const get=t=>buildBaseRoster(t,ratingOf(t)).find(p=>p.name==='Ламин Ямаль');
 for(const [team,rating,num] of [['Барселона',98,79],['Испания',88,77],['Барселона',94,79]]){
     const d=defaultTeamInfo(team)||{...DEFAULT_DATA.nations[team],type:'national'};

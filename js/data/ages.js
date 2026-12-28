@@ -257,6 +257,7 @@ function ageOnDate(birthDate, date = new Date()) {
 function knownAge(teamName, playerName) {
     const player = registeredPlayer(teamName, playerName);
     if (player?.birthDate) return ageOnDate(player.birthDate);
+    if (player && typeof INTERNATIONAL_ROSTERS !== 'undefined' && INTERNATIONAL_ROSTERS[teamName]) return null;
     const team = (typeof TEAM_ALIAS !== 'undefined' && TEAM_ALIAS[teamName]) || teamName; // переименованный клуб
     const year = BIRTH_YEARS[`${team}|${playerName}`] ?? BIRTH_YEARS[playerName];
     return year ? SEASON_YEAR - year : null;
