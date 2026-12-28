@@ -66,8 +66,27 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
             await snap('live');
             await tap('#btn-camera');
             await page.waitForTimeout(170);
+            await wait(()=>!!document.querySelector('#field-viewport > .air-guide'));
+            const guideReady=()=>check(()=>{
+                const guide=document.querySelector('#field-viewport > .air-guide');
+                if(!guide||guide.width<guide.clientWidth||guide.height<guide.clientHeight)return false;
+                const pixels=guide.getContext('2d').getImageData(0,0,guide.width,guide.height).data;
+                let opaque=0;
+                for(let i=3;i<pixels.length;i+=4)if(pixels[i]>200)opaque++;
+                return opaque>2400&&opaque<pixels.length/10;
+            });
+            assert.ok(await guideReady());
             await snap('wide');
+            if(mobile){
+                await page.setViewportSize({width:height,height:width});
+                await wait(()=>document.querySelector('.air-guide')?.clientWidth>550);
+                await page.waitForTimeout(300);
+                assert.ok(await guideReady());
+                await page.setViewportSize({width,height});
+                await wait(()=>document.querySelector('.air-guide')?.clientWidth<410);
+            }
             await tap('#btn-camera');
+            await wait(()=>!document.querySelector('.air-guide'));
             await tap('#btn-dimension');
             assert.equal(await check(()=>!!document.querySelector('.air-3d')||prefs.view3d),false);
             await tap('#btn-dimension');

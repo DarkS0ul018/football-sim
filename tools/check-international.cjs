@@ -27,7 +27,27 @@ for(const team of all) for(const [name,id] of playerLinks.get(team)){
     assert.ok(!linked.has(id),name+' в двух сборных');
     linked.set(id,registeredPlayer(team,name));
 }
-assert.equal(linked.size,1094);
+assert.equal(linked.size,1107);
+for(const [country,club,name] of [
+    ['Россия','Монако','Александр Головин'],['Россия','Зенит','Максим Глушенков'],
+    ['Россия','Зенит','Александр Соболев'],['Россия','Локомотив','Александр Сильянов'],
+    ['Шотландия','Севилья','Robbie Ure'],['Ирландия','Брентфорд','Caoimhín Kelleher'],
+    ['Буркина-Фасо','Лорьян','Arsène Kouassi']
+]){
+    const national=registeredPlayer(country,name),local=registeredPlayer(club,name);
+    assert.ok(national?.id&&local?.id,name);
+    assert.equal(national.id,local.id,name);
+    assert.equal(national.birthDate,local.birthDate,name);
+}
+{
+    const previous={teams:state.teams,squads:state.squads};
+    state.teams=[new Team(1,'Россия'),new Team(2,'Испания')];
+    initSquads();
+    const {onPitch,bench}=new MatchSimulation(new Match(1,...state.teams,1,'friendly')).sides.team1;
+    for(const name of ['Александр Головин','Максим Глушенков','Александр Соболев'])
+        assert.equal([...onPitch,...bench].filter(p=>p.name===name).length,1,name);
+    Object.assign(state,previous);
+}
 for(const [team,roster] of registeredPlayerIndex) {
     if(NATIONS[team])continue;
     for(const player of roster.values()) {

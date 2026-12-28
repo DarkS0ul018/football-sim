@@ -674,6 +674,12 @@ function releaseBall(seg) {
         seg.motion = meetBall(p, { x: seg.x, y: seg.y });
     }
     const d = seg.distance = Math.hypot(seg.x - seg.fromX, (seg.y - seg.fromY) * .66);
+    if(seg.carrier && d>.45 && typeof FootballMotion!=='undefined' &&
+        Math.hypot(seg.carrier.x-seg.fromX,(seg.carrier.y-seg.fromY)*.66)<2.2){
+        seg.drive=FootballMotion.dribble(seg.carrier,d);
+        recordContact(seg.carrier,'drive',seg.drive.left?-1:1,seg.drive.count,seg.drive.control);
+    }
+    if(seg.chest)seg.chestYaw=Math.atan2(seg.fromX-seg.x,(seg.fromY-seg.y)*.648);
     // При передаче на ход точка приёма уточняется только здесь.
     // Держим скорость мяча в тех же пределах, что и при планировании.
     if (!seg.shot) seg.dur = Math.max(seg.dur, d * 1000 / ((seg.carry ? 34 : 80) * tempo));
@@ -759,9 +765,10 @@ function stepBall(dtMs) {
         // Подкрутка перпендикулярна полёту, а при ведении мяч отрывается
         // от стопы короткими толчками и возвращается к следующему касанию.
         const bend = (seg.spin || 0) * Math.min(3.2, seg.distance * .085) * arc;
-        const touches = Math.max(1, Math.round(seg.distance / 3.5));
+        seg.progress=e;
+        const touches = seg.drive?.count ?? Math.max(1, Math.round(seg.distance / 3.5));
         // Мелкие касания меняют скорость, но мяч не пятится между шагами.
-        const touch = seg.carry && k<1 ? .35*Math.sin(2*Math.PI*touches*e)/(2*Math.PI*touches) : 0;
+        const touch = seg.carry && k<1 ? (seg.drive ? .67-.15*seg.drive.control : .35)*Math.sin(2*Math.PI*touches*e)/(2*Math.PI*touches) : 0;
         const progress = e + touch;
         const dx = seg.x - seg.fromX, dy = seg.y - seg.fromY;
         const normal = bend / Math.max(.01, seg.distance);
@@ -777,6 +784,7 @@ function stepBall(dtMs) {
             seg.sample = false;
         }
         if (k < 1) return;
+        if(seg.chest?.el)seg.chest.el.chest3d={yaw:seg.chestYaw,at:pitch.poseTime||0};
         if(seg.stop?.player?.el&&seg.stop.action){
             const {player,sign,height,action}=seg.stop;
             player.el.landing3d={sign,height,action,at:pitch.poseTime||0};
@@ -880,6 +888,13 @@ function meetBall(player, target, delay = 0) {
         player.vx = player.vy = 0;
         pitch.overrides.set(player, { x: player.x, y: player.y });
     };
+}
+
+function recordContact(p,action,sign,amount=1,control=0){
+    const frame=pitch.recording?.at(-1);
+    if(!frame||!p)return;
+    const index=frame.players.findIndex(q=>q.s===p.side&&q.n===p.number);
+    if(index>=0)frame.contact=[index,action,sign,amount,control];
 }
 
 // Поза относится к отрезку после касания. Повтор хранит её даже при
@@ -1304,8 +1319,9 @@ function animateMinute(sim, events, ms) {
         if (index >= 0 && receiver) {
             const w = wps[index];
             const { start, finish, sign, heavy, lost, duel } = control;
+            const chest=control.lofted&&!duel&&receiver.position!=='GK'&&!end?.header&&!w.quick;
             Object.assign(w, spot(start.r, start.y), { planned: true, fixed: true, control,
-                loft: control.lofted ? 14 : 0, toHeight: control.lofted ? 6 : 0 });
+                chest:chest?receiver:null, loft: control.lofted ? 14 : 0, toHeight: chest ? 10 : control.lofted ? 6 : 0 });
             if (guard) w.challenge = track(w, guard, spot(start.r + 1, start.y + sign * (duel ? 2 : 6)));
             const winner = lost ? guard : receiver;
             const other = lost ? receiver : guard;
@@ -1314,7 +1330,8 @@ function animateMinute(sim, events, ms) {
             const collection = { ...spot(finish.r, finish.y), fixed: true, planned: true,
                 protect: !heavy && control.action !== 'trap',
                 collect: true, carry: !heavy && !lost, bounce: heavy ? 4 : 0, loft: 0, fromHeight: w.toHeight,
-                receiver: winner, receivingSide: lost ? opp : side };
+                settle:chest?receiver:null, receiver: winner, receivingSide: lost ? opp : side };
+            if(chest)collection.wait=heavy?185:255;
             if (other) collection.challenge = track(collection, other, spot(follow.r - 1, follow.y + edge * 2.8));
             wps.splice(index + 1, 0, collection);
         }
@@ -1501,7 +1518,7 @@ function animateMinute(sim, events, ms) {
     }
     if (strike > 0 && end?.header) {
         // Подача приходит на высоту головы, удар продолжается с этой же высоты.
-        const height = window.innerWidth < 760 ? 15 : 23;
+        const height = 17;
         wps[strike - 1].toHeight = height;
         wps[strike].fromHeight = height;
     }
@@ -1589,6 +1606,8 @@ function animateMinute(sim, events, ms) {
         spin: i === strike && end?.foot && !end.header && play.kind !== 'penalty'
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         net:w.goal, post:w.post,
+        carrier:w.carry&&!w.recovery&&!w.duel&&!w.collect?(w.player||w.receiver):null,
+        chest:w.chest,settle:w.settle,
         kick:i===strike&&shooter?{player:shooter,action:end.flight?.style||(end.header?'header':'strike'),left:end.foot==='left'}:null,
         stop:w.stop,
         shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
@@ -1658,6 +1677,11 @@ function animateMinute(sim, events, ms) {
                     const reaction = stumble ? 'stumble' : 'shield';
                     playerAction(w.runner,reaction,stumble ? 470 : 280,direction);
                     recordPose(w.runner,reaction,direction);
+                    if(stumble&&(action==='tackle'||action==='shoulder'||w.foul)&&w.duel.impact>=.48){
+                        const {impact,sign}=w.duel;
+                        if(w.runner.el)w.runner.el.fall3d={at:pitch.poseTime||0,impact,sign};
+                        recordContact(w.runner,'fall',sign,impact);
+                    }
                 }
                 if (!fast && !w.foul) showBallTag(BALL_ACTIONS[action],480);
                 pitch.holder = null;
@@ -1675,6 +1699,10 @@ function animateMinute(sim, events, ms) {
                 highlightPlayer(null);
                 recordFrame(null);
                 recordPose(w.player,c.action || 'trap',-c.sign);
+                if(w.chest){
+                    recordContact(w.player,'chest',c.heavy?-1:1);
+                    if(!fast&&!c.heavy)showBallTag('Приём грудью',480);
+                }
                 return;
             }
             if (w.receiver) {

@@ -136,13 +136,14 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [], flight = [], poses = [];
+    const bytes = [], flight = [], poses = [], contacts = [];
     let midFlight=0;
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
         if (frame.pose) poses.push([i,...frame.pose]);
         if (frame.rivalPose) poses.push([i,...frame.rivalPose]);
+        if (frame.contact) contacts.push([i,...frame.contact]);
         if (frame.midFlight) midFlight |= 1<<i;
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
@@ -154,6 +155,7 @@ function packReplayFrames(frames) {
     if (flight.some(Boolean)) data.push(btoa(String.fromCharCode(...flight)));
     if (poses.length) data[3] = poses;
     if (midFlight) data[4]=midFlight;
+    if (contacts.length) data[5]=contacts;
     return data;
 }
 
@@ -190,6 +192,15 @@ function unpackReplayFrames(data) {
                 typeof action !== 'string' || (!/^(strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
             const key = frames[i].pose ? 'rivalPose' : 'pose';
             frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
+        }
+    }
+    if(Array.isArray(data[5])){
+        for(const entry of data[5].slice(0,length)){
+            if(!Array.isArray(entry))continue;
+            const [i,j,kind,sign,amount,control]=entry;
+            if(!Number.isInteger(i)||!Number.isInteger(j)||!frames[i]?.players[j]||
+                !['drive','chest','fall'].includes(kind)||!Number.isFinite(amount)||!Number.isFinite(control))continue;
+            frames[i].contact=[j,kind,sign===-1?-1:1,kind==='drive'?clamp(Math.round(amount),1,48):clamp(amount,0,1),clamp(control,0,1)];
         }
     }
     return frames;

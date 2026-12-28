@@ -49,6 +49,7 @@ const Telecast = (() => {
         observer.disconnect();
         host?.classList.remove('in-3d');
         canvas.remove();marker.remove();
+        FieldGuide.hide();
         host=null;scene=null;view=null;
         states.clear();last=0;
     }
@@ -102,6 +103,7 @@ const Telecast = (() => {
         const w=host.clientWidth,h=host.clientHeight;
         if(w<2||h<2)return false;
         mobile=w<540;
+        FieldGuide.hide();
         const d=min(window.devicePixelRatio||1,2,Math.sqrt((w<840?720000:1760000)/(w*h)))*ratio;
         const width=Math.round(w*d),height=Math.round(h*d);
         if(canvas.width!==width||canvas.height!==height){
@@ -120,7 +122,7 @@ const Telecast = (() => {
         if(cut==='wide'||cut==='top'){
             view=null;
             // Запас учитывает ближайшие угловые флаги, в том числе в портретной ориентации.
-            return {eye:[0,129,cut==='wide'?44:2],aim:[0,0,2],lens:min(3.21,aspect*2.14)};
+            return FieldGuide.camera(aspect,cut==='top');
         }
         if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
             // Перед выходом команд даём общий план чаши со стороны углового флага.
@@ -297,6 +299,11 @@ const Telecast = (() => {
         const ball=ballPoint(run,now);
         const players=run?replayPlayers(run):livePlayers(now);
         const cameraFrame=camera(ball,dt,run,now,players);
+        // На крупном плане соблюдаем пропорции мяча и бутсы. На дальнем
+        // увеличиваем силуэт плавно, иначе в движении он теряется на газоне.
+        const [eyeX,eyeY,eyeZ]=cameraFrame.eye;
+        const range=hypot(eyeX-ball.x,eyeY-ball.h,eyeZ-ball.z);
+        ball.radius=.113+.08*clampv((range-7)/24,0,1);
         cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
@@ -308,17 +315,29 @@ const Telecast = (() => {
             p.close=distance<24;
             p.portrait=distance<8;
             const pose=Footballers.actor(gpu,kits,states,p,ball,dt);
+            // Привязка только на короткой фазе контакта. Не двигаем мяч
+            // симуляции и не притягиваем к игроку уже улетевший пас.
+            if(pose?.contact){
+                const {point:[x,y,z],weight}=pose.contact;
+                const dx=x-ball.x,dy=Math.max(0,y-ball.radius)-ball.h,dz=z-ball.z;
+                const blend=weight*clampv((1.12-hypot(dx,dy,dz))/.56,0,1);
+                ball.x+=dx*blend;ball.h+=dy*blend;ball.z+=dz*blend;
+            }
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
-                if(ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
+                if(!p.drive&&!p.air&&!p.strike&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
                     ball.x+=Math.sin(pose.yaw)*.42;ball.z+=Math.cos(pose.yaw)*.42;
                 }
             }
         }
         Footballers.football(gpu,ball,spin);
         const project=gpu.render(cameraFrame);
+        if(cameraFrame.wide&&!pitch.walkout){
+            for(const p of players)p.possession=!!p.drive||(!run&&p.id===pitch.holder);
+            FieldGuide.draw(host,project,players,kits,ball);
+        }else FieldGuide.hide();
         const tag=!run&&$('football-field').querySelector('.ball-tag')?.textContent;
-        marker.hidden=!(tag||caption);
+        marker.hidden=cameraFrame.wide||!(tag||caption);
         if(!marker.hidden){
             const [u,v]=project(tag?[ball.x,ball.h+2.55,ball.z]:head);
             marker.hidden=u<0||u>100||v<0||v>100;

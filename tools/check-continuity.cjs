@@ -12,6 +12,7 @@ Object.assign(global, {
 for (const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\.js)"/g)) {
     vm.runInThisContext(read(file),{filename:file});
 }
+vm.runInThisContext(read('js/ui/football-motion.js'),{filename:'football-motion.js'});
 vm.runInThisContext(read('js/ui/pitch.js'),{filename:'pitch.js'});
 for (const name of ['highlightPlayer','playSound','standReaction','showPitchBanner','showBallTag',
     'addMoment','showOffsideFlag','showCancelledGoal','cameraPunch','recordHighlight','onGoalAnimation']) {
@@ -32,7 +33,7 @@ global.addMatchEvent=(_m,_minute,type,text)=>{
     exits++;
 };
 global.recordHighlight = () => {};
-const poses = new Set();
+const poses = new Set(), contacts = {drive:0,fall:0,chest:0};
 let seed = 19342;
 Math.random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
 state.settings = {simMode:'realistic',gameMode:'simulator',mode:'league',teamType:'world'};
@@ -329,7 +330,7 @@ for(let g=0;g<matches;g++){
             assert.ok(dist(pitch.ball,{x:abs(side,duel.exit.r),y:duel.exit.y})<.001);
         }
         const frames = pitch.recording;
-        if (frames.length > 1 && frames.some(f => f.pose)) {
+        if (frames.length > 1 && frames.some(f => f.pose || f.contact)) {
             const saved = packReplayFrames(frames);
             assert.ok(saved);
             const restored = unpackReplayFrames(JSON.parse(JSON.stringify(saved)));
@@ -337,6 +338,20 @@ for(let g=0;g<matches;g++){
                 assert.deepEqual(f.pose,frames[i].pose);
                 assert.deepEqual(f.rivalPose,frames[i].rivalPose);
                 if (f.pose) poses.add(f.pose[1]);
+                assert.deepEqual(f.contact,frames[i].contact);
+                if(f.contact&&i<restored.length-1){
+                    const [index,kind]=f.contact;
+                    contacts[kind]++;
+                    const run={clip:{frames:restored,side},sample:{from:f,to:restored[i+1],progress:kind==='fall'?.6:0}};
+                    const first=FootballMotion.replay(run).moves.get(f.players[index].id);
+                    assert.ok(first?.[kind==='chest'?'air':kind],kind);
+                    if(kind==='chest')assert.equal(f.ball.height,10);
+                    if(kind==='fall')assert.ok(duel?.stumble);
+                    run.sample.progress=.95;
+                    FootballMotion.replay(run);
+                    run.sample.progress=kind==='fall'?.6:0;
+                    assert.deepEqual(FootballMotion.replay(run).moves.get(f.players[index].id),first);
+                }
             }
         }
     }
@@ -350,6 +365,8 @@ for (const action of ['quick','shield','stepover','fakeShot','turn','bodyFeint',
     assert.ok(poses.has(action),action);
 }
 console.log('PASS saved replay poses', [...poses]);
+console.log('Recorded touches',contacts);
+assert.ok(Object.values(contacts).every(n=>n>0));
 assert.equal(jumps,0);
 assert.ok(longest < 14);
 assert.ok(mins >= matches * 90);

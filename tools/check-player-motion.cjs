@@ -69,6 +69,29 @@ const assert=require('node:assert/strict');
                     }
                 }
                 check(bones>=3600,'missing keeper poses');
+                mesh.players.body=draw;
+                function sample(move){
+                    mesh.players.reset();mesh.shadows.reset();
+                    const actor=Footballers.actor(mesh,kits,states,{...runner,...move},{x:.1,z:0},1/60);
+                    check(mesh.players.vertices.subarray(0,mesh.players.n*9).every(Number.isFinite),'invalid contact mesh');
+                    return actor;
+                }
+                const toe=sample({drive:motion.driving({count:2,left:true,control:.8},.11,Math.PI/2)});
+                check(toe.contact.weight>.99&&toe.contact.point[1]<.3,'boot at ground level');
+                const head=sample({air:motion.aerial('header',0,Math.PI/2)});
+                const chest=sample({air:motion.aerial('chest',0,Math.PI/2)});
+                check(head.contact.point[1]>2.1&&chest.contact.point[1]>1.3&&chest.contact.point[1]<1.6,'head and chest height');
+                check(!sample({air:motion.aerial('header',.3,1)}).contact,'ball stuck on forehead');
+                const profiles=[...home,...away].map(p=>motion.dribble(p,18));
+                check(new Set(profiles.map(p=>p.count)).size>1,'touch spacing');
+                check(motion.driving(profiles[0],.22/profiles[0].count,0).left!==motion.driving(profiles[0],2.22/profiles[0].count,0).left,'change foot');
+                for(const sign of [-1,1]){
+                    for(let i=0;i<=40;i++){
+                        const frame=sample({fall:motion.tumble(i/40,.85,sign)});
+                        if(i===20)check(frame.head[1]<.6,'landing');
+                        if(i===40)check(frame.head[1]>1.89,'recovery');
+                    }
+                }
                 pitch.kickoff=false;pitch.path=[];pitch.overrides=new Map();pitch.recording=[];
                 pitch.cam.shot=null;pitch.msPerMinute=700;
                 const side='team1',play=sim.startPlay(side,'penalty',[striker],{r:89.5,y:50});
@@ -158,7 +181,7 @@ const assert=require('node:assert/strict');
             }
             assert.deepEqual(errors,[]);
             await page.close();
-            console.log('PASS',width,summary,'foot, jump, archive, player camera, rewind, celebrations and restart');
+            console.log('PASS',width,summary,'boot, dribble, chest, header, fall, save, archive, player camera, rewind, celebrations and restart');
         }
     }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
