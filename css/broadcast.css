@@ -705,3 +705,27 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     .broadcast.fs-on .broadcast-meta .broadcast-brand > div { max-width:10vw; }
     .broadcast.fs-on .broadcast-team h2 { max-width:9vw; }
 }
+
+/* Объёмная сцена занимает свободное место между табло и управлением. */
+.broadcast #btn-dimension { min-width:44px; font-weight:850; letter-spacing:.03em; }
+.broadcast #btn-dimension[aria-pressed=true] { background:#90ecff; color:#051d31; border-color:#90ecff; }
+.air-3d { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
+.in-3d > :is(.stadium,.broadcast-replay-pitch) { visibility:hidden; }
+.in-3d > .stadium *, .in-3d > .stadium::before, .in-3d > .stadium::after { animation-play-state:paused!important; }
+.in-3d :is(.player,.ball,.ball-shadow) { display:none!important; }
+.air-marker,.air-warning {
+    position:absolute; z-index:9; pointer-events:none; transform:translate(-50%,-115%);
+    color:white; background:#051224e8; font:700 clamp(10px,1vw,14px)/1.2 var(--font-body);
+    max-width:42%; word-break:break-word; text-align:center; padding:4px 8px; border-radius:5px;
+}
+.air-marker::after { content:""; position:absolute; left:calc(50% - 4px); top:100%; border:4px solid transparent; border-top-color:#051224e8; }
+.air-warning { left:50%; top:80%; max-width:90%; z-index:65; }
+.broadcast-replay button[hidden] { display:none; }
+@media (max-width:760px) {
+    .broadcast:not(.fs-on) .field-viewport.in-3d { min-height:min(67vw,340px); }
+    .broadcast #btn-dimension { min-height:40px; }
+    .broadcast:not(.fs-on) .broadcast-speed input { display:none; }
+    .broadcast:not(.fs-on) .broadcast-speed { gap:3px; }
+    .broadcast:not(.fs-on) #btn-fullscreen { margin-left:0; }
+    .air-marker { padding:3px 5px; }
+}

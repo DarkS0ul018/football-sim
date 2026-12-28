@@ -1,0 +1,257 @@
+// Одна камера и один WebGL-контекст на игру, включая повторы из архива.
+// Отрисовка читает позиции после шага движка и не меняет симуляцию.
+const Telecast = (() => {
+    const {min,max,abs,hypot}=Math;
+    const X=x=>(x-50)*1.05,Z=y=>(y-50)*.68;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const canvas=document.createElement('canvas'),marker=document.createElement('div');
+    canvas.className='air-3d';marker.className='air-marker';
+    canvas.setAttribute('aria-hidden','true');marker.setAttribute('aria-hidden','true');
+    let gpu,arena,kits,host,scene,view,failed=false,dirty=true,last=0,ratio=1;
+    const states=new Map();
+    let spin={turn:0},elapsed=0,samples=0;
+    const button=$('btn-dimension');
+    const observer=new ResizeObserver(()=>{dirty=true;if(matchReplay)repaintReplay(matchReplay);});
+    let mobile=false;
+    function controls(){
+        const on=prefs.view3d!==false&&!failed;
+        button.textContent=on?'3D':'2D';
+        button.title=on?'Перейти в 2D':'Перейти в 3D';
+        button.setAttribute('aria-label',button.title);
+        button.setAttribute('aria-pressed',String(on));
+    }
+    function detach(){
+        observer.disconnect();
+        host?.classList.remove('in-3d');
+        canvas.remove();marker.remove();
+        host=null;scene=null;view=null;
+        states.clear();last=0;
+    }
+    function fallback(e){
+        console.warn('Переход к 2D',e.message);
+        const box=matchReplay?.field.parentElement||host||$('field-viewport');
+        detach();failed=true;gpu=arena=null;
+        controls();
+        const note=document.createElement('div');
+        note.className='air-warning';note.setAttribute('role','status');
+        note.textContent='3D недоступно на этом устройстве. Игра продолжится в 2D.';
+        box.append(note);setTimeout(()=>note.remove(),4500);
+        if(matchReplay){
+            if(matchReplay.angle==='tv')matchReplay.angle='top';
+            renderReplayAngle(matchReplay);
+        }
+    }
+    canvas.addEventListener('webglcontextlost',event=>{
+        event.preventDefault();
+        if(host)fallback(Error('Потерян контекст WebGL'));else gpu=arena=null;
+    });
+    function reset(){
+        detach();arena=kits=null;
+        if(gpu)canvas.width=canvas.height=1;
+    }
+    function enable(on){
+        failed=false;setPref('view3d',on);controls();
+        if(!on)detach();
+        if(matchReplay)repaintReplay(matchReplay);
+        else if(pitch.sim)frame(performance.now());
+    }
+    button.onclick=()=>enable(failed||prefs.view3d===false);
+    controls();
+    function attach(box,match,key){
+        if(!gpu)gpu=ArenaGL.create(canvas);
+        if(arena!==match){
+            Stadium.build(gpu,match,pitch.sim?.match===match?pitch.sim.venue?.time:'night');
+            kits=Footballers.uniforms(match);arena=match;
+        }
+        if(host!==box||scene!==key){
+            detach();host=box;scene=key;
+            box.append(canvas,marker);box.classList.add('in-3d');
+            observer.observe(box);spin={turn:0};dirty=true;
+        }
+    }
+    function resize(){
+        const w=host.clientWidth,h=host.clientHeight;
+        if(w<2||h<2)return false;
+        mobile=w<540;
+        const d=min(window.devicePixelRatio||1,2,Math.sqrt((w<840?720000:1760000)/(w*h)))*ratio;
+        const width=Math.round(w*d),height=Math.round(h*d);
+        if(canvas.width!==width||canvas.height!==height){
+            canvas.width=width;canvas.height=height;
+        }
+        dirty=false;
+        return true;
+    }
+    function camera(ball,dt,run,now){
+        const aspect=canvas.width/canvas.height;
+        const shot=pitch.cam.shot;
+        const cut=run?run.angle:!cameraOn()||reduced.matches?'wide':pitch.walkout?'entry':
+            shot?.until>now?shot.kind:'tv';
+        if(cut==='wide'||cut==='top'){
+            view=null;
+            // Запас учитывает ближайшие угловые флаги, в том числе в портретной ориентации.
+            return {eye:[0,129,cut==='wide'?44:2],aim:[0,0,2],lens:min(3.21,aspect*2.14)};
+        }
+        if(cut==='entry'){
+            const t=(now-pitch.walkout.start)/1000;
+            const reveal=clampv((t-1.6)/2.8,0,1),exit=clampv((t-5.8)/1.9,0,1);
+            const wide=reveal*reveal*(3-2*reveal);
+            if(t<4.4)return {eye:[-5+wide*6,3+wide*8,-11+wide*38],aim:[0,1.3,-32+20*reveal],lens:min(2.42-wide*1.05,aspect*1.46)};
+            if(t<5.96)return {eye:[-4.5+t*.32,2.4,10.6],aim:[0,1.15,-3],lens:min(2.64,aspect*1.83)};
+            return {eye:[1,9+exit*9,24+exit*15],aim:[0,1.4,-5+exit*5],lens:min(1.43+exit*.93,aspect*(.95+exit*.51))};
+        }
+        if(cut==='behind'){
+            const side=run.clip.side==='team1'?1:-1;
+            const dist=abs(side*59-ball.x);
+            return {eye:[side*59,6.6,ball.z*.18],aim:[ball.x*.58+side*21,1,ball.z*.79],
+                lens:min(1.65,aspect*min(1.38,.94+dist/65))};
+        }
+        if(cut==='goal-view'){
+            const dir=shot.rz<0?1:-1;
+            const x=X(shot.cx),z=Z(shot.cy);
+            const back=max(17,abs(52.5*dir-x)*1.48+10);
+            return {eye:[x-dir*back,7,z*1.2],aim:[x,1,z*.72],lens:min(2.15,aspect*1.28)};
+        }
+        const follow=cut==='follow'&&shot.target;
+        const seg=run?null:pitch.path[0];
+        const spread=seg?.pass?clampv(((seg.distance||0)-16)/22,0,1):0;
+        const dx=seg?clampv((X(seg.x)-ball.x)*.22,-9,9):0;
+        const dz=seg?clampv((Z(seg.y)-ball.z)*.18,-6,6):0;
+        const targetX=follow?X(follow.x):clampv(ball.x*.92+dx,-46,46);
+        const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-30,30);
+        const fast=!run&&pitch.msPerMinute<250;
+        const width=follow?15:(mobile?30:42)+(fast?16:0)+spread*19+(pitch.kickoff&&!run?8:0);
+        if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width};
+        const k=1-Math.exp(-dt*(fast?9:run?8:5.7));
+        view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
+        view.w+=(width-view.w)*(1-Math.exp(-dt*(width>view.w?6:2.6)));
+        if(!follow){
+            // При ускоренной перемотке не дать мячу обогнать панораму.
+            view.x=clampv(view.x,ball.x-view.w*.26,ball.x+view.w*.26);
+            const band=min(5,view.w*.19/max(aspect,1));
+            view.z=clampv(view.z,ball.z-band,ball.z+band);
+        }
+        const x=view.x,z=view.z;
+        const eye=[x*(follow ? .935 : .78),follow?3.2:17+max(0,view.w-45)*.13,min(49,z+(follow?14:38))];
+        const aim=[x,follow?1.12:1.55,z];
+        const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);
+        return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:20))};
+    }
+    function identity(n,side){return (Number(n)||0)+(side==='team2'?17:0);}
+    function livePlayers(now){
+        if(pitch.walkout){
+            return [...pitch.walkout.players,...pitch.walkout.officials].flatMap((a,i)=>{
+                const p=a.player;
+                if(!a.point||a.el.style.visibility==='hidden')return [];
+                return [{id:p||a,x:X(a.point.x),z:Z(a.point.y),n:p?.number,side:p?.side||'ref',gk:p?.position==='GK',
+                    seed:p?identity(p.number,p.side):i,entering:true,captain:p&&pitch.sim.sides[p.side].captain===p.number}];
+            });
+        }
+        const list=[];
+        for(const side of ['team1','team2']){
+            const team=pitch.sim.sides[side];
+            for(const p of team.onPitch){
+                const pose=p.el?.pose3d;
+                const t=pose?clampv((now-pose.start)/pose.duration,0,1):1;
+                list.push({id:p,x:X(p.x),z:Z(p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
+                    seed:identity(p.number,side),action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t});
+            }
+        }
+        const r=pitch.ref;
+        if(r)list.push({id:r,x:X(r.x),z:Z(r.y),seed:6,side:'ref'});
+        return list;
+    }
+    function replayPlayers(run){
+        const {from,to,progress}=run.sample;
+        return from.players.map((p,i)=>{
+            const q=to.players[i]?.id===p.id?to.players[i]:to.players.find(x=>x.id===p.id)||p;
+            const pose=[from.pose,from.rivalPose].find(a=>a?.[0]===i);
+            return {id:p.id,x:X(p.x+(q.x-p.x)*progress),z:Z(p.y+(q.y-p.y)*progress),
+                side:p.s,gk:p.gk,n:p.n,seed:identity(p.n||i,p.s),
+                action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress};
+        });
+    }
+    // В старой проекции створ ворот заканчивается на 1% / 99%, каркас на 0,8% / 99,2%.
+    // В метрах эти последние точки лежат соответственно в сетке и на линии ворот.
+    function ballPoint(run,now){
+        const b=run?run.sample.ball:pitch.ball;
+        const goal=run?run.clip.score&&run.sample.to===run.clip.frames.at(-1):b.net||pitch.restart?.returnFrom?.net;
+        const ball={x:X(b.x),z:Z(b.y),h:(b.height||0)/8};
+        const dir=Math.sign(ball.x),range=abs(ball.x);
+        if(goal&&range>46){
+            const contact=run?run.clip.frames.at(-1).ball:pitch.path[0]?.net?pitch.path[0]:pitch.restart?.returnFrom||b;
+            const end=abs(X(contact.x));
+            const k=clampv((range-46)/max(1,end-46),0,1);
+            ball.x+=dir*(54.26-end)*k;
+            if(abs(ball.x)>52.2){
+                ball.z=clampv(ball.z,-3.44,3.44);
+                ball.h=min(ball.h,1.98);
+            }
+            if(k>.976){
+                spin.contact??=now;
+                const t=(now-spin.contact)/1000;
+                const wave=.68*Math.cos(t*18)*Math.exp(-t*5);
+                ball.x+=dir*wave*(1-abs(ball.z)*.26);
+                ball.h*=max(0,1-t*t*3);
+                ball.hit=[dir,ball.h+.2,ball.z,wave];
+            }else spin.contact=null;
+        }else{
+            spin.contact=null;
+            if(b.post&&range>49){
+                const k=clampv((range-49)/2.66,0,1);
+                ball.x+=dir*.64*k;
+                if(ball.h>2.25)ball.h=2.2;
+                else ball.z=clampv(ball.z,-3.66,3.66);
+            }
+        }
+        return ball;
+    }
+    function draw(now,run){
+        if(prefs.view3d===false||failed)return;
+        if(run)attach(run.field.parentElement,run.match,run.clip);
+        else attach($('field-viewport'),pitch.sim.match,pitch.sim);
+        if(!run&&!dirty&&last&&(isPaused||!simStep||pitch.sim.match.isFinished)&&!pitch.walkout)return;
+        if(dirty&&!resize())return;
+        const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.065);
+        last=now;
+        if(!run&&gap>0&&gap<.25&&ratio>.57){
+            elapsed+=gap;samples++;
+            if(elapsed>2){
+                if(samples/elapsed<26){ratio*=.8;dirty=true;}
+                elapsed=samples=0;
+            }
+        }
+        const ball=ballPoint(run,now);
+        const players=run?replayPlayers(run):livePlayers(now);
+        const cameraFrame=camera(ball,dt,run,now);
+        cameraFrame.hit=ball.hit;
+        gpu.players.reset();gpu.shadows.reset();
+        let head,caption='';
+        for(const p of players){
+            const pose=Footballers.actor(gpu,kits,states,p,ball,dt);
+            if(!run&&p.id===pitch.holder&&!pitch.walkout){
+                head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
+                if(ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
+                    ball.x+=Math.sin(pose.yaw)*.42;ball.z+=Math.cos(pose.yaw)*.42;
+                }
+            }
+        }
+        Footballers.football(gpu,ball,spin);
+        const project=gpu.render(cameraFrame);
+        const tag=!run&&$('football-field').querySelector('.ball-tag')?.textContent;
+        marker.hidden=!(tag||caption);
+        if(!marker.hidden){
+            const [u,v]=project(tag?[ball.x,ball.h+2.55,ball.z]:head);
+            marker.hidden=u<0||u>100||v<0||v>100;
+            marker.style.left=clampv(u,14,86)+'%';marker.style.top=max(11,v)+'%';
+            const title=tag||caption;
+            if(marker.textContent!==title)marker.textContent=title;
+        }
+    }
+    function frame(ts){try{draw(ts,null);}catch(e){fallback(e);}}
+    function repaintReplay(run){
+        if(!run?.sample)return;
+        try{draw(run.elapsed,run);}catch(e){fallback(e);}
+    }
+    function invalidate(){dirty=true;view=null;}
+    return {frame,enable,reset,detach,invalidate,repaintReplay,get available(){return prefs.view3d!==false&&!failed;}};
+})();

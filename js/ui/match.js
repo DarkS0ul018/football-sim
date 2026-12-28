@@ -750,7 +750,7 @@ function startSimulation(m) {
             const showKick = () => {
                 if (simStep !== step) return;
                 const direction = penSim.play.out ? (penSim.play.out.at.y < 50 ? 'left' : 'right') : null;
-                const onStrike = dir => { if (simStep === step) playPenaltyFlight(penSim,dir,plan.cues || {}); };
+                const onStrike = (dir,view) => { if (simStep === step) playPenaltyFlight(penSim,dir,plan.cues || {},view); };
                 showPenaltyMoment(m, penSim, { side: penEv.side, taker: penEv.player.name, scored: penEv.type === 'goal', outcome: penEv.outcome, direction, onStrike }, () => {
                     if (simStep !== step) return;
                     if (!penSim.isOver && !brk) releaseMatch();

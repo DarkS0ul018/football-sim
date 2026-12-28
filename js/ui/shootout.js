@@ -229,6 +229,16 @@ function playShootout(m, sim, userSide, onDone) {
 // ===== Пенальти по ходу матча — крупным планом, как в серии =====
 // Исход уже решён движком; показываем удар: куда бьёт, куда прыгает вратарь.
 function showPenaltyMoment(m, sim, info, onDone) {
+    // В объёмном режиме камера остаётся над полем. Завершение привязано
+    // к прибытию мяча, в том числе при медленном кадре или смене скорости.
+    if (Telecast.available) {
+        const shotDir = info.direction || (Math.random()<.15?'center':Math.random()<.5?'left':'right');
+        const diveDir = info.outcome==='save' ? shotDir : shotDir==='right'?'left':'right';
+        cameraGoalView(info.side, abs(info.side,89.5), 50, 2600, true);
+        showBallTag(info.taker,650);
+        later(()=>info.onStrike(shotDir,{diveDir,onDone}),clampv(getMatchInterval(),210,640));
+        return;
+    }
     const overlay = soEl('shootout-overlay');
     const unmount = mountShootout(overlay);
     const kits = getMatchKits(m);

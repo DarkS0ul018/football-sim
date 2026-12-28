@@ -328,6 +328,7 @@ function startPitchLoop() {
 function stopPitchLoop() {
     if (pitch.raf) cancelAnimationFrame(pitch.raf);
     pitch.raf = null;
+    Telecast.reset();
 }
 
 function pitchFrame(ts) {
@@ -342,7 +343,10 @@ function pitchFrame(ts) {
             advanceLivePitch(dt,nextLiveAction);
         }
     }
-    if (pitch.sim && !matchReplay && !document.hidden) stepCamera(dt);
+    if (pitch.sim && !matchReplay && !document.hidden) {
+        if (Telecast.available) Telecast.frame(ts);
+        else stepCamera(dt);
+    }
     pitch.raf = requestAnimationFrame(pitchFrame);
 }
 
@@ -477,6 +481,7 @@ function stepPitchWalkout(now) {
             moving = (t >= 6100 && t < 7700) || (t < 4350 && walk > 0 && walk < 2590)
                 || (t >= 4350 && t < 5200 && actor.line.y !== actor.greeting.y);
         }
+        actor.point = point;
         actor.el.style.visibility = !scene.reduce && walk < 0 ? 'hidden' : '';
         actor.el.style.left = `${point.x}%`;
         actor.el.style.top = `${point.y}%`;
@@ -752,6 +757,8 @@ function stepBall(dtMs) {
         const shift = (seg.shift || 0) * arc;
         placeBall(seg.fromX + dx * progress - dy * .66 * normal,
             seg.fromY + dy * progress + dx * normal + shift, 0, height);
+        if (seg.net) pitch.ball.net = true;
+        if (seg.post) pitch.ball.post = true;
         if (seg.sample && k >= .38 && k < .82) {
             recordFrame(pitch.holder);
             seg.sample = false;
@@ -882,6 +889,7 @@ function playerAction(p, pose, duration, direction = 1, foot = null) {
     el.style.setProperty('--action-time', duration + 'ms');
     if (foot) el.dataset.foot = foot;
     else delete el.dataset.foot;
+    el.pose3d = { pose, start:performance.now(), duration, sign:direction, left:foot === "left" };
     el.dataset.action = pose;
     el.actionEnd = setTimeout(() => { delete el.dataset.action; delete el.dataset.foot; }, duration);
 }
@@ -899,7 +907,10 @@ function shotResponse(target, keeper, goalX, direction) {
         if (!reacted && k >= delay) {
             reacted = true;
             const dive = Math.abs(y - keeper.y) > 2 || Math.abs(y - 50) > 3 || target.deflect || !saved;
-            playerAction(keeper, target.style || (dive ? 'dive' : 'catch'), 580, y >= keeper.y ? 1 : -1);
+            const pose = target.style || (dive ? 'dive' : 'catch');
+            const sign = y >= keeper.y ? 1 : -1;
+            recordPose(keeper,pose,sign);
+            playerAction(keeper, pose, 580, sign);
         }
         reach(k);
     };
@@ -1557,6 +1568,7 @@ function animateMinute(sim, events, ms) {
             ? w.receiver || (team.includes(w.player) ? w.player : null) : null,
         spin: i === strike && end?.foot && !end.header && play.kind !== 'penalty'
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
+        net:w.goal, post:w.post,
         shot: !!(w.shot || w.goal || w.save || w.miss || w.post),
         dur: durations[i], liveTime, canWait:w.canWait, arrivals:w.arrivals, shift:w.shift,
         pass:!!(w.player||w.receiver) && !w.wait && !w.restartSetup && !w.carry && !w.save &&
@@ -1581,7 +1593,7 @@ function animateMinute(sim, events, ms) {
                 const label = play.move.layoff ? 'Пас под удар' : play.move.overlap ? 'Забегание и прострел' : play.move.cutInside ? 'Смещение в центр' : ATTACK_NAMES[play.move.type];
                 showBallTag(label, Math.min(780, durations[i]/displayRate + 240));
             }
-            if (shooter && i === strike && play.restart?.mode !== 'direct') {
+            if (shooter && i === strike) {
                 const pose = end.flight?.style || (end.header ? 'header' : 'strike');
                 recordPose(shooter,pose,direction,end.foot);
                 playerAction(shooter,pose,pose === 'power' ? 390 : 320,direction,end.foot);
@@ -1758,7 +1770,7 @@ function animateMinute(sim, events, ms) {
 
 // Пока показан крупный план, общий план завершает тот же пенальти.
 // После возврата камеры мяч уже у вратаря, в сетке или за линией ворот.
-function playPenaltyFlight(sim,shotDir,cues) {
+function playPenaltyFlight(sim,shotDir,cues,view) {
     const {side,out,end} = sim.play;
     const opp = otherSide(side);
     const keeper = sim.sides[opp].onPitch.find(p=>p.position==='GK');
@@ -1767,7 +1779,20 @@ function playPenaltyFlight(sim,shotDir,cues) {
         y:out?.at.y ?? 50 + (shotDir === 'center' ? 0 : shotDir === 'left' ? -1 : 1)*(post ? 5.6 : 4)};
     pitch.holder = null;
     highlightPlayer(null);
-    pitch.path = [{...target,shot:true,dur:240,loft:3,motion:saved ? meetBall(keeper,target) : null,
+    const taker=sim.sides[side].onPitch.find(p=>p.number===end.taker);
+    const reach=view&&keeper?meetBall(keeper,saved?target:{x:abs(side,98),y:view.diveDir==='left'?47:53},.18):null;
+    const attempt={...target,shot:true,net:end.type==='penalty-goal',post,dur:view?435:240,loft:3,
+        motion:reach||(saved?meetBall(keeper,target):null),
+        onStart:()=>{
+            if(!view)return;
+            recordFrame(taker);
+            recordPose(taker,'strike',side==='team1'?1:-1,end.foot);
+            playerAction(taker,'strike',340,side==='team1'?1:-1,end.foot);
+            const pose=view.diveDir==='center'?'low':'dive', sign=view.diveDir==='left'?-1:1;
+            recordPose(keeper,pose,sign);
+            playerAction(keeper,pose,580,sign);
+            playSound('kick');
+        },
         onArrive:()=>{
             if (saved && keeper) {
                 pitch.holder = keeper;
@@ -1775,7 +1800,20 @@ function playPenaltyFlight(sim,shotDir,cues) {
                 highlightPlayer(keeper);
             }
             if (out) cues.out?.();
-        }}];
+            if(view){
+                recordFrame(pitch.holder);
+                const ev=sim.events.findLast(e=>e.type==='goal'&&e.shotType==='penalty'&&e.side===side&&e.minute===sim.minute);
+                if(attempt.net&&ev)recordHighlight(sim,ev,pitch.recording.slice());
+                if(saved||post)playSound(saved?'save':'post');
+                later(view.onDone,260);
+            }
+        }};
+    pitch.path=[attempt];
+    if(view&&taker){
+        const spot={x:pitch.ball.x,y:pitch.ball.y};
+        pitch.overrides.set(taker,{x:abs(side,87.6),y:50.5});
+        pitch.path.unshift({...spot,dur:470,loft:0,runUp:freeKickRunUp(taker,side,spot)});
+    }
 }
 
 function onGoalAnimation(sim, ev) {
@@ -2271,6 +2309,7 @@ function renderCameraToggle() {
 
 function toggleCamera() {
     setPref('camera', !cameraOn());
+    Telecast.invalidate();
     pitch.cam.boost = 0;
     pitch.cam.shot = null;
     renderCameraToggle();

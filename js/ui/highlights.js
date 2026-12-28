@@ -181,7 +181,7 @@ function unpackReplayFrames(data) {
             if (!Array.isArray(pose)) continue;
             const [i,j,action,sign,left] = pose;
             if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
-                typeof action !== 'string' || (action !== 'strike' && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
+                typeof action !== 'string' || (!/^(strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
             const key = frames[i].pose ? 'rivalPose' : 'pose';
             frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
         }
@@ -270,6 +270,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
                 <button type="button" data-replay="next" aria-label="Следующий эпизод">›</button>
             </div>
             <div role="group" aria-label="Ракурс повтора">
+                <button type="button" data-angle="tv" aria-pressed="false" hidden>ТВ</button>
                 <button type="button" data-angle="top" aria-pressed="true">Сверху</button>
                 <button type="button" data-angle="behind" aria-pressed="false">Из-за ворот</button>
             </div>
@@ -287,7 +288,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
     const ball = document.createElement('div');
     ball.className = 'ball';
     field.append(ball);
-    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, covered, resume, match, angle: 'top', raf: null, playing: false };
+    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, covered, resume, match, angle: Telecast.available ? 'tv' : 'top', raf: null, playing: false };
     covered.inert = true;
     host.append(overlay);
     if (!report) {
@@ -302,6 +303,8 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
         else if (button.dataset.angle) {
             run.angle = button.dataset.angle;
             renderReplayAngle(run);
+            Telecast.invalidate();
+            Telecast.repaintReplay(run);
         } else if (button.dataset.replay === 'close') closeMatchReplay();
         else if (button.dataset.replay === 'prev') showReplayClip(run.index - 1);
         else if (button.dataset.replay === 'next') showReplayClip(run.index + 1);
@@ -336,6 +339,7 @@ function closeMatchReplay(restore = true) {
     if (!matchReplay) return;
     const { raf, overlay, resume, trigger, covered } = matchReplay;
     cancelAnimationFrame(raf);
+    Telecast.detach();
     overlay.remove();
     matchReplay = null;
     covered.inert = false;
@@ -378,6 +382,7 @@ function showReplayClip(index) {
 }
 
 function renderReplayAngle(run) {
+    run.overlay.querySelector('[data-angle="tv"]').hidden = !Telecast.available;
     run.overlay.dataset.angle = run.angle;
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
     const right = run.clip.side === 'team1';
@@ -418,6 +423,8 @@ function drawReplay(run, fraction) {
             delete el.dataset.foot;
         }
     });
+    run.sample = {from,to,progress,ball:{x:from.ball.x+(to.ball.x-from.ball.x)*progress,y:from.ball.y+(to.ball.y-from.ball.y)*progress,height}};
+    Telecast.repaintReplay(run);
     run.overlay.querySelector('progress').value = fraction;
 }
 

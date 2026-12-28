@@ -67,6 +67,7 @@ function openSettings() {
         </div>
         <div class="set-group">
             <div class="set-label">Правила и экраны</div>
+            ${toggle('view3d', '3D-трансляция', 'Объёмный стадион и футболисты. Отключите для классического 2D или переключайте вид прямо в матче.')}
             ${toggle('camera', 'ТВ-камера по умолчанию', 'поле крупнее, камера ведёт мяч; выкл — всё поле целиком. В матче: кнопка на поле или клавиша C')}
             ${toggle('preview', 'Экран перед матчем', 'составы, форма, прогноз, погода')}
             ${toggle('weather', 'Погода', 'дождь, снег, жара влияют на игру')}
@@ -109,7 +110,7 @@ function openSettings() {
     });
     const imp = el.querySelector('#set-import');
     if (imp) imp.onchange = () => { const f = imp.files && imp.files[0]; if (f) importAllData(f); imp.value = ''; };
-    el.querySelectorAll('[data-pref]').forEach(inp => inp.onchange = () => { setPref(inp.dataset.pref, inp.checked); if (inp.dataset.pref === 'camera' && typeof renderCameraToggle === 'function') renderCameraToggle(); });
+    el.querySelectorAll('[data-pref]').forEach(inp => inp.onchange = () => { if (inp.dataset.pref === 'view3d') Telecast.enable(inp.checked); else setPref(inp.dataset.pref, inp.checked); if (inp.dataset.pref === 'camera' && typeof renderCameraToggle === 'function') renderCameraToggle(); });
     const sp = el.querySelector('#set-speed');
     sp.oninput = () => {
         setPref('speed', Number(sp.value));
