@@ -1,0 +1,94 @@
+// Считываем суставы из того же скелета, который попадает в WebGL.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const env=vm.createContext({
+    clampv:(x,a,b)=>Math.max(a,Math.min(x,b)),
+    hexToRgb:()=>[0,0,0]
+});
+for(const f of ['arena-gl','football-motion','footballers']){
+    vm.runInContext(fs.readFileSync(path.resolve(__dirname,'..','js','ui',f+'.js'),'utf8'),env,{filename:f});
+}
+const {actor,motion}=vm.runInContext('({actor:Footballers.actor,motion:FootballMotion})',env);
+const kits={team1:{},team2:{},gk1:{},gk2:{}};
+const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const gpu={shadows:{shadow(){}},players:{
+    rod(){},quad(){},
+    body(a,b,shape){
+        assert.ok(a.every(Number.isFinite)&&b.every(Number.isFinite),'invalid joint');
+        if(shape[0][1]===.04&&shape[0][2]===.057)this.boots.push([a,b]);
+        if(shape[0][1]===.048)this.gloves.push([a,b]);
+    }
+}};
+const state=new Map(),p={id:1,seed:3,side:'team1',x:0,z:0};
+function draw(q,dt=1/60,ball={x:45,z:0,radius:.113}){
+    gpu.players.boots=[];gpu.players.gloves=[];
+    const result=actor(gpu,kits,state,{...p,...q},ball,dt);
+    assert.equal(gpu.players.boots.length,2);
+    for(const [heel,toe] of gpu.players.boots){
+        assert.ok(heel[1]>=.068&&toe[1]>=.052,'boot below grass');
+    }
+    return result;
+}
+for(const fps of [30,60,120,144]){
+    for(const gait of [0,1,2,3,4]){
+        state.clear();
+        let x=0,planted=0,last,accelerating=false,braking=false;
+        for(let i=0;i<fps*3;i++){
+            const t=i/fps;
+            const speed=Math.max(0,Math.min(7,t*8,(2.5-t)*10));
+            x+=speed/fps;
+            const q={x,gait};
+            draw(q,1/fps);
+            const s=state.get(1);
+            if(t<1&&s.accel>.55&&s.lean>.14)accelerating=true;
+            if(t>1.8&&s.accel<-.55&&s.lean<.05)braking=true;
+            const feet=gpu.players.boots;
+            if(t>1.2&&t<1.78)for(let k=0;k<2;k++){
+                if(gap(last[k][1],feet[k][1])<.003&&feet[k][1][1]<.075)planted++;
+            }
+            // Повторная отрисовка на той же отметке не снимает опору.
+            draw(q,0);
+            assert.deepEqual(gpu.players.boots,feet);
+            last=feet;
+        }
+        assert.ok(accelerating&&braking,'missing weight transfer');
+        assert.ok(planted>=2,'foot sliding '+fps+' '+gait+' '+planted);
+        assert.ok(state.get(1).speed<.01);
+    }
+}
+for(const left of [false,true])for(const action of ['pass','quick','trap']){
+    state.clear();
+    const ball={x:0,z:0,radius:.113};
+    for(let i=-12;i<=12;i++){
+        const boot=motion.boot(action,i/12,Math.PI/2,left);
+        const pose=draw({boot},1/60,ball);
+        if(!i){
+            assert.equal(pose.contact.weight,1);
+            const toe=gpu.players.boots[left?1:0][1];
+            assert.ok(gap(toe,[0,ball.radius,0])<.165,'missed ball '+action+' '+left);
+        }
+        if(Math.abs(i)>5)assert.equal(pose.contact,null);
+    }
+}
+for(const side of ['team1','team2'])for(const sign of [-1,1]){
+    for(const [action,height] of [['low',.25],['catch',1.64],['tip',2.4],['dive',.57],['parry',1.05],['spread',.32]]){
+        state.clear();
+        for(let i=0;i<=120;i++){
+            const save={action,height,sign,progress:i/60,saved:true};
+            const pose=draw({gk:true,side,save},1/60,{x:0,z:0,radius:.113});
+            const hands=gpu.players.gloves;
+            assert.equal(hands.length,2);
+            if(i===60){
+                const feet=action==='spread';
+                const dist=Math.min(...(feet?gpu.players.boots:hands).flat().map(q=>gap(q,[0,height,0])));
+                assert.ok(dist<.245,'missed save '+action+' '+dist);
+                assert.ok(feet?pose.contact?.boot:pose.contact?.glove);
+                assert.equal(draw({gk:true,side,save:{...save,saved:false}},0).contact,null);
+            }
+            if(i===120)assert.ok(pose.head[1]>1.8&&!pose.contact,'recovery');
+        }
+    }
+}
+console.log('PASS foot plants, acceleration, braking, repeat frames, left/right touches and keeper contacts');

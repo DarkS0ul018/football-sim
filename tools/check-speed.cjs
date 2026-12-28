@@ -42,13 +42,22 @@ const assert=require('node:assert/strict');
                 };
                 const plain=run(false,60),gpu=run(true,12);
                 verify(plain[0]===60&&JSON.stringify(plain)===JSON.stringify(gpu),'2D/3D clock mismatch');
+                // За один шаг физики на экране 120 Гц должны быть две разные
+                // точки полёта. Координата движка по-прежнему обновляется 60 раз/с.
+                const samples=[],physical=[],paint=Footballers.football;
+                Footballers.football=(g,b,s)=>{samples.push(b.x);physical.push(pitch.ball.x);return paint(g,b,s)};
+                try {
+                    for(let i=1;i<=16;i++)frame(start+1000+i*1000/120);
+                } finally { Footballers.football=paint; }
+                verify(samples.length===16&&samples.every((x,i)=>i===0||x>samples[i-1]),'3D subframes');
+                verify(new Set(physical).size===9&&pitch.ticks===68,'3D changed simulation step');
                 const stamp=()=>JSON.stringify([pitch.ticks,pitch.ball,pitch.poseTime,currentSim.minute]);
                 const before=stamp();
                 togglePause();
                 for(let i=1;i<=5;i++){
                     setMatchSpeed(i*2);
                     if(i===2||i===4)$('btn-dimension').click();
-                    frame(start+1000+i*50);
+                    frame(start+1200+i*50);
                 }
                 verify(isPaused&&stamp()===before,'pause');
                 togglePause();
@@ -56,7 +65,7 @@ const assert=require('node:assert/strict');
                 frame(start+62000);
                 verify(before===stamp(),'catch-up after long stall');
                 frame(start+62000+1000/60);
-                verify(pitch.ticks>60&&pitch.rate>1&&pitch.rate<2,'smooth change');
+                verify(pitch.ticks>68&&pitch.rate>1&&pitch.rate<2,'smooth change');
                 const path=pitch.path;
                 setMatchSpeed(1.5);
                 pitch.hotPlay=false;

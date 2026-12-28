@@ -42,6 +42,16 @@ const FootballMotion=(()=>{
             lift:load*(power ? .49:.31)+through*(power ? .62:chip ? .35:.46)+impact*(volley ? .79:.042),
             rotation:load*(power ? .58:.36)-impact*.25-through*.21};
     }
+    // У приёма стопа уходит назад вместе с мячом. В одно касание
+    // замах короче, чем у передачи с места. Ноль совпадает с контактом.
+    function boot(action,time,yaw,left,gap=0){
+        const trap=action==='trap',quick=action==='quick';
+        const weight=1-smooth(Math.abs(time));
+        const back=smooth(-time),after=smooth(time);
+        const reach=trap ? .29+.12*back-.22*after : .29-(quick ? .35:.64)*back+(quick ? .2:.32)*after;
+        return {action,yaw,left,gap,weight,reach,lift:.052+(trap ? .04:.13)*Math.abs(time),
+            touch:1-smooth(Math.abs(time)/(trap ? .39:.18))};
+    }
     // Сгибание коленей, толчок, полёт к створу, приземление на бок и подъём.
     function leap(action,progress,height){
         const contact=clamp(height/2.5)*2.5;
@@ -49,19 +59,21 @@ const FootballMotion=(()=>{
         const high=action==='tip',low=action==='low',split=action==='spread';
         const t=clamp(progress),land=clamp(progress-1);
         const launch=clamp((t-.16)/.84);
-        const push=sin(PI*clamp(t/.29));
-        const stand=smooth((land-.32)/.68);
-        const reach=smooth(launch*1.35)*(1-stand);
-        const floor=smooth(land/.39);
-        const angle=high ? .89:1.41-.33*clamp(contact/2);
-        const tilt=side?angle*smooth(launch)+(1.46-angle)*floor:0;
-        const target=low ? .53:split ? .56:side?min(1.63,.37+contact*.63):max(.73,contact-1.11);
-        const arc=side ? .35:low||split?0:.18;
-        const apex=.93+(target-.93)*smooth(launch)+arc*sin(PI*launch)-.18*push;
-        const hip=apex+((side ? .24:target)-apex)*floor;
-        return {hip:hip+(.93-hip)*stand,tilt:tilt*(1-stand),push,reach,
-            extend:side?reach*(high ? .85:1.17):0,legs:sin(PI*launch)*.33,
-            arms:reach*(1-.64*floor),height:contact+(max(.32,min(contact,.52))-contact)*floor};
+        const push=sin(PI*clamp(t/.34))**2;
+        const stand=smooth((land-.38)/.62);
+        const reach=smooth(launch*1.31)*(1-stand);
+        const floor=smooth(land/(high ? .51:.37));
+        const angle=high ? .79:1.47-.66*smooth(contact/2.5);
+        const tilt=side?angle*smooth(launch)+(1.43-angle)*floor:0;
+        const target=low ? .49:split ? .53:side?min(1.74,.34+contact*.6):max(.73,contact-1.01);
+        const arc=side ? .28:low||split?0:.1;
+        const apex=.84+(target-.84)*smooth(launch)+arc*sin(PI*launch)-.13*push;
+        const hip=apex+((side ? .25:min(.8,target))-apex)*floor;
+        const brace=sin(PI*smooth((land-.27)/.6));
+        return {hip:hip+(.84-hip)*stand-.05*brace,tilt:tilt*(1-stand),push,reach,brace,
+            extend:side?1.03*sin(angle)*smooth(launch)*(1-stand):0,legs:sin(PI*launch)*.33,
+            arms:reach*(1-.48*floor),height:contact+(max(.32,min(contact,.54))-contact)*floor,
+            contact:smooth((t-.8)/.2)*(1-smooth(land/.14))};
     }
     // Частота касаний зависит от техники, длины шага и оставшихся сил.
     function dribble(p,distance){
@@ -94,13 +106,15 @@ const FootballMotion=(()=>{
             tuck:sin(PI*clamp(progress/.36))*.32+sin(PI*clamp((progress-.62)/.38))*.25,
             brace:smooth(progress/.28)*(1-smooth((progress-.73)/.27))};
     }
-    function live(player){
+    function live(player,at=pitch.poseTime||0){
         const seg=pitch.path[0];
-        const at=pitch.poseTime||0;
+        const now=pitch.poseTime||0;
+        const lag=max(0,now-at);
+        const elapsed=max(0,(seg?.t||0)-lag);
         const shot=player.el?.strike3d,land=player.el?.landing3d;
         // Короткое касание перед ударом может занимать всего один шаг движка.
         // В таком случае замах начинается ещё при подлёте передачи.
-        let remaining=seg?seg.dur-(seg.t||0):Infinity;
+        let remaining=seg?seg.dur-elapsed:Infinity;
         for(let i=1;i<pitch.path.length&&remaining<=290;i++){
             const next=pitch.path[i],from=pitch.path[i-1];
             if(next.kick?.player===player&&next.kick.action==='header'){
@@ -114,26 +128,54 @@ const FootballMotion=(()=>{
             }
             remaining+=next.dur;
         }
-        if(shot?.action==='header'&&at-shot.at<340)return {air:aerial('header',(at-shot.at)/340,shot.yaw)};
-        if(shot&&shots.test(shot.action)&&at-shot.at<330)return {strike:{...shot,time:(at-shot.at)/330}};
+        // Рендер может отставать на долю шага. Событие из будущего
+        // относительно самих часов поля относится к прежней шкале времени.
+        if(shot&&shot.at<=now){
+            const age=max(0,at-shot.at);
+            if(shot.action==='header'&&age<340)return {air:aerial('header',age/340,shot.yaw)};
+            if(shots.test(shot.action)&&age<330)return {strike:{...shot,time:age/330}};
+        }
         const stop=seg?.stop;
         if(stop?.player===player&&stop.action){
-            const progress=clamp((seg.t/seg.dur-stop.delay)/(1-stop.delay));
+            const progress=clamp((elapsed/seg.dur-stop.delay)/(1-stop.delay));
             return {save:{...stop,progress}};
         }
-        if(land&&at-land.at<680)return {save:{...land,progress:1+(at-land.at)/680}};
+        if(land&&land.at<=now&&at-land.at<land.duration){
+            return {save:{...land,progress:1+clamp((at-land.at)/land.duration)}};
+        }
         if(seg?.drive&&seg.carrier===player){
-            return {drive:driving(seg.drive,seg.progress||0,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648))};
+            const e=seg.prevProgress==null?seg.progress||0:seg.progress+(seg.prevProgress-seg.progress)*clamp(lag*.06);
+            return {drive:driving(seg.drive,e,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648))};
         }
         if(seg?.chest===player&&seg.dur-seg.t<245){
-            return {air:aerial('chest',(seg.t-seg.dur)/245,seg.chestYaw)};
+            return {air:aerial('chest',(elapsed-seg.dur)/245,seg.chestYaw)};
         }
         const chest=player.el?.chest3d;
-        if(chest&&seg?.settle===player)return {air:aerial('chest',clamp(seg.t/seg.dur),chest.yaw)};
+        if(chest&&chest.at<=now&&seg?.settle===player)return {air:aerial('chest',clamp(elapsed/seg.dur),chest.yaw)};
         const fall=player.el?.fall3d;
-        if(fall&&pitch.holder!==player){
-            const progress=(at-fall.at)/(760+fall.impact*440);
+        if(fall&&fall.at<=now&&pitch.holder!==player){
+            const progress=max(0,at-fall.at)/(760+fall.impact*440);
             if(progress<1)return {fall:tumble(progress,fall.impact,fall.sign)};
+        }
+        if(seg?.waitingPasser===player&&elapsed<seg.leadMs&&seg.leadMs-elapsed<170){
+            return {boot:boot('pass',(elapsed-seg.leadMs)/170,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648),
+                playerTraits(player).foot==='left')};
+        }
+        const receiving=seg?.groundReceiver===player&&seg.distance>.7;
+        if((receiving||seg?.preparingPass===player)&&seg.dur-elapsed<170){
+            const next=pitch.path[1];
+            const left=playerTraits(player).foot==='left';
+            if(next?.pass&&next.groundReceiver!==player){
+                const quick=next.quick===player;
+                const gap=receiving?0:Math.hypot((player.x-seg.x)*1.05,(player.y-seg.y)*.68);
+                return {boot:boot(quick?'quick':'pass',(elapsed-seg.dur)/(quick?100:170),
+                    Math.atan2(next.x-seg.x,(next.y-seg.y)*.648),left,gap)};
+            }
+            if(receiving)return {boot:boot('trap',(elapsed-seg.dur)/170,Math.atan2(seg.fromX-seg.x,(seg.fromY-seg.y)*.648),left)};
+        }
+        const hit=player.el?.boot3d;
+        if(hit&&hit.at<=now&&at-hit.at<hit.duration){
+            return {boot:boot(hit.action,max(0,at-hit.at)/hit.duration,hit.yaw,hit.left,hit.gap)};
         }
     }
 
@@ -155,9 +197,12 @@ const FootballMotion=(()=>{
                 if(!pose)continue;
                 const [index,action,sign,left]=pose;
                 const p=frames[i].players[index];
-                if(!p||!(shots.test(action)||action==='header'||saves.test(action)))continue;
+                if(!p||!(shots.test(action)||action==='header'||saves.test(action)||/^(pass|quick|trap)$/.test(action)))continue;
+                const fromBall=action==='trap'?frames[max(0,start-1)].ball:b;
                 const gap=Math.hypot((p.x-a.x)*1.05,(p.y-a.y)*.68);
-                actions.push({id:p.id,start,end,action,sign,left,gap,yaw:Math.atan2(b.x-a.x,(b.y-a.y)*.648),height:(b.height||0)/8+.19});
+                const keeper=saves.test(action)&&frames[end].players.find(q=>q.id===p.id);
+                const saved=!!keeper&&Math.hypot((b.x-keeper.x)*1.05,(b.y-keeper.y)*.68)<.8;
+                actions.push({id:p.id,start,end,action,sign,left,gap,saved,yaw:Math.atan2(fromBall.x-a.x,(fromBall.y-a.y)*.648),height:(b.height||0)/8+.19});
             }
         }
         // Старая реконструкция может не хранить ни позу, ни имя игрока.
@@ -182,16 +227,18 @@ const FootballMotion=(()=>{
                 moves.set(a.id,{fall:tumble(t/1.6,a.amount,a.sign)});
             }else if((a.action==='header'||a.action==='chest')&&t>=-.65&&t<=1){
                 moves.set(a.id,{air:aerial(a.action,t<0?t/.65:t,a.yaw)});
+            }else if(/^(pass|quick|trap)$/.test(a.action)&&t>=-.25&&t<=.35&&!moves.has(a.id)){
+                moves.set(a.id,{boot:boot(a.action,t<0?t/.25:t/.35,a.yaw,a.left,a.gap)});
             }else if(shots.test(a.action)&&t>=-.48&&t<=.75){
                 moves.set(a.id,{strike:{...a,time:t<0?t/.48:t/.75}});
             }else if(saves.test(a.action)&&t>=0&&pos<=a.end+.9){
                 const progress=pos>a.end?1+(pos-a.end)/.9:clamp((t/(a.end-a.start)-.14)/.86);
-                moves.set(a.id,{save:{...a,progress}});
+                moves.set(a.id,{save:{...a,progress,saved:a.saved&&(!run.clip.score||a.end<frames.length-1)}});
                 // В повторе сейва после проводки переходим на вратаря.
                 if(!run.clip.score&&progress>.34)subject=a.id;
             }
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,swing,leap,dribble,driving,aerial,tumble,live,replay,shots,saves};
+    return {styles,gait,swing,boot,leap,dribble,driving,aerial,tumble,live,replay,shots,saves};
 })();

@@ -189,7 +189,7 @@ function unpackReplayFrames(data) {
             if (!Array.isArray(pose)) continue;
             const [i,j,action,sign,left] = pose;
             if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
-                typeof action !== 'string' || (!/^(strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
+                typeof action !== 'string' || (!/^(pass|strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
             const key = frames[i].pose ? 'rivalPose' : 'pose';
             frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
         }

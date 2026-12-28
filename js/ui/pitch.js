@@ -395,6 +395,8 @@ function advanceLivePitch(dt,decide) {
             if (!pitch.path.length || pitch.restart || pitch.sim!==sim) { pitch.budget=0; break; }
             const seg=pitch.path[0];
             advanced+=tick;
+            // Сохраняем только предпоследнюю позу для промежуточных кадров WebGL.
+            if (pitch.budget<tick && typeof Telecast!=='undefined' && Telecast.available) Telecast.beforeTick?.(sim);
             pitch.poseTime=(pitch.poseTime||0)+1000*tick;
             stepBall(1000*tick);
             if (pitch.restart || pitch.sim!==sim) { pitch.budget=0; break; }
@@ -709,6 +711,7 @@ function releaseBall(seg) {
     // Пока партнёр открывается, игрок ведёт мяч в свободное пространство.
     // На стандартах и под плотной опекой исходную точку не меняем.
     const holder=pitch.holder;
+    if(seg.pass&&seg.leadMs&&holder&&holder!==seg.groundReceiver)seg.waitingPasser=holder;
     if (seg.openPlay && seg.leadMs>140 && holder && holder.position!=='GK' && d>5 &&
         !seg.arrivals?.some(q=>q.player===holder)) {
         const space=pitch.sim.fieldRead.players.get(holder)?.gap || 0;
@@ -778,6 +781,7 @@ function stepBall(dtMs) {
         // Подкрутка перпендикулярна полёту, а при ведении мяч отрывается
         // от стопы короткими толчками и возвращается к следующему касанию.
         const bend = (seg.spin || 0) * Math.min(3.2, seg.distance * .085) * arc;
+        seg.prevProgress=seg.progress||0;
         seg.progress=e;
         const touches = seg.drive?.count ?? Math.max(1, Math.round(seg.distance / 3.5));
         // Мелкие касания меняют скорость, но мяч не пятится между шагами.
@@ -797,10 +801,16 @@ function stepBall(dtMs) {
             seg.sample = false;
         }
         if (k < 1) return;
+        const receiver=seg.groundReceiver;
+        if(receiver?.el&&seg.distance>.7){
+            receiver.el.boot3d={action:'trap',at:pitch.poseTime||0,duration:185,
+                yaw:Math.atan2(-dx,-dy*.648),left:playerTraits(receiver).foot==='left',gap:0};
+        }
         if(seg.chest?.el)seg.chest.el.chest3d={yaw:seg.chestYaw,at:pitch.poseTime||0};
         if(seg.stop?.player?.el&&seg.stop.action){
-            const {player,sign,height,action}=seg.stop;
-            player.el.landing3d={sign,height,action,at:pitch.poseTime||0};
+            const {player,sign,height,action,saved}=seg.stop;
+            const duration=path[1]?.keeperHold===player?Math.min(680,path[1].dur):680;
+            player.el.landing3d={sign,height,action,saved,duration,at:pitch.poseTime||0};
         }
         path.shift();
         if (!path.length) pitch.overrides?.clear();
@@ -953,7 +963,7 @@ function shotResponse(target, keeper, goalX, direction) {
     const y = saved ? target.y : setY + (target.y - setY) * (flight ? clampv(.32 + flight.reach * .12, .38, .78) : .6);
     const delay = flight ? clampv(flight.delay + (saved ? 0 : .12), .1, .84) : saved ? .1 : .32;
     const reach = meetBall(keeper, { x: saved ? target.x : goalX - direction * Math.max(.8, 99 - (flight?.setR ?? 97.2)), y }, delay);
-    target.stop={player:keeper,delay,height:(target.toHeight||0)/8+.19};
+    target.stop={player:keeper,delay,saved:!!saved,height:(target.toHeight||0)/8+.19};
     let reacted = false;
     return k => {
         if (!reacted && k >= delay) {
@@ -1092,7 +1102,7 @@ function animateMinute(sim, events, ms) {
             arrivals:taker ? [{player:taker, target:ballSpot}] : [] });
         if (mode === 'short' && play.points[1]) {
             const to = play.points[1];
-            wps.push({...spot(to.r,to.y),player:chain[1],fixed:true,planned:true,loft:0});
+            wps.push({...spot(to.r,to.y),player:chain[1],fixed:true,planned:true,loft:0,deadBallPass:taker});
         }
         else if (mode === 'cross' && shooter) wps.push({ ...pitch.overrides.get(shooter), player: shooter, fixed: true });
     } else if (play.kind === 'corner' && play.restart) {
@@ -1456,7 +1466,7 @@ function animateMinute(sim, events, ms) {
         const {from,to,long,throwing}=play.distribution;
         const keeper=byNum(foes,from.n);
         const receiver=byNum(foes,to.n);
-        const hold={x:abs(opp,from.r),y:from.y,fixed:true,wait:throwing?320:410,loft:0,
+        const hold={x:abs(opp,from.r),y:from.y,fixed:true,keeperHold:keeper,wait:throwing?320:410,loft:0,
             toHeight:throwing?9:0,fromHeight:end.contact?.height || 0};
         hold.motion=track(hold,keeper,hold);
         wps.push(hold,{x:abs(opp,to.r),y:to.y,fixed:true,planned:true,receiver,receivingSide:opp,
@@ -1626,6 +1636,11 @@ function animateMinute(sim, events, ms) {
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         net:w.goal, post:w.post,
         carrier:w.carry&&!w.recovery&&!w.duel&&!w.collect?(w.player||w.receiver):null,
+        groundReceiver:!w.chest&&!w.toHeight&&!w.carry&&!w.wait&&!w.out&&!w.save&&!w.shot&&!w.foul&&
+            !w.tackle&&!w.duel&&!w.interception&&!w.recovery&&!w.restartSetup&&!w.aerial&&
+            (w.receiver||w.player)?.position!=='GK'?(w.receiver||w.player):null,
+        quick:w.quick,keeperHold:w.keeperHold,
+        preparingPass:w.wait&&!w.prepare?(wps[i+1]?.deadBallPass||w.player):null,
         chest:w.chest,settle:w.settle,
         kick:i===strike&&shooter?{player:shooter,action:end.flight?.style||(end.header?'header':'strike'),left:end.foot==='left'}:null,
         stop:w.stop,
@@ -1649,6 +1664,19 @@ function animateMinute(sim, events, ms) {
             if (w.wait) return;
             if (w.distribution) pitch.overrides.clear();
             w.run?.();
+            const passer=w.quick||w.keeperPass||w.deadBallPass||pitch.holder;
+            const seg=pitch.path[0];
+            // Ставим метку именно на отрыв мяча после ожидания партнёра.
+            if(seg?.pass&&!w.thrown&&!w.interception&&!w.out&&!w.corner&&!w.penaltySpot&&
+                passer&&passer!==(w.receiver||w.player)&&seg.distance>.7){
+                const gap=Math.hypot((passer.x-seg.fromX)*1.05,(passer.y-seg.fromY)*.68);
+                if(gap<1.25){
+                    const foot=playerTraits(passer).foot;
+                    if(passer.el)passer.el.boot3d={action:w.quick?'quick':'pass',left:foot==='left',gap,
+                        yaw:Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648),at:pitch.poseTime||0,duration:w.quick?175:240};
+                    if(!w.quick&&!pitch.recording.at(-1)?.pose)recordPose(passer,'pass',direction,foot);
+                }
+            }
             if (play.move && !play.move.lost && !fast && i === strike - 1) {
                 const label = play.move.layoff ? 'Пас под удар' : play.move.overlap ? 'Забегание и прострел' : play.move.cutInside ? 'Смещение в центр' : ATTACK_NAMES[play.move.type];
                 showBallTag(label, Math.min(780, durations[i]/displayRate + 240));
@@ -1661,7 +1689,7 @@ function animateMinute(sim, events, ms) {
             } else if (w.keeperPass) {
                 playerAction(w.keeperPass,w.thrown?'rollOut':'pass',320,-direction);
             } else if (w.quick) {
-                recordPose(w.quick,'quick',direction);
+                recordPose(w.quick,'quick',direction,playerTraits(w.quick).foot);
                 playerAction(w.quick,'quick',175,direction);
                 if (!fast) showBallTag(BALL_ACTIONS.quick,440);
             } else if (pitch.holder && pitch.holder !== w.player && !w.corner && !w.penaltySpot && !w.out && !w.thrown && !w.recovery && !w.carry) {
@@ -1853,7 +1881,7 @@ function playPenaltyFlight(sim,shotDir,cues,view) {
     const pace=view?.pace ?? 1;
     const attempt={...target,shot:true,net:end.type==='penalty-goal',post,dur:view?435*pace:240,loft:3,
         kick:taker?{player:taker,action:'strike',left:end.foot==='left'}:null,
-        stop:view&&keeper?{player:keeper,action:view.diveDir==='center'?'low':'dive',sign:view.diveDir==='left'?-1:1,delay:.18,height:.24}:null,
+        stop:view&&keeper?{player:keeper,saved,action:view.diveDir==='center'?'low':'dive',sign:view.diveDir==='left'?-1:1,delay:.18,height:.24}:null,
         motion:reach||(saved?meetBall(keeper,target):null),
         onStart:()=>{
             if(!view)return;

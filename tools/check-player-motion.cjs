@@ -94,6 +94,32 @@ const assert=require('node:assert/strict');
                 }
                 pitch.kickoff=false;pitch.path=[];pitch.overrides=new Map();pitch.recording=[];
                 pitch.cam.shot=null;pitch.msPerMinute=700;
+                // Короткий штрафной с реальным разбегом, отрывом и приёмом.
+                const receiver=home[4];
+                striker.el.strike3d={action:'power',at:pitch.poseTime+24000,yaw:0,gap:0,left:true};
+                check(!motion.live(striker)?.strike,'stale strike after clock reset');
+                striker.x=44;striker.y=50;receiver.x=58;receiver.y=51;
+                placeBall(46,50);
+                sim.play={kind:'freekick',side:'team1',chain:[striker.number,receiver.number],
+                    points:[{r:46,y:50},{r:58,y:51}],restart:{mode:'short',location:{r:46,y:50},taker:striker.number}};
+                animateMinute(sim,[],1000);
+                let ready=false,sent=false,received=false;
+                for(let i=0;i<600&&pitch.path.length;i++){
+                    pitch.poseTime+=10;
+                    stepBall(10);
+                    const pass=motion.live(striker)?.boot,trap=motion.live(receiver)?.boot;
+                    if(pass?.action==='pass'&&pitch.ball.x===46&&pass.weight>.05)ready=true;
+                    if(pass?.action==='pass'&&pitch.ball.x>46&&pass.touch>.1)sent=true;
+                    if(trap?.action==='trap'&&trap.touch>.9)received=true;
+                }
+                check(ready&&sent&&received&&pitch.holder===receiver,'pass timing '+[ready,sent,received]);
+                const archive=unpackReplayFrames(packReplayFrames(pitch.recording));
+                const contact=archive.find(f=>f.pose?.[1]==='pass');
+                check(contact,'pass missing in archive');
+                const replay=motion.replay({clip:{frames:archive,side:'team1'},sample:{from:contact,progress:0}});
+                const foot=replay.moves.get(contact.players[contact.pose[0]].id)?.boot;
+                check(foot?.touch===1&&!!foot.left===(playerTraits(striker).foot==='left'),'wrong replay foot');
+                pitch.recording=[];pitch.poseTime+=500;
                 const side='team1',play=sim.startPlay(side,'penalty',[striker],{r:89.5,y:50});
                 play.end={type:'penalty-miss',outcome:'save',taker:striker.number,foot:'left'};
                 keeper.x=98;keeper.y=50;striker.x=87;striker.y=50;

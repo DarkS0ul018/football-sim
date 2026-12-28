@@ -34,6 +34,19 @@ const Telecast = (() => {
         return [matchClock,phase('team1'),phase('team2'),phase('wave')];
     }
     const states=new Map();
+    // Интерполируем уже сыгранный шаг, без предсказания направления следующего паса.
+    // Кэш не затрагивает координаты поля, счёт и данные повтора.
+    const previous=new WeakMap();
+    let tickStart=null;
+    function beforeTick(sim){
+        if(!host||scene!==sim||pitch.restart||pitch.walkout)return;
+        tickStart={time:pitch.poseTime||0,x:pitch.ball.x,y:pitch.ball.y,h:pitch.ball.height||0};
+        for(const side of ['team1','team2'])for(const p of sim.sides[side].onPitch){
+            let point=previous.get(p);
+            if(!point){point={};previous.set(p,point);}
+            point.x=p.x;point.y=p.y;
+        }
+    }
     let spin={turn:0},elapsed=0,samples=0;
     const button=$('btn-dimension');
     const observer=new ResizeObserver(()=>{dirty=true;if(matchReplay)repaintReplay(matchReplay);});
@@ -51,7 +64,7 @@ const Telecast = (() => {
         canvas.remove();marker.remove();
         FieldGuide.hide();
         host=null;scene=null;view=null;
-        states.clear();last=0;lastPose=null;
+        states.clear();last=0;lastPose=tickStart=null;
     }
     function fallback(e){
         console.warn('Переход к 2D',e.message);
@@ -205,7 +218,7 @@ const Telecast = (() => {
         return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:20))};
     }
     function identity(n,side){return (Number(n)||0)+(side==='team2'?17:0);}
-    function livePlayers(now){
+    function livePlayers(now,lag,at){
         if(pitch.walkout){
             return [...pitch.walkout.players,...pitch.walkout.officials].flatMap((a,i)=>{
                 const p=a.player;
@@ -221,14 +234,17 @@ const Telecast = (() => {
             for(const p of team.onPitch){
                 const role=pitch.restart?.group?.members.get(p);
                 const pose=p.el?.pose3d;
-                const t=pose?clampv(((pose.timed?pitch.poseTime:now)-pose.start)/pose.duration,0,1):1;
+                const t=pose&&(!pose.timed||pose.start<=pitch.poseTime)?
+                    clampv(((pose.timed?at:now)-pose.start)/pose.duration,0,1):1;
+                const prev=lag&&previous.get(p);
+                const mix=prev&&Math.abs(prev.x-p.x)+Math.abs(prev.y-p.y)<2?lag:0;
                 const party=role&&{...role,time:pitch.restart.elapsed/1000,
                     progress:pitch.restart.elapsed/pitch.restart.celebrate,
                     distance:hypot(X(role.target.x)-X(p.x),Z(role.target.y)-Z(p.y))};
-                list.push({id:p,x:X(p.x),z:Z(p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
+                list.push({id:p,x:X(mix?p.x+(prev.x-p.x)*mix:p.x),z:Z(mix?p.y+(prev.y-p.y)*mix:p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
                     seed:identity(p.number,side),gait:FootballMotion.gait(p),party,
                     action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t,
-                    ...(!reduced.matches&&!party&&!pitch.kickoff&&FootballMotion.live(p))});
+                    ...(!reduced.matches&&!party&&!pitch.kickoff&&FootballMotion.live(p,at))});
             }
         }
         const r=pitch.ref;
@@ -249,10 +265,15 @@ const Telecast = (() => {
     }
     // В старой проекции створ ворот заканчивается на 1% / 99%, каркас на 0,8% / 99,2%.
     // В метрах эти последние точки лежат соответственно в сетке и на линии ворот.
-    function ballPoint(run,now){
+    function ballPoint(run,now,lag){
         const b=run?run.sample.ball:pitch.ball;
         const goal=run?run.clip.score&&run.sample.to===run.clip.frames.at(-1):b.net||pitch.restart?.returnFrom?.net;
         const ball={x:X(b.x),z:Z(b.y),h:(b.height||0)/8};
+        if(lag&&abs(b.x-tickStart.x)+abs(b.y-tickStart.y)<2){
+            ball.x+=(X(tickStart.x)-ball.x)*lag;
+            ball.z+=(Z(tickStart.y)-ball.z)*lag;
+            ball.h+=(tickStart.h/8-ball.h)*lag;
+        }
         const dir=Math.sign(ball.x),range=abs(ball.x);
         if(goal&&range>46){
             const contact=run?run.clip.frames.at(-1).ball:pitch.path[0]?.net?pitch.path[0]:pitch.restart?.returnFrom||b;
@@ -291,7 +312,12 @@ const Telecast = (() => {
         const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.15);
         // Поступательное движение и шаги ног используют одно время поля.
         // Для повтора и выхода команд действует их собственная шкала.
-        const poseTime=pitch.poseTime||0;
+        const lag=!run&&!pitch.restart&&!pitch.walkout&&!pitch.kickoff&&tickStart&&
+            abs(pitch.poseTime-tickStart.time-1000/60)<.001?clampv(1-60*pitch.budget,0,1):0;
+        const poseTime=(pitch.poseTime||0)-lag*1000/60;
+        if(run&&(gap<0||gap>.3)){
+            states.clear();spin={turn:0};view=null;
+        }
         const motionDt=run||pitch.walkout||pitch.restart||lastPose==null ? dt
             : clampv((poseTime-lastPose)/1000,0,.25);
         lastPose=poseTime;
@@ -303,8 +329,8 @@ const Telecast = (() => {
                 elapsed=samples=0;
             }
         }
-        const ball=ballPoint(run,now);
-        const players=run?replayPlayers(run):livePlayers(now);
+        const ball=ballPoint(run,now,lag);
+        const players=run?replayPlayers(run):livePlayers(now,lag,poseTime);
         const cameraFrame=camera(ball,dt,run,now,players);
         // На крупном плане соблюдаем пропорции мяча и бутсы. На дальнем
         // увеличиваем силуэт плавно, иначе в движении он теряется на газоне.
@@ -327,13 +353,15 @@ const Telecast = (() => {
             if(pose?.contact){
                 const {point:[x,y,z],weight}=pose.contact;
                 const dx=x-ball.x,dy=Math.max(0,y-ball.radius)-ball.h,dz=z-ball.z;
-                const blend=weight*clampv((1.12-hypot(dx,dy,dz))/.56,0,1);
+                const limit=(pose.contact.boot||pose.contact.glove) ? .36 : 1.12;
+                const blend=weight*clampv((limit-hypot(dx,dy,dz))/(limit*.5),0,1);
                 ball.x+=dx*blend;ball.h+=dy*blend;ball.z+=dz*blend;
             }
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
-                if(!p.drive&&!p.air&&!p.strike&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
-                    ball.x+=Math.sin(pose.yaw)*.42;ball.z+=Math.cos(pose.yaw)*.42;
+                if(!p.drive&&!p.air&&!p.strike&&!p.save&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
+                    const carry=.42*(1-(p.boot?.weight||0));
+                    ball.x+=Math.sin(pose.yaw)*carry;ball.z+=Math.cos(pose.yaw)*carry;
                 }
             }
         }
@@ -359,5 +387,5 @@ const Telecast = (() => {
         try{draw(run.elapsed,run);}catch(e){fallback(e);}
     }
     function invalidate(){dirty=true;view=null;}
-    return {frame,enable,reset,detach,invalidate,repaintReplay,react,get available(){return prefs.view3d!==false&&!failed;}};
+    return {frame,beforeTick,enable,reset,detach,invalidate,repaintReplay,react,get available(){return prefs.view3d!==false&&!failed;}};
 })();
