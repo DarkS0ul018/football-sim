@@ -7,7 +7,32 @@ const Telecast = (() => {
     const canvas=document.createElement('canvas'),marker=document.createElement('div');
     canvas.className='air-3d';marker.className='air-marker';
     canvas.setAttribute('aria-hidden','true');marker.setAttribute('aria-hidden','true');
-    let gpu,arena,kits,host,scene,view,failed=false,dirty=true,last=0,ratio=1;
+    let gpu,arena,venue,kits,host,scene,view,failed=false,dirty=true,last=0,ratio=1;
+    let matchClock=0,reactions={};
+    const moods={goal:[1,3.8],cheer:[.78,1.9],applause:[.49,1.36],sigh:[-.85,1.45],wave:[1,3.6]};
+    function react(side,mood){
+        if(reduced.matches||!prefs.view3d||failed||!moods[mood])return;
+        const [amount,seconds]=moods[mood];
+        reactions[side||'wave']={start:matchClock,seconds,amount};
+    }
+    function atmosphere(dt,run,ball){
+        if(reduced.matches)return [0,0,0,0];
+        if(run){
+            const cheer=ball.hit?1:0;
+            return [run.elapsed/1000,run.clip.side==='team1'?cheer:-cheer,run.clip.side==='team2'?cheer:-cheer,0];
+        }
+        if(!isPaused)matchClock+=dt;
+        const danger=pitch.path[0]?.shot||Math.abs(ball.x)>37;
+        const phase=key=>{
+            const r=reactions[key];
+            const k=r?(matchClock-r.start)/r.seconds:1;
+            if(k<1)return r.amount*min(1,k*14,(1-k)*2);
+            if(key==='wave')return 0;
+            if(pitch.walkout)return .52;
+            return danger&&pitch.possession===key ? .32 : 0;
+        };
+        return [matchClock,phase('team1'),phase('team2'),phase('wave')];
+    }
     const states=new Map();
     let spin={turn:0},elapsed=0,samples=0;
     const button=$('btn-dimension');
@@ -46,7 +71,7 @@ const Telecast = (() => {
         if(host)fallback(Error('Потерян контекст WebGL'));else gpu=arena=null;
     });
     function reset(){
-        detach();arena=kits=null;
+        detach();arena=kits=venue=null;matchClock=0;reactions={};
         if(gpu)canvas.width=canvas.height=1;
     }
     function enable(on){
@@ -57,11 +82,15 @@ const Telecast = (() => {
     }
     button.onclick=()=>enable(failed||prefs.view3d===false);
     controls();
-    function attach(box,match,key){
+    function attach(box,match,key,leg){
         if(!gpu)gpu=ArenaGL.create(canvas);
-        if(arena!==match){
-            Stadium.build(gpu,match,pitch.sim?.match===match?pitch.sim.venue?.time:'night');
-            kits=Footballers.uniforms(match);arena=match;
+        if(arena!==match||venue?.leg!==leg){
+            const active=pitch.sim?.match===match&&pitch.sim.leg===leg;
+            venue=active?pitch.sim.venue:describeVenue({match,leg,homeSide:getHomeSide(match,leg)});
+            kits=Footballers.uniforms(match);
+            Stadium.build(gpu,match,venue,kits);
+            arena=match;
+            reactions={};matchClock=0;
         }
         if(host!==box||scene!==key){
             detach();host=box;scene=key;
@@ -91,6 +120,10 @@ const Telecast = (() => {
             // Запас учитывает ближайшие угловые флаги, в том числе в портретной ориентации.
             return {eye:[0,129,cut==='wide'?44:2],aim:[0,0,2],lens:min(3.21,aspect*2.14)};
         }
+        if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
+            // Перед выходом команд даём общий план чаши со стороны углового флага.
+            return {eye:[-38,22,34],aim:[0,5,-6],lens:min(1.6,aspect*1.23)};
+        }
         if(cut==='entry'){
             const t=(now-pitch.walkout.start)/1000;
             const reveal=clampv((t-1.6)/2.8,0,1),exit=clampv((t-5.8)/1.9,0,1);
@@ -109,7 +142,7 @@ const Telecast = (() => {
             const dir=shot.rz<0?1:-1;
             const x=X(shot.cx),z=Z(shot.cy);
             const back=max(17,abs(52.5*dir-x)*1.48+10);
-            return {eye:[x-dir*back,7,z*1.2],aim:[x,1,z*.72],lens:min(2.15,aspect*1.28)};
+            return {eye:[x-dir*back,7,clampv(z*1.2,-37,37)],aim:[x,1,z*.72],lens:min(2.15,aspect*1.28)};
         }
         const follow=cut==='follow'&&shot.target;
         const seg=run?null:pitch.path[0];
@@ -120,7 +153,7 @@ const Telecast = (() => {
         const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-30,30);
         const fast=!run&&pitch.msPerMinute<250;
         const width=follow?15:(mobile?30:42)+(fast?16:0)+spread*19+(pitch.kickoff&&!run?8:0);
-        if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width};
+        if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(fast?9:run?8:5.7));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
         view.w+=(width-view.w)*(1-Math.exp(-dt*(width>view.w?6:2.6)));
@@ -131,7 +164,11 @@ const Telecast = (() => {
             view.z=clampv(view.z,ball.z-band,ball.z+band);
         }
         const x=view.x,z=view.z;
-        const eye=[x*(follow ? .935 : .78),follow?3.2:17+max(0,view.w-45)*.13,min(49,z+(follow?14:38))];
+        // У ближней бровки плавно обходим игрока по дуге. Сохраняем дистанцию
+        // до героя и остаёмся перед рекламными щитами даже у углового флага.
+        const arc=clampv((z-18)*.09,0,1.48);
+        const eye=follow?[x+view.inside*14*Math.sin(arc),3.2,min(37,z+14*Math.cos(arc))]:
+            [x*.78,17+max(0,view.w-45)*.13,min(40,z+38)];
         const aim=[x,follow?1.12:1.55,z];
         const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);
         return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:20))};
@@ -207,8 +244,8 @@ const Telecast = (() => {
     }
     function draw(now,run){
         if(prefs.view3d===false||failed)return;
-        if(run)attach(run.field.parentElement,run.match,run.clip);
-        else attach($('field-viewport'),pitch.sim.match,pitch.sim);
+        if(run)attach(run.field.parentElement,run.match,run.clip,run.clip.leg||1);
+        else attach($('field-viewport'),pitch.sim.match,pitch.sim,pitch.sim.leg);
         if(!run&&!dirty&&last&&(isPaused||!simStep||pitch.sim.match.isFinished)&&!pitch.walkout)return;
         if(dirty&&!resize())return;
         const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.065);
@@ -224,9 +261,11 @@ const Telecast = (() => {
         const players=run?replayPlayers(run):livePlayers(now);
         const cameraFrame=camera(ball,dt,run,now);
         cameraFrame.hit=ball.hit;
+        cameraFrame.reaction=atmosphere(dt,run,ball);
         gpu.players.reset();gpu.shadows.reset();
         let head,caption='';
         for(const p of players){
+            p.close=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[2]-p.z)<24;
             const pose=Footballers.actor(gpu,kits,states,p,ball,dt);
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
@@ -253,5 +292,5 @@ const Telecast = (() => {
         try{draw(run.elapsed,run);}catch(e){fallback(e);}
     }
     function invalidate(){dirty=true;view=null;}
-    return {frame,enable,reset,detach,invalidate,repaintReplay,get available(){return prefs.view3d!==false&&!failed;}};
+    return {frame,enable,reset,detach,invalidate,repaintReplay,react,get available(){return prefs.view3d!==false&&!failed;}};
 })();

@@ -7,145 +7,276 @@ const Footballers = (() => {
     const skin=['#a46042','#f5bd92','#d5946c','#713e30','#eab089','#c37c52'].map(rgb);
     const hair=['#201914','#322019','#17141a','#5a3927','#241e18','#aa7645'].map(rgb);
     const boots=[ink,white,rgb('#ff562c'),gold,ice];
-    const shirt=[[0,.167,.112,.7],[.32,.161,.11],[.73,.208,.133],[.93,.222,.12],[1,.111,.084,1.15]];
+    const shirt=[[0,.18,.124,.72],[.08,.184,.131],[.16,.172,.12,.87],[.31,.164,.114],[.59,.188,.128],[.76,.219,.146],[.9,.231,.132],[.95,.208,.115],[1,.113,.083,1.05]];
     const shorts=[[0,.179,.119,.7],[.57,.196,.137],[1,.172,.12]];
-    const head=[[0,.066,.089,.77],[.27,.101,.117],[.72,.109,.118],[1,.075,.08]];
-    const cap=[[0,.108,.122],[.68,.105,.119,1.15],[1,0,0]];
-    const thigh=[[0,.087],[.65,.083],[1,.064]];
-    const sock=[[0,.064],[.26,.072],[.86,.043],[1,.05,.05,.78]];
-    const shoe=[[0,.048,.057],[.63,.065,.052],[1,.052,.04]];
+    const head=[[0,.04,.063,.76],[.082,.071,.091],[.26,.084,.109],[.49,.104,.124],[.76,.104,.121],[.96,.081,.099],[1,.045,.086]];
+    const cap=[[0,.11,.122],[.43,.107,.127],[.74,.092,.102],[.96,.052,.059],[1,0,0]];
+    const thigh=[[0,.091],[.57,.097,.092],[.82,.081,.076],[1,.064,.071]];
+    const sock=[[0,.069],[.23,.075,.081],[.51,.063,.071],[.84,.045],[1,.049,.05,.78]];
+    const shoe=[[0,.04,.057],[.15,.048,.071],[.56,.061,.063],[.85,.068,.045],[1,.033,.026]];
     const arm=[[0,.058],[.36,.055],[1,.035]];
-    const stretch=[[0,.062],[1,.053]];
+    const stretch=[[0,.073],[.54,.069],[.86,.052],[1,.057]];
     const glove=[[0,.048],[.64,.072],[1,.039]];
     const palm=[[0,.033],[.72,.044],[1,.024]];
     const kicks=/^(strike|volley|lowDrive|power|placed|curl|chip|pass|quick|fakeShot|poke|intercept|block|trap)$/;
     const dives=/^(parry|tip|dive)$/;
+    const stripes=new Set(['Барселона','Интер','Милан','Ювентус','Атлетико','Бетис','Порту','ПСВ','Ньюкасл','Атлетик','Аргентина','Реал Сосьедад','Брюгге','Брайтон','Ботафого']);
+    const hoops=new Set(['Селтик','Спортинг','Фламенго','КПР']);
     function uniforms(match){
         const entries=Object.entries(getMatchKits(match));
-        const kits={ref:{jersey:gold,trim:ink,shorts:ink,socks:ink,ink}};
-        for(const [key,k] of entries){
+        const kits={ref:{jersey:gold,trim:ink,shorts:ink,socks:ink,ink,sleeve:gold}};
+        for(const [row,[key,k]] of entries.entries()){
             const jersey=rgb(k.primary),trim=rgb(k.secondary);
             const keeper=key.startsWith('gk');
-            kits[key]={jersey,trim,ink:k.text==='#111'?ink:white,
-                shorts:keeper?ink:trim,socks:jersey};
+            const team=match[key]||match[key==='gk1'?'team1':'team2'];
+            const name=team.name;
+            const away=k.primary!==getTeamColors(team).primary;
+            const pattern=keeper?'keeper':away?'solid':stripes.has(name)?'stripes':hoops.has(name)?'hoops':
+                ['Ривер Плейт','Перу','Райо Вальекано'].includes(name)?'sash':
+                ['Бока Хуниорс','Спартак','ПСЖ'].includes(name)?'band':name==='Аякс'?'panel':'solid';
+            const mono=['Реал Мадрид','Ливерпуль','Бавария','ПСЖ','Барселона','Зенит','Динамо','Наполи','Челси'].includes(name)&&!away;
+            const shorts=keeper?ink:mono?jersey:pattern==='stripes'&&luminance(k.primary)>.65?trim:
+                ['Милан','Интер','Ювентус','Ньюкасл'].includes(name)?ink:trim;
+            kits[key]={jersey,trim,ink:k.text==='#111'?ink:white,shorts,socks:jersey,
+                row,pattern,primary:k.primary,secondary:k.secondary,text:k.text,name,
+                sleeve:name==='Арсенал'&&!keeper&&!away?trim:jersey};
         }
         return kits;
+    }
+
+    // Четыре развёртки, шов под рукой. Цвета берутся из той же пары форм, что в 2D.
+    function fabric(kits){
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=1024;
+        const c=canvas.getContext('2d');
+        for(const k of Object.values(kits)){
+            if(k.row===undefined)continue;
+            c.save();c.translate(0,k.row*256);c.beginPath();c.rect(0,0,1024,256);c.clip();
+            const fill=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+            fill(0,0,1024,256,k.primary);
+            if(k.pattern==='stripes')for(let j=0;j<8;j++)fill(29+128*j,0,68,256,k.secondary);
+            if(k.pattern==='hoops')for(let j=0;j<4;j++)fill(0,20+64*j,1024,30,k.secondary);
+            if(k.pattern==='band')fill(0,85,1024,64,k.secondary);
+            if(k.pattern==='panel')for(const x of [256,768]){
+                fill(x-256,0,119,256,k.secondary);fill(x+137,0,119,256,k.secondary);
+            }
+            if(k.pattern==='sash')for(const x of [256,768]){
+                c.beginPath();c.moveTo(x-188,0);c.lineTo(x-63,0);c.lineTo(x+188,256);c.lineTo(x+63,256);
+                c.fillStyle=k.secondary;c.fill();
+            }
+            if(k.pattern==='keeper')for(let x=0;x<1024;x+=32){
+                fill(x,0,16,130+Math.sin(x*.04)*46,'#01132435');
+            }
+            if(k.pattern!=='solid')fill(116,31,280,184,k.primary);
+            for(const x of [0,512,1024]){
+                fill(x-23,0,46,256,'#0e122c35');fill(x-10,0,8,256,k.secondary);
+                fill(x+6,0,4,256,k.secondary);
+            }
+            // Ткань, швы, плечевые вставки и окантовка.
+            for(let y=4;y<256;y+=5)fill(0,y,1024,1,'#ffffff0d');
+            for(let x=0;x<1024;x+=6)fill(x,0,1,256,'#0209240b');
+            for(const x of [256,768]){
+                for(const sign of [-1,1]){
+                    c.beginPath();c.moveTo(x+sign*62,4);c.lineTo(x+sign*221,30);
+                    c.lineWidth=7;c.strokeStyle=k.secondary;c.stroke();
+                }
+            }
+            fill(0,238,1024,5,k.secondary);fill(0,245,1024,3,'#0a1a2e66');
+            // Геометрический клубный щит и нашивка без внешних изображений.
+            c.beginPath();c.moveTo(807,47);c.lineTo(852,47);c.lineTo(847,72);
+            c.lineTo(830,80);c.lineTo(812,72);c.closePath();
+            c.fillStyle=k.primary;c.fill();c.strokeStyle=k.text;c.lineWidth=3;c.stroke();
+            fill(817,54,24,5,k.text);fill(827,57,5,14,k.text);
+            for(let j=0;j<3;j++)fill(691+9*j,60-j*4,5,6+j*4,k.text);
+            const shade=c.createLinearGradient(0,0,0,256);
+            shade.addColorStop(0,'#00041222');shade.addColorStop(.24,'#ffffff15');
+            shade.addColorStop(.57,'#ffffff00');shade.addColorStop(.86,'#00112829');shade.addColorStop(1,'#ffffff19');
+            fill(0,0,1024,256,shade);c.restore();
+        }
+        return canvas;
+    }
+    // Опорная стопа остаётся на точке касания до отрыва пятки. Смена
+    // направления, торможение и выход из подката плавно снимают опору.
+    function strideFoot(s,d,stride,scale,dt,right,front){
+        const phase=(s.phase+(d<0 ? .5:0))%1;
+        const support=.57-.28*stride;
+        const length=s.cycle*support/scale;
+        const reach=Math.min(.458,length*.48)*Math.min(1,s.speed*1.1);
+        const swing=clampv((phase-support)/(1-support),0,1);
+        const strideAlong=phase<support?reach*(1-2*phase/support):
+            -reach*Math.cos(swing*PI)-.18*stride*Math.sin(2*swing*PI);
+        const distance=strideAlong*s.forward;
+        const side=d*(.115+.016*stride)+strideAlong*s.lateral;
+        const foot=s.feet[d>0?1:0];
+        let u=side,v=distance;
+        if(!foot.contact&&phase<support&&s.speed>.5){
+            foot.x=s.x+scale*(side*right[0]+distance*front[0]);
+            foot.z=s.z+scale*(side*right[2]+distance*front[2]);
+            foot.contact=true;
+        }
+        if(phase>=support||s.speed<.35||dt===0)foot.contact=false;
+        if(foot.contact){
+            const dx=(foot.x-s.x)/scale,dz=(foot.z-s.z)/scale;
+            const x=dx*right[0]+dz*right[2],z=dx*front[0]+dz*front[2];
+            if(hypot(x-side,z-distance)>.19)foot.contact=false;
+            else {u=x;v=z;}
+        }
+        const lift=(.12+.40*stride)*min(1,s.speed*.74)*sin(PI*swing)**2*(1+.58*cos(PI*swing));
+        const toe=lift*.43+.032*stride*max(0,phase/support-.55)*(1-swing);
+        return {u,v,lift,toe};
     }
 
     function actor(g,kits,states,p,ball,dt){
         const {id,x,z,side,gk,action='',left,sign=1,t=0}=p;
         const kit=kits[gk?(side==='team1'?'gk1':'gk2'):side];
-        const away=side==='team2',home=away?-1:1;
-        const seed=p.seed;
-        const m=g.players;
+        const home=side==='team2'?-1:1,seed=p.seed,m=g.players;
         let s=states.get(id);
         if(!s){
-            s={x,z,yaw:p.entering?0:home*PI/2,speed:0,phase:seed*.71};
+            s={x,z,yaw:p.entering?0:home*PI/2,speed:0,phase:seed*.618%1,feet:[{},{}],
+                forward:1,lateral:0,lean:0,bank:0,clock:seed*.73};
             states.set(id,s);
         }
         const dx=x-s.x,dz=z-s.z,travel=hypot(dx,dz);
-        const speed=dt?min(8,travel/dt):0;
-        s.x=x;s.z=z;
-        s.speed+=(speed-s.speed)*(1-Math.exp(-dt*12));
-        const run=min(1,s.speed/6);
-        const moving=travel>.008&&s.speed>.45;
+        const speed=dt?min(9,travel/dt):0;
+        const smooth=1-Math.exp(-dt*13);
+        const accel=clampv((speed-s.speed)/4,-1,1);
+        s.x=x;s.z=z;s.clock+=dt;
+        s.speed+=(speed-s.speed)*smooth;
+        const run=min(1,s.speed/7.8);
+        const moving=travel>.001&&s.speed>.38;
         const near=hypot(ball.x-x,ball.z-z);
-        const watch=near<16&&near>.45;
+        const watch=near<23&&near>.45;
         const faceBall=atan2(ball.x-x,ball.z-z);
-        const keeper=gk&&near<24;
-        const look=p.entering&&!moving?0:gk&&dives.test(action)?home*PI/2:keeper?faceBall:moving?atan2(dx,dz)
+        const keeper=gk&&near<24&&!p.entering;
+        const direction=atan2(dx,dz);
+        const chase=watch&&s.speed<2.6&&!p.entering;
+        const look=p.entering&&!moving?0:gk&&dives.test(action)?home*PI/2:keeper||chase?faceBall:moving?direction
             :watch?faceBall:s.speed<.1?home*PI/2:s.yaw;
         const delta=atan2(sin(look-s.yaw),cos(look-s.yaw));
-        const turn=max(-dt*9,min(dt*9,delta*(1-Math.exp(-dt*12))));
+        const turn=max(-dt*9,min(dt*9,delta*smooth));
         s.yaw+=turn;
-        s.phase+=min(travel*2*PI/(1.46+run*1.77),dt*2*PI*2.85);
+        s.bank+=(clampv(-delta*.14*run,-.21,.21)-s.bank)*smooth;
+        s.lean+=(.026+run*.174+.1*accel-s.lean)*smooth;
+        s.forward+=((moving?cos(direction-s.yaw):1)-s.forward)*smooth;
+        s.lateral+=((moving?sin(direction-s.yaw):0)-s.lateral)*smooth;
+        s.cycle=(1.28+run*2.35)*(1+.018*(seed%5-2));
+        s.phase=(s.phase+min(travel/s.cycle,dt*2.75))%1;
         const pulse=sin(PI*t),jump=/^(aerial|header)$/.test(action)?pulse:0;
         const dive=dives.test(action)?pulse*home*sign:0;
-        const low=action==='low'?pulse:0;
-        const spread=action==='spread'?pulse:0;
+        const low=action==='low'?pulse:0,spread=action==='spread'?pulse:0;
         const slide=action==='tackle'?pulse:0;
         const feint=/^(stepover|bodyFeint|jockey|shield|shoulder)$/.test(action)?pulse*sign:0;
-        const stumble=action==='stumble'?pulse:0;
-        const cheer=action==='celebrate'?pulse:0;
+        const stumble=action==='stumble'?pulse:0,cheer=action==='celebrate'?pulse:0;
         const kick=kicks.test(action)?pulse:0;
         const yaw=s.yaw+feint*.44+(action==='turn'?t*2*PI:0);
-        const tilt=(action==='tip' ? .74:1.36)*dive+.21*feint-turn*.24;
-        const scale=(1.09+(seed%7)*.012);
+        const tilt=(action==='tip' ? .74:1.36)*dive+.21*feint+s.bank;
+        const scale=1.008+(seed%7)*.012+(gk ? .035:0);
         const cosY=cos(yaw),sinY=sin(yaw),cosT=cos(tilt),sinT=sin(tilt);
-        const right=[cosY*cosT,sinT,-sinY*cosT];
+        const right=[cosY*cosT,sinT,-sinY*cosT],front=[sinY,0,cosY];
         const stride=run*(1-max(slide,jump,Math.abs(dive),kick*.83,spread));
-        const ready=keeper ? .12*(1-run) : 0;
+        const beat=2*PI*s.phase;
+        const ready=keeper ? .115*(1-run):0;
         const drop=.58*slide+.31*low+.27*spread+.15*stumble+ready;
-        const hip=.92-drop+.39*jump+.08*stride*(.35-cos(2*s.phase))+(action==='tip' ? .35:-.26)*Math.abs(dive);
+        const hip=.937-drop+.39*jump+.054*stride*(.3-cos(2*beat-1.6))+(action==='tip' ? .35:-.30)*Math.abs(dive);
         const root=hip*scale;
+        const twist=stride*.255*cos(beat+.35)+.25*feint+(left?-1:1)*.32*kick;
         function joint(u,h,v){
             const r=(u*cosT-(h-hip)*sinT)*scale;
             return [x+r*cosY+v*scale*sinY, max(.035,root+(u*sinT+(h-hip)*cosT)*scale), z-r*sinY+v*scale*cosY];
         }
-        const lean=.04+stride*.134+low*.28+stumble*.29+jump*.13-slide*.38+ready*.8;
-        const body=(u,h,v)=>joint(u,hip+h,v+lean*h*1.7);
-        const chest=body(0,.61,0);
-        g.shadows.shadow(x,z,.63+Math.abs(dive),.47,.72-.4*jump);
-        g.shadows.shadow(x+.44,z+.38,1.18,.92,.35);
-        m.body(body(0,-.078,0),body(0,.12,0),shorts,kit.shorts,right,10);
-        m.body(body(0,.07,0),chest,shirt,kit.jersey,right,10);
-        m.rod(body(0,.59,0),body(0,.65,0),.10,kit.trim);
+        const lean=s.lean+low*.28+stumble*.29+jump*.13-slide*.38+ready*.8;
+        const breath=.009*sin(s.clock*2.55)*(1-stride);
+        const body=(u,h,v)=>{
+            const a=twist*min(1,h/.46);
+            return joint(u*cos(a)+v*sin(a),hip+h+breath*h,v*cos(a)-u*sin(a)+lean*h);
+        };
+        const lateral=add(body(1,.54,0),body(0,.54,0),-1);
+        const chest=body(0,.613,0);
+        g.shadows.shadow(x,z,.51+Math.abs(dive),.34,.66-.41*jump);
+        m.body(body(0,-.076,0),body(0,.115,0),shorts,kit.shorts,right,10);
+        m.body(body(0,.065,0),chest,shirt,kit.row==null?kit.jersey:white,lateral,14,kit.row);
+        m.body(body(0,.593,0),body(0,.634,0),[[0,.121,.092],[1,.083,.073]],kit.trim,lateral,10);
         const hue=skin[seed%skin.length];
-        m.rod(chest,body(0,.72,.01),.076,hue);
-        const gaze=watch?sin(faceBall-yaw)*.042:0;
-        m.body(body(0,.66,.021),body(gaze,.89,.035),head,hue,right,9);
-        m.body(body(gaze,.81,.032),body(gaze,.93,.02),cap,hair[(seed*7+3)%hair.length],right,9);
-        // Лицо, виски, брови и нос читаются в момент приветствия.
-        if(p.entering||cheer){
-            for(const side of [-1,1]){
-                const u=gaze*.55+side*.041;
-                m.quad(body(u-.019,.797,.143),body(u+.019,.797,.143),
-                    body(u+.018,.779,.143),body(u-.018,.779,.143),ink);
-                m.rod(body(gaze+side*.098,.797,.027),body(gaze+side*.098,.76,.027),.018,hue);
+        m.rod(chest,body(0,.726,.012),.076,hue);
+        const gaze=watch?clampv(atan2(sin(faceBall-yaw),cos(faceBall-yaw)),-.75,.75)*.68:0;
+        const headRight=add(right,front,-Math.tan(gaze));
+        const face=(u,h,v)=>body(u*cos(gaze)+v*sin(gaze),h,.027+v*cos(gaze)-u*sin(gaze));
+        m.body(face(0,.654,0),face(0,.894,0),head,hue,headRight,11);
+        const cut=seed%4;
+        const hairColor=hair[(seed*7+3)%hair.length];
+        m.body(face(0,.817,-.011),face(0,.902+.011*cut,-.013),cap,hairColor,headRight,11);
+        if(p.entering||cheer||p.close){
+            for(const sign of [-1,1]){
+                const u=sign*.042;
+                m.quad(face(u-.018,.797,.119),face(u+.018,.797,.119),
+                    face(u+.018,.785,.119),face(u-.018,.785,.119),ink);
+                m.rod(face(sign*.096,.797,.007),face(sign*.096,.748,.007),.021,hue);
+                m.rod(face(sign*.091,.835,-.03),face(sign*.091,.788,-.035),.019,hairColor);
             }
-            m.rod(body(gaze,.769,.133),body(gaze,.742,.16),.017,hue);
+            m.rod(face(0,.787,.116),face(0,.746,.137),.016,hue);
+            m.rod(face(-.032,.716,.11),face(.032,.716,.11),.006,hairColor);
         }
         const number=Number(p.n);
-        if(number>0&&number<100){
-            m.quad(body(.133,.505,-.15),body(-.133,.505,-.15),body(-.133,.216,-.15),body(.133,.216,-.15),
-                kit.ink,[number%32*48,1856+48*Math.floor(number/32),48,48]);
+        const digits=number>0&&number<100?[number%32*48,1856+48*Math.floor(number/32),48,48]:null;
+        if(digits){
+            m.quad(body(.139,.505,-.151),body(-.139,.505,-.151),body(-.139,.223,-.151),body(.139,.223,-.151),kit.ink,digits);
         }
-        m.quad(body(.055,.514,.15),body(.127,.514,.15),body(.12,.441,.15),body(.061,.441,.15),kit.trim);
         for(const d of [-1,1]){
-            const a=s.phase+(d<0?PI:0);
-            const swing=cos(a)*stride;
-            const active=left?d===-1:d===1;
+            const a=beat+(d<0?PI:0);
+            const swing=cos(a+.46)*stride;
+            // В локальной системе ось +Z направлена вперёд, +X — к левой ноге.
+            const active=left?d===1:d===-1;
             const foot=active?kick:0;
             const kickHeight=action==='volley' ? .88:/^(pass|trap|quick|poke)$/.test(action) ? .16:.47;
             const hit=action==='fakeShot'?-.38:action==='trap' ? .29:.77;
-            const leg=body(d*.107,0,0);
-            let u=d*(.133+ready+.34*spread+.12*slide+.07*foot);
+            const leg=joint(d*.10,hip,.07*swing);
+            const step=strideFoot(s,d,stride,scale,dt,right,front);
+            const ground=1-max(slide,jump,Math.abs(dive),foot,spread);
+            let u=step.u+d*(ready+.34*spread+.12*slide+.07*foot);
             if(action==='stepover'&&active)u+=.29*sin(2*PI*t);
-            const reach=.45*swing+foot*hit+.73*slide+.24*jump+(d===1 ? .06:-.055)*low;
-            const lift=.085+stride*.32*max(0,-sin(a))+.2*jump+foot*kickHeight+.07*slide;
+            const reach=step.v*ground+foot*hit+(active ? .76:.33)*slide+.24*jump+(d===1 ? .06:-.055)*low;
+            const lift=.081+step.lift*ground+.2*jump+foot*kickHeight+.07*slide+.25*Math.abs(dive);
             const ankle=joint(u,lift,reach);
-            // Обратная кинематика колена. Опорная стопа остаётся у газона.
+            // Колено сгибается вперёд. Учитываем реальную длину ноги при разном росте.
             const axis=add(ankle,leg,-1);
-            const knee=add(add(leg,axis,.5),unit(cross(axis,right)),Math.sqrt(max(.002,.447**2-.25*ArenaGL.dot(axis,axis))));
+            const knee=add(add(leg,axis,.5),unit(cross(axis,right)),Math.sqrt(max(.002,(.451*scale)**2-.25*ArenaGL.dot(axis,axis))));
             m.body(leg,knee,thigh,hue,right);
-            m.body(leg,add(leg,add(knee,leg,-1),.63),[[0,.106],[.81,.112],[1,.107,.107,.74]],kit.shorts,right);
-            const top=add(knee,add(ankle,knee,-1),.088);
-            m.rod(knee,top,.061,hue);
+            const hem=add(leg,add(knee,leg,-1),.59);
+            m.body(leg,hem,[[0,.107],[.63,.118],[1,.109,.106,.76]],kit.shorts,right,9);
+            const offset=(v,r)=>add(v,right,d*r);
+            m.rod(offset(leg,.106),offset(hem,.112),.012,kit.trim);
+            if(d===1&&digits&&(p.entering||p.close)){
+                const patch=(u,h)=>add(add(add(hem,add(leg,hem,-1),h),right,u),front,.119);
+                m.quad(patch(-.062,.74),patch(.062,.74),patch(.062,.25),patch(-.062,.25),
+                    kit.shorts===kit.trim?kit.jersey:kit.ink,digits);
+            }
+            const top=add(knee,add(ankle,knee,-1),.084);
+            m.rod(knee,top,.062,hue);
             m.body(top,ankle,sock,kit.socks,right);
-            m.rod(top,add(top,add(ankle,top,-1),.105),.069,kit.trim);
-            m.body(joint(u,lift,reach-.059),joint(u,lift-.026+foot*.12,reach+.207),shoe,boots[seed%5],right);
-            // Плечо опережает бедро противоположной ноги.
+            m.rod(top,add(top,add(ankle,top,-1),.091),.071,kit.trim);
+            const heel=joint(u,lift+step.toe*.32,reach-.066);
+            const toe=joint(u,lift-.025-step.toe*.63+foot*.12,reach+.204);
+            m.body(heel,toe,shoe,boots[seed%5],right);
+            m.rod(add(heel,[0,-.038,0]),add(toe,[0,-.022,0]),.031,ink);
+            if(lift<.18)g.shadows.shadow(ankle[0],ankle[2],.21,.205,.48);
             const raise=max(cheer,Math.abs(dive),action==='throwIn'?pulse:0);
             const catchBall=/^(catch|parry|rollOut)$/.test(action)?pulse:0;
-            const out=.078+.155*jump+.32*cheer+.19*spread+.17*kick+.18*Math.abs(feint)+ready*.9;
-            const shoulder=body(d*.196,.524,-.028*swing);
-            const elbow=joint(d*(.233+out*.62),hip+.218+.55*raise+.1*run+.13*catchBall,lean-.25*swing-.053+.25*catchBall);
-            const hand=joint(d*(.203+out),hip-.039+.29*run*(1-raise)+.45*catchBall*(1-raise)+1.12*raise+.22*jump,lean+.116-.36*swing+.13*run+.39*catchBall+.24*low);
-            const cuff=add(shoulder,add(elbow,shoulder,-1),.67);
+            const out=.044+.155*jump+.24*cheer+.19*spread+.17*kick+.18*Math.abs(feint)+ready;
+            const shoulder=body(d*.206,.512,0);
+            // Противофаза рук и ног. Плечо и предплечье вращаются, длины сегментов фиксированы.
+            const upper=-.13-.79*swing+.46*catchBall+raise*2.43;
+            const fore=upper+.36+.98*stride+.95*catchBall+.48*low;
+            const vertical=[-cosY*sinT,cosT,sinY*sinT];
+            const along=(at,angle,w,length)=>add(at,unit(add(add(add([0,0,0],vertical,-cos(angle)),right,d*w),front,sin(angle))),length*scale);
+            const elbow=along(shoulder,upper,out+.14,.318);
+            const hand=along(elbow,fore,out-.12,.274);
+            const cuff=add(shoulder,add(elbow,shoulder,-1),.64);
+            const wrist=add(elbow,add(hand,elbow,-1),.88);
             m.body(shoulder,elbow,stretch,gk?kit.jersey:hue,right);
-            m.body(shoulder,cuff,[[0,.075],[.19,.089],[1,.077]],kit.jersey,right);
-            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.23),.079,p.captain&&d===-1?gold:kit.trim);
+            m.body(add(shoulder,add(shoulder,elbow,-1),.13),cuff,[[0,.054],[.19,.093],[.61,.088],[1,.08]],kit.sleeve,right,9);
+            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.22),.082,p.captain&&d===1?gold:kit.trim);
             m.body(elbow,hand,arm,gk?kit.jersey:hue,right);
+            if(gk)m.rod(wrist,hand,.055,ink);
             m.body(hand,add(hand,unit(add(hand,elbow,-1)),gk ? .153:.12),gk?glove:palm,gk?white:hue,right);
         }
         return {head:body(0,1.04,0),yaw,run};
@@ -176,5 +307,5 @@ const Footballers = (() => {
             m.face(v,v+1,v+2,v+3);m.face(v,v+3,v+4,v);
         }
     }
-    return {actor,football,uniforms};
+    return {actor,football,uniforms,fabric};
 })();

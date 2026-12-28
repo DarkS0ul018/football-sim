@@ -918,6 +918,7 @@ function shotResponse(target, keeper, goalX, direction) {
 
 // Поддержка своего сектора после отбора и сейва, вздох после упущенного момента.
 function standReaction(side, mood) {
+    if (typeof Telecast !== 'undefined') Telecast.react(side,mood);
     if (pitch.msPerMinute < 250 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const band = $('fan-band')?.querySelector('.fan-sec.' + side);
     const stadium = $('stadium');
@@ -1805,6 +1806,7 @@ function playPenaltyFlight(sim,shotDir,cues,view) {
                 const ev=sim.events.findLast(e=>e.type==='goal'&&e.shotType==='penalty'&&e.side===side&&e.minute===sim.minute);
                 if(attempt.net&&ev)recordHighlight(sim,ev,pitch.recording.slice());
                 if(saved||post)playSound(saved?'save':'post');
+                if(!attempt.net){standReaction(side,'sigh');standReaction(opp,saved?'cheer':'applause');}
                 later(view.onDone,260);
             }
         }};
@@ -1824,6 +1826,7 @@ function onGoalAnimation(sim, ev) {
     showGoalBanner(ev);
     fanCelebrate(ev.side, sim);
     standReaction(ev.side, 'cheer');
+    if(typeof Telecast!=='undefined')Telecast.react(ev.side,'goal');
     standReaction(otherSide(ev.side), 'sigh');
     if (pitch.msPerMinute >= 250) cameraPunch(1.2);
     // В последнюю минуту периода следующий розыгрыш назначает арбитр после перерыва.
@@ -2135,7 +2138,7 @@ function showPitchBanner(text) {
 // ===== Стадион матча: узор газона и подпись =====
 function matchVenue(sim) {
     const m = sim.match;
-    const home = sim.homeSide ? sim.sides[sim.homeSide].team : null;
+    const home = sim.homeSide ? m[sim.homeSide] : null;
     const national = home && typeof NATIONS !== 'undefined' && NATIONS[home.name];
     if (!home || national) {
         const h = hashString('venue:' + m.team1.name + m.team2.name + (m.roundName || ''));
@@ -2145,16 +2148,23 @@ function matchVenue(sim) {
     return stadiumOf(home.name);
 }
 
-function applyVenue(sim) {
+function describeVenue(sim) {
     const v = matchVenue(sim);
-    const field = $('football-field');
-    if (field) field.dataset.pattern = v.pattern;
+
     const crowd = Math.round(v.capacity * (0.8 + hashString('crowd:' + sim.match.id + sim.leg + sim.match.team1.name) * 0.2));
     // Время матча: днём — солнце и тени, вечером — закат, ночью — прожекторы
     const th = hashString('time:' + sim.match.team1.name + sim.match.team2.name + sim.leg + (sim.match.roundName || ''));
     const time = th < 0.4 ? 'day' : (th < 0.7 ? 'evening' : 'night');
     const timeLabel = { day: '☀️ дневной матч', evening: '🌇 вечерний матч', night: '🌙 под прожекторами' }[time];
+    return { ...v, crowd, time, timeLabel, homeSide:sim.homeSide, leg:sim.leg };
+}
+
+function applyVenue(sim) {
+    const v = describeVenue(sim);
+    const {crowd,time,timeLabel}=v;
+    const field = $('football-field');
     if (field) {
+        field.dataset.pattern = v.pattern;
         field.dataset.time = time;
         if (!field.querySelector('.pitch-surface')) {
             const surf = document.createElement('div');
@@ -2163,7 +2173,7 @@ function applyVenue(sim) {
         }
     }
     setText('field-venue', `🏟️ ${v.name} · ${crowd.toLocaleString('ru-RU')} зрителей · ${timeLabel}`);
-    sim.venue = { ...v, crowd, time, timeLabel };
+    sim.venue = v;
     return sim.venue;
 }
 
@@ -2301,7 +2311,10 @@ function renderCameraToggle() {
     const b = $('btn-camera');
     if (!b) return;
     const tv = cameraOn();
-    b.innerHTML = tv ? '🎥 <span>ТВ-камера</span>' : '🗺️ <span>Всё поле</span>';
+    const icon=tv
+        ? '<rect x="2" y="5" width="13" height="14" rx="3"/><path d="M15 10l7-4v12l-7-4z"/>'
+        : '<rect x="1" y="4" width="22" height="16" rx="1"/><circle cx="12" cy="12" r="3"/><path d="M12 4v16M1 9h4v6H1m22-6h-4v6h4"/>';
+    b.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="vertical-align:middle">${icon}</svg> <span>${tv?'ТВ-камера':'Всё поле'}</span>`;
     b.classList.toggle('fixed', !tv);
     b.setAttribute('aria-label', tv ? 'Камера · ТВ-режим' : 'Камера · всё поле');
     b.setAttribute('aria-pressed', String(tv));
@@ -2583,6 +2596,7 @@ function crowdAtmosphere(sim) {
     const now = performance.now();
     if (now - (pitch.lastWave || 0) > 25000 && Math.random() < 0.035 && !sim.isOver) {
         pitch.lastWave = now;
+        if(typeof Telecast!=='undefined')Telecast.react(null,'wave');
         st.classList.remove('crowd-wave'); void st.offsetWidth; st.classList.add('crowd-wave');
         setTimeout(() => st.classList.remove('crowd-wave'), 3500);
     }

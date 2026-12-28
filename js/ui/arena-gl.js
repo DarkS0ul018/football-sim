@@ -1,4 +1,4 @@
-// Метры, Y вверх, Z к ближней бровке. Одна текстура, один буфер на слой.
+// Метры, Y вверх, Z к ближней бровке. Отдельные атласы стадиона и формы.
 // Геометрия стадиона остаётся на GPU, для движущихся фигур обновляем только занятую часть.
 const ArenaGL = (() => {
     const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1],a[2]+k*b[2]];
@@ -46,23 +46,33 @@ const ArenaGL = (() => {
             this.face(i,i+1,i+2,i+3);
         }
         // Сечения [доля длины, радиус поперёк, радиус в глубину, освещённость].
-        body(a,b,rings,color,axis=[1,0,0],steps=7){
+        body(a,b,rings,color,axis=[1,0,0],steps=7,shirt=null){
             const length=add(b,a,-1);
             let z=cross(axis,length);
             if(dot(z,z)<1e-8)z=cross(up,length);
             z=unit(z);
             const x=unit(cross(length,z));
             const circle=circles[steps]??=Array.from({length:steps},(_,i)=>[Math.cos(i*2*Math.PI/steps),Math.sin(i*2*Math.PI/steps)]);
-            const dx=.18*x[1]-.12*x[0]+.064*x[2],dz=.18*z[1]-.12*z[0]+.064*z[2];
+            const light=this.light||[-.12,.18,.064];
+            const dx=dot(light,x),dz=dot(light,z);
+            const along=unit(length),axial=dot(light,along),len=Math.hypot(...length)||1;
+            const wrap=shirt!==null;
+            const count=steps+Number(wrap);
             let j=0;
             for(const [t,rx,rz=rx,shade=1] of rings){
                 const center=add(a,length,t),first=this.n;
-                for(let l=0;l<steps;l++){
-                    const [co,si]=circle[l];
-                    this.vertex(add(add(center,x,rx*co),z,rz*si),color,(.88+co*dx+si*dz)*shade);
+                const lo=rings[j-1]||rings[j],hi=rings[j+1]||rings[j];
+                const slope=(lo[1]-hi[1])/Math.max(.001,(hi[0]-lo[0])*len);
+                const norm=1/Math.sqrt(1+slope*slope);
+                for(let l=0;l<count;l++){
+                    const [co,si]=circle[l%steps];
+                    const lum=(.86+(co*dx+si*dz+slope*axial)*norm)*shade;
+                    this.vertex(add(add(center,x,rx*co),z,rz*si),color,lum,
+                        wrap?2044-2040*l/steps:-2048,wrap?-2048-shirt*512-8-(1-t)*496:0);
+                    if(l===steps)continue;
                     if(j){
-                        const i=first+l,k=first+(l+1)%steps;
-                        this.face(i-steps,k-steps,k,i);
+                        const i=first+l,k=first+(l+1)%count;
+                        this.face(i-count,k-count,k,i);
                     }
                 }
                 j++;
@@ -78,7 +88,7 @@ const ArenaGL = (() => {
     }
 
     function create(canvas){
-        const options={alpha:false,antialias:true,depth:true,stencil:false,powerPreference:'default'};
+        const options={alpha:false,antialias:true,depth:true,stencil:true,powerPreference:'default'};
         const gl=canvas.getContext('webgl2',options)||canvas.getContext('webgl',options);
         if(!gl)throw Error('WebGL недоступен');
         const program=gl.createProgram();
@@ -95,27 +105,65 @@ const ArenaGL = (() => {
             varying lowp vec4 color;
             varying mediump vec2 tex;
             uniform vec3 eye, right, up, forward;
-            uniform vec4 impact;
+            uniform vec4 impact, support;
+            uniform vec3 shadowRay, grade;
+            uniform bool crowd;
             void main(){
                 vec3 p=pos-eye;
-                if(uv.x>.82 && uv.y>.9 && abs(pos.x)>54.4){
+                color=tint;
+                tex=uv;
+                if(crowd){
+                    tex=vec2(-1.,0.);
+                    // Для зрителей UV хранит сторону, сдвиг фазы и подвижную часть.
+                    float energy=uv.x<0.?support.y:support.z;
+                    bool terrace=abs(uv.x)>=8.;
+                    float phase=terrace?dot(pos,vec3(.28,.65,.16)):abs(uv.x);
+                    float clock=support.x;
+                    float cheer=max(0.,energy);
+                    float bob=sin(clock*9.+phase);
+                    float jump=cheer*max(0.,bob)*.39;
+                    float wave=smoothstep(.86,1.,sin(clock*3.-pos.x*.086-pos.z*.032))*support.w;
+                    if(terrace){
+                        // Верхние ряды двигаются секторами. Поля атласа защищают
+                        // соседние текстуры при смещении силуэтов на 1–8 пикселей.
+                        tex=vec2(abs(uv.x)-8.,uv.y+(.0036*jump+.0029*wave+.001*energy));
+                        color.rgb*=1.+.14*jump+.16*wave;
+                    }else if(uv.y>1.5){
+                        float row=step(3.5,uv.y);
+                        float tip=uv.y-2.-row*2.;
+                        tex=vec2(1202.+step(0.,uv.x)*144.+132.*tip,2002.+44.*row)/2048.;
+                        float wind=sin(clock*(3.+cheer*2.)+phase-tip*4.);
+                        p.y+=tip*(.16+.19*cheer)*wind;
+                        p.xz+=normalize(pos.xz)*tip*.46*wind;
+                    }else{
+                        p.y+=jump+wave*.4+.025*sin(phase+clock*2.7)+min(0.,energy)*.21;
+                        p.y+=abs(uv.y)*(cheer*(.52+.16*bob)+wave*.31+min(0.,energy)*.12);
+                        if(uv.y<0.)color.rgb+=vec3(.8,.88,1.)*smoothstep(.76,1.,sin(phase+clock*1.6))*cheer;
+                    }
+                    color.rgb*=1.+.32*energy+wave*.19;
+                }else if(shadowRay.z>0.){
+                    p.xz+=pos.y*shadowRay.xy;
+                    p.y=.018-eye.y;
+                    tex=vec2(-1.,0.);
+                    color=vec4(.014,.028,.072,shadowRay.z);
+                }else if(uv.x>.82 && uv.y>.9 && abs(pos.x)>54.4){
                     float delta=distance(pos.yz,impact.yz);
                     p.x+=impact.x*impact.w*max(0.,1.-delta*.46)*max(0.,1.-abs(pos.z)*.26)*min(1.,pos.y*3.);
                 }
                 float z=dot(p,forward);
                 gl_Position=vec4(dot(p,right),dot(p,up),1.00334*z-0.80134,z);
-                color=tint;
+                color.rgb*=grade;
                 color.rgb=mix(color.rgb,vec3(.39,.55,.68),smoothstep(42.,178.,z)*.27);
-                tex=uv;
             }`);
         shader(gl.FRAGMENT_SHADER,`
             precision mediump float;
             varying lowp vec4 color;
             varying mediump vec2 tex;
-            uniform sampler2D atlas;
+            uniform sampler2D atlas, shirts;
             void main(){
-                vec4 c=texture2D(atlas,tex);
-                gl_FragColor=tex.x<0.?color:c*color;
+                if(tex.x<0.) gl_FragColor=color;
+                else if(tex.y<0.) gl_FragColor=texture2D(shirts,vec2(tex.x,-tex.y-1.))*color;
+                else gl_FragColor=texture2D(atlas,tex)*color;
             }`);
         gl.linkProgram(program);
         if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -124,6 +172,11 @@ const ArenaGL = (() => {
         for(const a of attrs)gl.enableVertexAttribArray(a);
         const uniforms=['eye','right','up','forward'].map(name=>gl.getUniformLocation(program,name));
         const impact=gl.getUniformLocation(program,'impact');
+        const crowd=gl.getUniformLocation(program,'crowd'),support=gl.getUniformLocation(program,'support');
+        const shadowRay=gl.getUniformLocation(program,'shadowRay'),grade=gl.getUniformLocation(program,'grade');
+        const stencil=gl.getContextAttributes().stencil;
+        const cloth=gl.createTexture();
+        gl.uniform1i(gl.getUniformLocation(program,'shirts'),1);
         const texture=gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D,texture);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -135,7 +188,8 @@ const ArenaGL = (() => {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(.049,.103,.188,1);
-        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl);
+        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl);
+        let lighting;
         function bind(m){
             gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);
@@ -158,21 +212,48 @@ const ArenaGL = (() => {
             gl.vertexAttribPointer(attrs[2],2,gl.FLOAT,false,36,28);
             gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0);
         }
-        function setup(pixels){
+        function setup(pixels,uniforms,lights){
+            players.light=lights.key;
+            lighting=lights;
+            gl.clearColor(...lights.sky,1);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D,cloth);
+            gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,uniforms);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.activeTexture(gl.TEXTURE0);
             gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
             gl.generateMipmap(gl.TEXTURE_2D);
-            upload(stadium);upload(net);
+            upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit}){
+        function render({eye,aim,lens,hit,reaction}){
             const forward=unit(add(aim,eye,-1)),right=unit(cross(forward,up)),vertical=cross(right,forward);
             const fx=lens*canvas.height/canvas.width;
             [eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward].forEach((v,i)=>gl.uniform3fv(uniforms[i],v));
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+            gl.uniform3fv(grade,lighting.grade);
             paint(stadium);
+            gl.uniform1i(crowd,1);gl.uniform4fv(support,reaction);
+            paint(fans);
+            gl.uniform1i(crowd,0);
             gl.depthMask(false);paint(shadows,true);
-            gl.depthMask(true);paint(players,true);
+            upload(players,true);
+            // Силуэт строится из того же скелета. Трафарет исключает повторное
+            // затемнение газона, когда проекции руки и корпуса перекрываются.
+            if(stencil){
+                gl.enable(gl.STENCIL_TEST);
+                gl.stencilFunc(gl.EQUAL,0,255);
+                gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
+                for(const direction of lighting.shadows){
+                    gl.clear(gl.STENCIL_BUFFER_BIT);
+                    gl.uniform3fv(shadowRay,direction);
+                    paint(players);
+                }
+                gl.disable(gl.STENCIL_TEST);
+                gl.uniform3f(shadowRay,0,0,0);
+            }
+            gl.depthMask(true);paint(players);
             gl.uniform4fv(impact,hit||[0,0,0,0]);
             gl.depthMask(false);paint(net);
             gl.uniform4f(impact,0,0,0,0);
@@ -182,7 +263,7 @@ const ArenaGL = (() => {
                 return [(1+dot(delta,right)*fx/z)*50,(1-dot(delta,vertical)*lens/z)*50];
             };
         }
-        return {stadium,net,players,shadows,setup,render};
+        return {stadium,net,players,shadows,fans,setup,render};
     }
     return {add,unit,cross,dot,rgb,white,create};
 })();
