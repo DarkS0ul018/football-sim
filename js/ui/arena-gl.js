@@ -87,6 +87,20 @@ const ArenaGL = (() => {
         }
     }
 
+    // Одинаковая проекция для отсечения фигур и финального кадра.
+    function cameraAxes({eye,aim,lens},canvas){
+        const forward=unit(add(aim,eye,-1)),right=unit(cross(forward,up)),vertical=cross(right,forward);
+        const fx=lens*canvas.height/canvas.width;
+        // Запас покрывает прыжок, вытянутые руки и длинную вечернюю тень.
+        const radius=4.5;
+        const marginX=radius*Math.hypot(1,fx),marginY=radius*Math.hypot(1,lens);
+        function visible(p){
+            const v=[p.x-eye[0],1-eye[1],p.z-eye[2]],z=dot(v,forward);
+            return z>=-radius&&Math.abs(dot(v,right))*fx<=z+marginX&&Math.abs(dot(v,vertical))*lens<=z+marginY;
+        }
+        return {forward,right,vertical,fx,visible};
+    }
+
     function create(canvas){
         const options={alpha:false,antialias:true,depth:true,stencil:true,powerPreference:'default'};
         const gl=canvas.getContext('webgl2',options)||canvas.getContext('webgl',options);
@@ -226,9 +240,8 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction}){
-            const forward=unit(add(aim,eye,-1)),right=unit(cross(forward,up)),vertical=cross(right,forward);
-            const fx=lens*canvas.height/canvas.width;
+        function render({eye,aim,lens,hit,reaction,axes}){
+            const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
             [eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward].forEach((v,i)=>gl.uniform3fv(uniforms[i],v));
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -265,5 +278,5 @@ const ArenaGL = (() => {
         }
         return {stadium,net,players,shadows,fans,setup,render};
     }
-    return {add,unit,cross,dot,rgb,white,create};
+    return {add,unit,cross,dot,rgb,white,create,cameraAxes};
 })();

@@ -124,7 +124,8 @@ function buildHighlightsFromSims(sims) {
 
 // Игрок в кадре повтора: где стоит и кто это (чтобы показать его, даже если сейчас его нет на поле)
 function clipPlayer(p, x, y) {
-    return { id: playerElId(p), x, y, s: p.side, n: p.number, nm: p.name.split(' ').slice(-1)[0], gk: p.position === 'GK' };
+    return { id: playerElId(p), x, y, s: p.side, n: p.number, nm: p.name.split(' ').slice(-1)[0], gk: p.position === 'GK',
+        gait:typeof FootballMotion==='undefined'?undefined:FootballMotion.gait(p) };
 }
 
 // К прежней записи координат добавляем высоту и отскок только там, где они есть.
@@ -136,20 +137,23 @@ function packReplayFrames(frames) {
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
     const bytes = [], flight = [], poses = [];
+    let midFlight=0;
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
         if (frame.pose) poses.push([i,...frame.pose]);
         if (frame.rivalPose) poses.push([i,...frame.rivalPose]);
+        if (frame.midFlight) midFlight |= 1<<i;
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
             if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
             bytes.push(Math.round(clamp(x, 0, 100)), Math.round(clamp(y, 0, 100)));
         }
     }
-    const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk)]), btoa(String.fromCharCode(...bytes))];
+    const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk),p.gait]), btoa(String.fromCharCode(...bytes))];
     if (flight.some(Boolean)) data.push(btoa(String.fromCharCode(...flight)));
     if (poses.length) data[3] = poses;
+    if (midFlight) data[4]=midFlight;
     return data;
 }
 
@@ -174,7 +178,9 @@ function unpackReplayFrames(data) {
     const point = offset => ({ x: bytes.charCodeAt(offset), y: bytes.charCodeAt(offset + 1) });
     const frames = Array.from({ length }, (_, i) => ({
         ball: { ...point(i * stride), height: flight.charCodeAt(i * 2) || 0, bounce: flight.charCodeAt(i * 2 + 1) || 0 },
-        players: roster.map(([side, n, gk], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk, ...point(i * stride + (j + 1) * 2) }))
+        midFlight:Number.isInteger(data[4])&&!!(data[4]&(1<<i)),
+        players: roster.map(([side, n, gk, gait], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk,
+            gait:Number.isInteger(gait)&&gait>=0&&gait<5?gait:undefined, ...point(i * stride + (j + 1) * 2) }))
     }));
     if (Array.isArray(data[3])) {
         for (const pose of data[3].slice(0,length*2)) {
@@ -271,6 +277,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
             </div>
             <div role="group" aria-label="Ракурс повтора">
                 <button type="button" data-angle="tv" aria-pressed="false" hidden>ТВ</button>
+                <button type="button" data-angle="player" aria-pressed="false" hidden>Игрок</button>
                 <button type="button" data-angle="top" aria-pressed="true">Сверху</button>
                 <button type="button" data-angle="behind" aria-pressed="false">Из-за ворот</button>
             </div>
@@ -382,7 +389,8 @@ function showReplayClip(index) {
 }
 
 function renderReplayAngle(run) {
-    run.overlay.querySelector('[data-angle="tv"]').hidden = !Telecast.available;
+    if(!Telecast.available&&['tv','player'].includes(run.angle))run.angle='top';
+    for(const angle of ['tv','player'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
     run.overlay.dataset.angle = run.angle;
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
     const right = run.clip.side === 'team1';

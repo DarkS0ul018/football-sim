@@ -110,10 +110,12 @@ const Telecast = (() => {
         dirty=false;
         return true;
     }
-    function camera(ball,dt,run,now){
+    function camera(ball,dt,run,now,players){
         const aspect=canvas.width/canvas.height;
         const shot=pitch.cam.shot;
+        const group=pitch.restart?.group;
         const cut=run?run.angle:!cameraOn()||reduced.matches?'wide':pitch.walkout?'entry':
+            group?pitch.restart.elapsed<280?'tv':'celebration':
             shot?.until>now?shot.kind:'tv';
         if(cut==='wide'||cut==='top'){
             view=null;
@@ -129,8 +131,34 @@ const Telecast = (() => {
             const reveal=clampv((t-1.6)/2.8,0,1),exit=clampv((t-5.8)/1.9,0,1);
             const wide=reveal*reveal*(3-2*reveal);
             if(t<4.4)return {eye:[-5+wide*6,3+wide*8,-11+wide*38],aim:[0,1.3,-32+20*reveal],lens:min(2.42-wide*1.05,aspect*1.46)};
-            if(t<5.96)return {eye:[-4.5+t*.32,2.4,10.6],aim:[0,1.15,-3],lens:min(2.64,aspect*1.83)};
+            if(t<5.96){
+                const captain=players.find(p=>p.captain&&p.side==='team1')||players[0];
+                if(captain){
+                    const {x,z}=captain;
+                    return {eye:[x-1.3+(t-4.4)*.68,1.52,z+3.55],aim:[x,1.23,z],lens:min(3.13,aspect*3.05)};
+                }
+            }
             return {eye:[1,9+exit*9,24+exit*15],aim:[0,1.4,-5+exit*5],lens:min(1.43+exit*.93,aspect*(.95+exit*.51))};
+        }
+        if(cut==='celebration'){
+            const x=X(group.scorer.x),z=Z(group.scorer.y),dir=group.sign;
+            const t=clampv((pitch.restart.elapsed-280)/max(1,pitch.restart.celebrate-280),0,1);
+            const open=t*t*(3-2*t);
+            // Сначала лицо автора, затем вся группа. Камера остаётся на поле.
+            return {eye:[x+dir*(1.15-1.88*t),1.53+open*.39,z+dir*(3.46+open*1.93)],
+                aim:[x,1.24-.15*open,z-dir*.16],lens:min(3.04-.38*open,aspect*(3.15-.95*open))};
+        }
+        if(cut==='player'){
+            const hero=players.find(p=>p.focus);
+            if(hero){
+                const dir=hero.side==='team1'?1:-1;
+                const end=run.clip.frames.at(-1).players.find(p=>p.id===hero.id);
+                const edge=(end?.y??50)>50?-1:1;
+                if(hero.gk)return {eye:[hero.x+dir*6.4,1.56,hero.z+edge*1.9],
+                    aim:[hero.x,1.08,hero.z],lens:min(3.35,aspect*2.67)};
+                return {eye:[hero.x+dir*2.15,1.38,hero.z+edge*4.45],
+                    aim:[hero.x+dir*.43,1,hero.z],lens:min(3.12,aspect*2.42)};
+            }
         }
         if(cut==='behind'){
             const side=run.clip.side==='team1'?1:-1;
@@ -180,17 +208,24 @@ const Telecast = (() => {
                 const p=a.player;
                 if(!a.point||a.el.style.visibility==='hidden')return [];
                 return [{id:p||a,x:X(a.point.x),z:Z(a.point.y),n:p?.number,side:p?.side||'ref',gk:p?.position==='GK',
-                    seed:p?identity(p.number,p.side):i,entering:true,captain:p&&pitch.sim.sides[p.side].captain===p.number}];
+                    seed:p?identity(p.number,p.side):i,entering:true,gait:FootballMotion.gait(p),
+                    captain:p&&pitch.sim.sides[p.side].captain===p.number}];
             });
         }
         const list=[];
         for(const side of ['team1','team2']){
             const team=pitch.sim.sides[side];
             for(const p of team.onPitch){
+                const role=pitch.restart?.group?.members.get(p);
                 const pose=p.el?.pose3d;
                 const t=pose?clampv((now-pose.start)/pose.duration,0,1):1;
+                const party=role&&{...role,time:pitch.restart.elapsed/1000,
+                    progress:pitch.restart.elapsed/pitch.restart.celebrate,
+                    distance:hypot(X(role.target.x)-X(p.x),Z(role.target.y)-Z(p.y))};
                 list.push({id:p,x:X(p.x),z:Z(p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
-                    seed:identity(p.number,side),action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t});
+                    seed:identity(p.number,side),gait:FootballMotion.gait(p),party,
+                    action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t,
+                    ...(!reduced.matches&&!party&&!pitch.kickoff&&FootballMotion.live(p))});
             }
         }
         const r=pitch.ref;
@@ -199,12 +234,14 @@ const Telecast = (() => {
     }
     function replayPlayers(run){
         const {from,to,progress}=run.sample;
+        const {focus,moves}=FootballMotion.replay(run);
         return from.players.map((p,i)=>{
             const q=to.players[i]?.id===p.id?to.players[i]:to.players.find(x=>x.id===p.id)||p;
             const pose=[from.pose,from.rivalPose].find(a=>a?.[0]===i);
             return {id:p.id,x:X(p.x+(q.x-p.x)*progress),z:Z(p.y+(q.y-p.y)*progress),
                 side:p.s,gk:p.gk,n:p.n,seed:identity(p.n||i,p.s),
-                action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress};
+                gait:p.gait,focus:p.id===focus,action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress,
+                ...moves.get(p.id)};
         });
     }
     // В старой проекции створ ворот заканчивается на 1% / 99%, каркас на 0,8% / 99,2%.
@@ -259,13 +296,17 @@ const Telecast = (() => {
         }
         const ball=ballPoint(run,now);
         const players=run?replayPlayers(run):livePlayers(now);
-        const cameraFrame=camera(ball,dt,run,now);
+        const cameraFrame=camera(ball,dt,run,now,players);
+        cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
         gpu.players.reset();gpu.shadows.reset();
         let head,caption='';
         for(const p of players){
-            p.close=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[2]-p.z)<24;
+            p.culled=p.id!==pitch.holder&&!cameraFrame.axes.visible(p);
+            const distance=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[1]-1,cameraFrame.eye[2]-p.z);
+            p.close=distance<24;
+            p.portrait=distance<8;
             const pose=Footballers.actor(gpu,kits,states,p,ball,dt);
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
