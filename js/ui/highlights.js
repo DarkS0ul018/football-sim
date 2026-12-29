@@ -136,7 +136,7 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [], flight = [], poses = [], contacts = [];
+    const bytes = [], flight = [], poses = [], contacts = [], contests = [];
     let midFlight=0;
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
@@ -144,6 +144,7 @@ function packReplayFrames(frames) {
         if (frame.pose) poses.push([i,...frame.pose]);
         if (frame.rivalPose) poses.push([i,...frame.rivalPose]);
         if (frame.contact) contacts.push([i,...frame.contact]);
+        if (frame.contest) contests.push([i,...frame.contest]);
         if (frame.midFlight) midFlight |= 1<<i;
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
@@ -156,6 +157,7 @@ function packReplayFrames(frames) {
     if (poses.length) data[3] = poses;
     if (midFlight) data[4]=midFlight;
     if (contacts.length) data[5]=contacts;
+    if (contests.length) data[6]=contests;
     return data;
 }
 
@@ -202,6 +204,14 @@ function unpackReplayFrames(data) {
                 !['drive','chest','fall'].includes(kind)||!Number.isFinite(amount)||!Number.isFinite(control))continue;
             frames[i].contact=[j,kind,sign===-1?-1:1,kind==='drive'?clamp(Math.round(amount),1,48):clamp(amount,0,1),clamp(control,0,1)];
         }
+    }
+    if(Array.isArray(data[6]))for(const entry of data[6].slice(0,length)){
+        if(!Array.isArray(entry))continue;
+        const [i,back,runner,action,sign,impact,stumble,direction]=entry;
+        if(![i,back,runner].every(Number.isInteger)||!frames[i]?.players[back]||
+            (runner!==-1&&(!frames[i].players[runner]||runner===back))||
+            !['shoulder','poke','tackle','intercept'].includes(action)||!Number.isFinite(impact))continue;
+        frames[i].contest=[back,runner,action,sign===-1?-1:1,clamp(impact,0,1),stumble===1?1:0,direction===-1?-1:1];
     }
     return frames;
 }

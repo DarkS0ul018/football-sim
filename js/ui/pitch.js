@@ -589,6 +589,16 @@ function shoulderContact(a,b,dt,scale) {
     if (!wa && !wb) return;
     const nx = d ? dx/d : 0, ny = d ? dy/d : 1;
     const closing = ((b.vx||0)-(a.vx||0))*nx + ((b.vy||0)-(a.vy||0))*ny;
+    // Реакция на тесный контакт без назначения отбора или фола.
+    if(a.side!==b.side&&d<1.38&&closing>4*scale&&a.position!=='GK'&&b.position!=='GK'){
+        const at=pitch.poseTime||0;
+        const recoil=(p,weight)=>{
+            if(!p.el||!weight||at-(p.el.bump3d?.at??-500)<320)return;
+            p.el.bump3d={at,nx:nx*Math.sign(weight),nz:ny*Math.sign(weight),
+                force:clampv(closing*Math.abs(weight)/(22*scale),.14,.86)};
+        };
+        recoil(a,wa);recoil(b,-wb);
+    }
     const impulse = Math.max(0,closing + Math.min(scale*3,(1.65-d)*7))/(wa+wb);
     const slip=((b.vy||0)-(a.vy||0))*nx-((b.vx||0)-(a.vx||0))*ny;
     // При обычном контакте плечом сохраняем продольный ход обоих.
@@ -814,7 +824,19 @@ function stepBall(dtMs) {
         }
         path.shift();
         if (!path.length) pitch.overrides?.clear();
+        const recordStart=pitch.recording?.length;
         seg.onArrive?.();
+        if(seg.contest){
+            const {back,runner,action,sign,impact,stumble,direction}=seg.contest;
+            const event={action,sign,impact,stumble,direction,at:pitch.poseTime||0};
+            if(back?.el)back.el.contest3d={...event,defender:true};
+            if(runner?.el)runner.el.contest3d={...event,defender:false};
+            const frame=pitch.recording?.[recordStart];
+            if(frame&&back){
+                const index=p=>p?frame.players.findIndex(q=>q.s===p.side&&q.n===p.number):-1;
+                frame.contest=[index(back),index(runner),action,sign,impact,Number(!!stumble),direction];
+            }
+        }
         if (!path.length && path===pitch.path) seg.onComplete?.();
         if (path[0]) pitch.focus = { x: path[0].x, y: path[0].y };
     }
@@ -1640,6 +1662,9 @@ function animateMinute(sim, events, ms) {
             !w.tackle&&!w.duel&&!w.interception&&!w.recovery&&!w.restartSetup&&!w.aerial&&
             (w.receiver||w.player)?.position!=='GK'?(w.receiver||w.player):null,
         quick:w.quick,keeperHold:w.keeperHold,
+        contest:w.duel&&w.back?{...w.duel,back:w.back,runner:w.runner,direction}:
+            w.interception&&w.receiver&&w.receiver.position!=='GK'?
+                {back:w.receiver,action:'intercept',direction,sign:w.y>=50?1:-1,impact:.22}:null,
         preparingPass:w.wait&&!w.prepare?(wps[i+1]?.deadBallPass||w.player):null,
         chest:w.chest,settle:w.settle,
         kick:i===strike&&shooter?{player:shooter,action:end.flight?.style||(end.header?'header':'strike'),left:end.foot==='left'}:null,

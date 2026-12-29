@@ -106,6 +106,28 @@ const FootballMotion=(()=>{
             tuck:sin(PI*clamp(progress/.36))*.32+sin(PI*clamp((progress-.62)/.38))*.25,
             brace:smooth(progress/.28)*(1-smooth((progress-.73)/.27))};
     }
+    // Ноль — общая точка контакта. Вход, инерция и подъём занимают
+    // разное время у защитника и игрока с мячом.
+    function contest(event,defender,ms){
+        const {action,sign,impact,direction,stumble}=event;
+        const slide=action==='tackle',body=action==='shoulder';
+        const prepare=slide?340:body?300:215;
+        const recover=defender&&slide?760:stumble&&!defender?500:360;
+        if(ms<=-prepare||ms>=recover)return null;
+        const pre=clamp(1+ms/prepare),post=clamp(ms/recover);
+        const brace=smooth(pre)*(1-smooth(post));
+        const recoil=sin(PI*smooth(post))*(.28+impact*.72);
+        const weight=body?brace:0;
+        const stretch=defender&&!body?smooth((pre-.23)/.77)*(1-smooth(post*1.52)):0;
+        return {action,defender,sign,direction,brace,impact,stretch,
+            slide:defender&&slide?smooth(pre)*(1-smooth((post-.24)/.76)):0,
+            touch:defender&&!body?1-smooth(Math.abs(ms)/(slide?85:55)):0,
+            push:(defender?-1:1)*(.24*weight-.18*recoil),
+            bank:(defender?1:-1)*sign*direction*(.23*weight-.21*recoil),
+            twist:sign*direction*(defender?1:-1)*(.42*weight+.24*stretch),
+            stumble:!defender&&stumble?recoil:0,
+            slideOn:slide&&defender?recoil:0};
+    }
     function live(player,at=pitch.poseTime||0){
         const seg=pitch.path[0];
         const now=pitch.poseTime||0;
@@ -143,6 +165,19 @@ const FootballMotion=(()=>{
         if(land&&land.at<=now&&at-land.at<land.duration){
             return {save:{...land,progress:1+clamp((at-land.at)/land.duration)}};
         }
+        const challenge=seg?.contest;
+        if(challenge&&(challenge.back===player||challenge.runner===player)){
+            const duel=contest(challenge,challenge.back===player,elapsed-seg.dur);
+            if(duel)return {duel};
+        }
+        const recent=player.el?.contest3d;
+        const duel=recent&&recent.at<=now&&contest(recent,recent.defender,at-recent.at);
+        const fall=player.el?.fall3d;
+        if(fall&&fall.at<=now&&pitch.holder!==player){
+            const progress=max(0,at-fall.at)/(760+fall.impact*440);
+            if(progress<1)return {fall:tumble(progress,fall.impact,fall.sign),duel};
+        }
+        if(duel)return {duel};
         if(seg?.drive&&seg.carrier===player){
             const e=seg.prevProgress==null?seg.progress||0:seg.progress+(seg.prevProgress-seg.progress)*clamp(lag*.06);
             return {drive:driving(seg.drive,e,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648))};
@@ -152,11 +187,6 @@ const FootballMotion=(()=>{
         }
         const chest=player.el?.chest3d;
         if(chest&&chest.at<=now&&seg?.settle===player)return {air:aerial('chest',clamp(elapsed/seg.dur),chest.yaw)};
-        const fall=player.el?.fall3d;
-        if(fall&&fall.at<=now&&pitch.holder!==player){
-            const progress=max(0,at-fall.at)/(760+fall.impact*440);
-            if(progress<1)return {fall:tumble(progress,fall.impact,fall.sign)};
-        }
         if(seg?.waitingPasser===player&&elapsed<seg.leadMs&&seg.leadMs-elapsed<170){
             return {boot:boot('pass',(elapsed-seg.leadMs)/170,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648),
                 playerTraits(player).foot==='left')};
@@ -176,6 +206,10 @@ const FootballMotion=(()=>{
         const hit=player.el?.boot3d;
         if(hit&&hit.at<=now&&at-hit.at<hit.duration){
             return {boot:boot(hit.action,max(0,at-hit.at)/hit.duration,hit.yaw,hit.left,hit.gap)};
+        }
+        const bump=player.el?.bump3d;
+        if(bump&&bump.at<=now&&at-bump.at<310){
+            return {bump:{...bump,weight:bump.force*sin(PI*smooth((at-bump.at)/310))}};
         }
     }
 
@@ -210,12 +244,19 @@ const FootballMotion=(()=>{
         const focus=actions.findLast(a=>shots.test(a.action)||a.action==='header')?.id??
             last.players.filter(p=>p.s===side).sort((a,b)=>
                 Math.hypot(a.x-last.ball.x,a.y-last.ball.y)-Math.hypot(b.x-last.ball.x,b.y-last.ball.y))[0]?.id;
-        const track={focus,actions};tracks.set(frames,track);
+        const contests=[];
+        frames.forEach((f,i)=>{
+            if(!f.contest)return;
+            const [back,runner,action,sign,impact,stumble,direction]=f.contest;
+            if(f.players[back])contests.push({i,action,sign,impact,stumble,direction,
+                back:f.players[back].id,runner:f.players[runner]?.id});
+        });
+        const track={focus,actions,contests};tracks.set(frames,track);
         return track;
     }
     function replay(run){
         const frames=run.clip.frames;
-        const {focus,actions}=tracks.get(frames)||analyse(frames,run.clip.side);
+        const {focus,actions,contests}=tracks.get(frames)||analyse(frames,run.clip.side);
         const pos=frames.indexOf(run.sample.from)+run.sample.progress;
         const moves=new Map();
         let subject=focus;
@@ -238,7 +279,15 @@ const FootballMotion=(()=>{
                 if(!run.clip.score&&progress>.34)subject=a.id;
             }
         }
+        for(const c of contests){
+            for(const id of [c.back,c.runner]){
+                if(id==null)continue;
+                const duel=contest(c,id===c.back,(pos-c.i)*800);
+                const prior=moves.get(id);
+                if(duel&&!prior?.strike&&!prior?.save)moves.set(id,{duel,fall:prior?.fall});
+            }
+        }
         return {focus:subject,moves};
     }
-    return {styles,gait,swing,boot,leap,dribble,driving,aerial,tumble,live,replay,shots,saves};
+    return {styles,gait,swing,boot,leap,dribble,driving,aerial,tumble,contest,live,replay,shots,saves};
 })();

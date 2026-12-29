@@ -47,6 +47,8 @@ const ArenaGL = (() => {
         }
         // Сечения [доля длины, радиус поперёк, радиус в глубину, освещённость].
         body(a,b,rings,color,axis=[1,0,0],steps=7,shirt=null){
+            // На общем плане силуэт важнее промежуточных колец мышц.
+            if(this.distant)steps=Math.max(4,Math.ceil(steps*.56));
             const length=add(b,a,-1);
             let z=cross(axis,length);
             if(dot(z,z)<1e-8)z=cross(up,length);
@@ -59,15 +61,19 @@ const ArenaGL = (() => {
             const wrap=shirt!==null;
             const count=steps+Number(wrap);
             let j=0;
-            for(const [t,rx,rz=rx,shade=1] of rings){
+            const point=[0,0,0];
+            for(let index=0;index<rings.length;index++){
+                if(this.distant&&rings.length>=5&&index%2&&index!==rings.length-1)continue;
+                const [t,rx,rz=rx,shade=1]=rings[index];
                 const center=add(a,length,t),first=this.n;
-                const lo=rings[j-1]||rings[j],hi=rings[j+1]||rings[j];
+                const lo=rings[index-1]||rings[index],hi=rings[index+1]||rings[index];
                 const slope=(lo[1]-hi[1])/Math.max(.001,(hi[0]-lo[0])*len);
                 const norm=1/Math.sqrt(1+slope*slope);
                 for(let l=0;l<count;l++){
                     const [co,si]=circle[l%steps];
                     const lum=(.86+(co*dx+si*dz+slope*axial)*norm)*shade;
-                    this.vertex(add(add(center,x,rx*co),z,rz*si),color,lum,
+                    for(let k=0;k<3;k++)point[k]=center[k]+x[k]*rx*co+z[k]*rz*si;
+                    this.vertex(point,color,lum,
                         wrap?2044-2040*l/steps:-2048,wrap?-2048-shirt*512-8-(1-t)*496:0);
                     if(l===steps)continue;
                     if(j){
@@ -240,7 +246,7 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction,axes}){
+        function render({eye,aim,lens,hit,reaction,axes,lightShadows}){
             const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
             [eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward].forEach((v,i)=>gl.uniform3fv(uniforms[i],v));
             gl.viewport(0,0,canvas.width,canvas.height);
@@ -254,7 +260,7 @@ const ArenaGL = (() => {
             upload(players,true);
             // Силуэт строится из того же скелета. Трафарет исключает повторное
             // затемнение газона, когда проекции руки и корпуса перекрываются.
-            if(stencil){
+            if(stencil&&!lightShadows){
                 gl.enable(gl.STENCIL_TEST);
                 gl.stencilFunc(gl.EQUAL,0,255);
                 gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);

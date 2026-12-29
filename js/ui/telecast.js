@@ -50,7 +50,8 @@ const Telecast = (() => {
     let spin={turn:0},elapsed=0,samples=0;
     const button=$('btn-dimension');
     const observer=new ResizeObserver(()=>{dirty=true;if(matchReplay)repaintReplay(matchReplay);});
-    let mobile=false;
+    let mobile=false,compact=false;
+    const coarse=matchMedia('(pointer:coarse)');
     function controls(){
         const on=prefs.view3d!==false&&!failed;
         button.textContent=on?'3D':'2D';
@@ -116,8 +117,10 @@ const Telecast = (() => {
         const w=host.clientWidth,h=host.clientHeight;
         if(w<2||h<2)return false;
         mobile=w<540;
+        compact=mobile||coarse.matches;
         FieldGuide.hide();
-        const d=min(window.devicePixelRatio||1,2,Math.sqrt((w<840?720000:1760000)/(w*h)))*ratio;
+        const pixels=compact?650000:w<840?720000:1760000;
+        const d=min(window.devicePixelRatio||1,2,Math.sqrt(pixels/(w*h)))*ratio;
         const width=Math.round(w*d),height=Math.round(h*d);
         if(canvas.width!==width||canvas.height!==height){
             canvas.width=width;canvas.height=height;
@@ -322,10 +325,12 @@ const Telecast = (() => {
             : clampv((poseTime-lastPose)/1000,0,.25);
         lastPose=poseTime;
         last=now;
-        if(!run&&gap>0&&gap<.25&&ratio>.57){
+        if(!run&&gap>0&&gap<.25&&!isPaused&&!document.hidden){
             elapsed+=gap;samples++;
             if(elapsed>2){
-                if(samples/elapsed<26){ratio*=.8;dirty=true;}
+                const fps=samples/elapsed;
+                const next=fps<27?max(.58,ratio*.82):fps>52?min(1,ratio+.08):ratio;
+                if(next!==ratio){ratio=next;dirty=true;}
                 elapsed=samples=0;
             }
         }
@@ -338,6 +343,7 @@ const Telecast = (() => {
         const range=hypot(eyeX-ball.x,eyeY-ball.h,eyeZ-ball.z);
         ball.radius=.113+.08*clampv((range-7)/24,0,1);
         cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
+        cameraFrame.lightShadows=compact&&ratio<.86&&!run;
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
         gpu.players.reset();gpu.shadows.reset();
@@ -347,6 +353,7 @@ const Telecast = (() => {
             const distance=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[1]-1,cameraFrame.eye[2]-p.z);
             p.close=distance<24;
             p.portrait=distance<8;
+            gpu.players.distant=compact&&distance>29&&!p.focus&&!p.duel&&p.id!==pitch.holder;
             const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
             // Привязка только на короткой фазе контакта. Не двигаем мяч
             // симуляции и не притягиваем к игроку уже улетевший пас.
@@ -365,6 +372,7 @@ const Telecast = (() => {
                 }
             }
         }
+        gpu.players.distant=false;
         Footballers.football(gpu,ball,spin);
         const project=gpu.render(cameraFrame);
         if(cameraFrame.wide&&!pitch.walkout){

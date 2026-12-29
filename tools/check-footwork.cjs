@@ -58,6 +58,24 @@ for(const fps of [30,60,120,144]){
         assert.ok(state.get(1).speed<.01);
     }
 }
+for(const direction of [1,-1])for(const sign of [-1,1])for(const action of ['shoulder','intercept','tackle','poke']){
+    const event={action,direction,sign,impact:.8,stumble:true};
+    for(const defender of [true,false]){
+        state.clear();
+        for(let ms=-350;ms<=800;ms+=10){
+            const duel=motion.contest(event,defender,ms);
+            const pose=draw({duel},.01,{x:0,z:0,radius:.113});
+            if(ms===0){
+                assert.equal(!!pose.contact?.boot,defender&&action!=='shoulder');
+                if(defender&&action==='tackle')assert.ok(pose.head[1]<1.4);
+                if(action==='shoulder')assert.equal(duel.push,-motion.contest(event,!defender,ms).push);
+            }
+            if(ms===250&&!defender)assert.ok(duel.stumble>.6);
+            if(ms>=100)assert.ok(!pose.contact);
+            if(ms===800)assert.ok(!duel&&pose.head[1]>1.8);
+        }
+    }
+}
 for(const left of [false,true])for(const action of ['pass','quick','trap']){
     state.clear();
     const ball={x:0,z:0,radius:.113};

@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="css/matchday.css">
     <link rel="stylesheet" href="css/friendly.css">
     <link rel="stylesheet" href="css/device.css">
+    <link rel="stylesheet" href="css/world.css">
 </head>
 <body class="entry-pending">
     <canvas id="confetti-canvas"></canvas>
@@ -138,6 +139,11 @@
                 <button type="button" data-home-section="favorites" aria-controls="home-favorites" aria-pressed="false">Избранное <span id="favorite-count" hidden></span></button>
                 <button type="button" data-home-section="archive" aria-controls="home-archive" aria-pressed="false">Архив</button>
             </nav>
+            <button type="button" class="world-entry" id="world-open">
+                <span class="world-symbol" aria-hidden="true">◎</span>
+                <span><b>Футбольный мир</b><small>Лиги, кубки и сборные в одном календаре</small></span>
+                <span class="world-beta">Бета</span><span aria-hidden="true">→</span>
+            </button>
 
             <div class="season-layout">
                 <div class="season-main">
@@ -169,6 +175,7 @@
                     </section>
                     <section id="home-archive" data-home-panel="archive" aria-labelledby="home-archive-title" hidden>
                         <h2 id="home-archive-title" class="season-heading" tabindex="-1">Архив игры</h2>
+                        <button type="button" id="world-archive" class="btn-secondary">Архив футбольного мира</button>
                         <div id="home-hall-slot"></div>
                         <div id="home-ach" class="home-ach"></div>
                     </section>
@@ -991,6 +998,7 @@
         </section>
     </main>
 
+    <dialog id="world-dialog" aria-label="Футбольный мир"></dialog>
     <dialog id="app-hub" aria-labelledby="hub-title">
         <header class="hub-head">
             <img src="icons/icon-192.png" width="46" height="46" alt="">
@@ -1006,7 +1014,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=54" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=55" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -1018,7 +1026,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=54" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=55" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>
@@ -1147,6 +1155,7 @@
     <script src="js/core/ucl.js"></script>
     <script src="js/core/series.js"></script>
     <script src="js/core/international.js"></script>
+    <script src="js/core/world.js"></script>
     <script src="js/core/cup.js"></script>
     <script src="js/core/news.js"></script>
     <script src="js/core/storage.js"></script>
@@ -1175,6 +1184,7 @@
     <script src="js/ui/news.js"></script>
     <script src="js/ui/tactics.js"></script>
     <script src="js/ui/friendly.js"></script>
+    <script src="js/ui/world.js"></script>
     <script src="js/ui/editor.js"></script>
     <script src="js/ui/transfers.js"></script>
     <script src="js/ui/shootout.js"></script>

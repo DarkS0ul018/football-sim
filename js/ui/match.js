@@ -590,6 +590,7 @@ function prepareLeg(m, leg) {
 
 // ----- Открытие матча -----
 function matchCompetitionIdentity(match) {
+    if(match?.world)return {id:match.world.id,name:FootballWorld.title(match.world.id)+' · '+match.world.stage};
     if(match?.stage==='friendly')return {id:'custom',name:'Быстрый матч'};
     // У параллельного кубка карьеры собственное оформление, даже если его открыли из лиги.
     if (match?.cup) return { id: 'custom', name: 'Кубок лиги' };
@@ -604,8 +605,8 @@ function openMatchScreen(match) {
     const { id, name } = matchCompetitionIdentity(match);
     const screen = $('screen-match');
     const quick=match.stage==='friendly';
-    screen.querySelector('.btn-back').textContent=quick?'← К выбору команд':'← К турниру';
-    $('btn-close-match').querySelector('.btn-text').textContent=quick?'В меню':'К турниру';
+    screen.querySelector('.btn-back').textContent=match.world?'← В футбольный мир':quick?'← К выбору команд':'← К турниру';
+    $('btn-close-match').querySelector('.btn-text').textContent=match.world?'В футбольный мир':quick?'В меню':'К турниру';
     screen.dataset.brand = id;
     screen.querySelectorAll('[data-broadcast-mark]').forEach(mark => { mark.innerHTML = homeCompetitionMark(id); });
     setText('broadcast-competition', name);
@@ -938,6 +939,7 @@ function finishMatch(m, winner) {
     if(m.stage==='friendly'){
         const again=$('btn-next-match');
         again.style.display='flex';
+        if(m.world)return WorldCentre.finish(m,again);
         again.title='Сыграть этими же командами ещё раз';
         again.innerHTML='<span class="btn-text">Реванш</span>';
         again.onclick=launchFriendly;
@@ -992,11 +994,11 @@ function initMatchScreen() {
     });
     $('btn-sim-match').onclick = () => beginMatch(startSimulation);
     $('btn-instant-match').onclick = () => beginMatch(instantResult);
-    $('btn-close-match').onclick = () => state.settings.quickMatch?goHome():openDashboard();
+    $('btn-close-match').onclick = () => state.activeMatch?.world?WorldCentre.back():state.settings.quickMatch?goHome():openDashboard();
     $('btn-share-match').onclick = () => shareMatch(lastFinishedMatch);
     $('btn-share-tournament').onclick = shareTournament;
     document.querySelector('#screen-match .btn-back').onclick = async () => {
-        if (await confirmMatchExit()) state.settings.quickMatch?openFriendly():openDashboard();
+        if (await confirmMatchExit()) state.activeMatch?.world?WorldCentre.back():state.settings.quickMatch?openFriendly():openDashboard();
     };
     $('btn-fs-manage').onclick = $('btn-manage-match').onclick = openManagePanel;
     $('btn-pause-match').onclick = togglePause;

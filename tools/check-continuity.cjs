@@ -339,6 +339,13 @@ for(let g=0;g<matches;g++){
                 assert.deepEqual(f.rivalPose,frames[i].rivalPose);
                 if (f.pose) poses.add(f.pose[1]);
                 assert.deepEqual(f.contact,frames[i].contact);
+                assert.deepEqual(f.contest,frames[i].contest);
+                if(f.contest){
+                    const [back,runner,action]=f.contest;
+                    const {moves}=FootballMotion.replay({clip:{frames:restored,side},sample:{from:f,progress:0}});
+                    assert.equal(moves.get(f.players[back].id)?.duel?.action,action);
+                    if(runner>=0)assert.equal(moves.get(f.players[runner].id)?.duel?.defender,false);
+                }
                 if(f.contact&&i<restored.length-1){
                     const [index,kind]=f.contact;
                     contacts[kind]++;

@@ -76,6 +76,14 @@ const assert=require('node:assert/strict');
                     check(mesh.players.vertices.subarray(0,mesh.players.n*9).every(Number.isFinite),'invalid contact mesh');
                     return actor;
                 }
+                const duel=motion.contest({action:'tackle',sign:1,direction:1,impact:.8},true,0);
+                check(sample({duel}).contact?.boot,'tackle boot');
+                const full=mesh.players.n;
+                mesh.players.distant=true;
+                check(sample({duel}).contact?.boot,'distant tackle boot');
+                const distant=mesh.players.n;
+                mesh.players.distant=false;
+                check(distant<full*.75&&distant>0,'mobile geometry budget '+distant+'/'+full);
                 const toe=sample({drive:motion.driving({count:2,left:true,control:.8},.11,Math.PI/2)});
                 check(toe.contact.weight>.99&&toe.contact.point[1]<.3,'boot at ground level');
                 const head=sample({air:motion.aerial('header',0,Math.PI/2)});
@@ -154,7 +162,7 @@ const assert=require('node:assert/strict');
                 check(restored.at(-2).midFlight,'sample');
                 openMatchReplay([{frames:restored,leg:1,minute:'9′',label:'Сейв',team:sim.match.team1,side,player:striker.name}]);
                 setReplayPlaying(false);
-                return {styles:styles.size,count:restored.length,bones};
+                return {styles:styles.size,count:restored.length,bones,full,distant};
             });
             await page.click('[data-angle=player]');
             for(const [phase,label] of [[.18,'windup'],[.41,'strike'],[.98,'leap'],[.2,'rewind']]){

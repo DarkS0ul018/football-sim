@@ -206,7 +206,7 @@ function assignEuroLeagueSlots(pots, opponents) {
 
 function drawEuroLeague(teams, euroCup = 'ucl', drawMode = 'classic') {
     const conference = euroCup === 'uecl';
-    const strict = drawMode === 'realistic';
+    const strict = drawMode === 'realistic' || drawMode === 'season';
     const potSize = conference ? 6 : 9;
     const pots = euroDrawPots(teams, euroCup, drawMode);
     const opponentsOf = template => {
@@ -220,7 +220,10 @@ function drawEuroLeague(teams, euroCup = 'ucl', drawMode = 'classic') {
     if (strict) {
         for (let attempt = 0; attempt < 16; attempt++) {
             const template = euroLeagueTemplate(conference, true);
-            const draw = assignEuroLeagueSlots(pots, opponentsOf(template));
+            // Составы следующего сезона меняются. При невозможной разбивке
+            // по рейтингу перераспределяем посев, сохраняя запреты на пары.
+            const seed=drawMode==='season'&&attempt>=2?[teams]:pots;
+            const draw = assignEuroLeagueSlots(seed, opponentsOf(template));
             if (draw) return template.map(day => day.map(([a, b]) => [draw[a], draw[b]]));
         }
         throw new TournamentFormatError('Жеребьёвка не нашла календарь с ограничениями по ассоциациям. Запустите её ещё раз.');
