@@ -104,7 +104,11 @@ const WorldPlayers=(()=>{
                     const youth=candidate&&!list.some(p=>p.name===candidate.name)?
                         {...candidate,number:number(list)}:academy(s,n,list,old.position,i);
                     if(NATIONS[n])delete youth.until;
-                    else replacement.set(old.id,youth);
+                    else{
+                        const nation=WorldCoach.passport(old);
+                        if(nation)youth.nation=nation;
+                        replacement.set(old.id,youth);
+                    }
                     list.push(youth);
                     if(!candidate)s.news.youth++;
                 });
@@ -132,10 +136,11 @@ const WorldPlayers=(()=>{
             &&!(s.departed[to]||[]).some(t=>t.name===p.name)
             &&src.filter(q=>q.position===p.position).length>({GK:2,DEF:6,MID:5,FWD:3})[p.position]);
     }
-    function move(s,from,to,id,free=false){
+    function move(s,from,to,id,free=false,negotiated=null){
         const p=s.rosters[from]?.find(p=>p.id===id);
         if(!windowOpen(s)||!canMove(s,from,to,p))throw Error('Переход недоступен');
-        const fee=free&&p.until<=s.year?0:price(p,s.year);
+        const fee=free&&p.until<=s.year?0:negotiated??price(p,s.year);
+        if(!Number.isFinite(fee)||fee<0)throw Error('Неверная цена');
         if(fee>s.money[to])throw Error('Недостаточно средств');
         (s.departed[from]??=[]).push({...p});
         s.rosters[from].splice(s.rosters[from].indexOf(p),1);
@@ -177,7 +182,7 @@ const WorldPlayers=(()=>{
     }
     function teamSheet(s,n,r){
         const tactic=plan(s,n);
-        const players=roster(s,n).map(p=>({...p,...condition(s,p,r)}));
+        const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r)}));
         const pool=players.filter(p=>!p.days&&!p.suspended);
         const xi=[];
         const value=p=>p.rating-(100-p.fitness)*.55;
@@ -205,6 +210,7 @@ const WorldPlayers=(()=>{
         return slots;
     }
     function bind(s,r,match){
+        if(WorldCoach.needsCall(s,r)&&[match.team1.name,match.team2.name].includes(s.coach.country))WorldCoach.call(s,s.coach.country,r,[],true);
         for(const t of [match.team1,match.team2]){
             const sheet=teamSheet(s,t.name,r);
             state.rosters[t.name]=sheet.players.map(p=>({name:p.name,number:p.number,rating:p.rating,

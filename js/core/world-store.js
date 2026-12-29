@@ -46,6 +46,19 @@ const WorldStore=(()=>{
             }
         }
         for(const plan of Object.values(s.plans||{}))if(!Object.hasOwn(FORMATIONS,plan.formation)||!Object.hasOwn(STYLES,plan.style))fail();
+        if(s.staff){
+            const a=s.staff;
+            if(!Array.isArray(a.watch)||!Array.isArray(a.history)||!Array.isArray(a.offers)||!a.jobs||!s.calls||
+                !a.limits||!a.rejected||!a.talks||!Number.isFinite(a.reputation)||!Number.isFinite(a.income)||!Number.isFinite(a.annual))fail();
+            for(const [role,j] of Object.entries(a.jobs))if(!['club','country'].includes(role)||s.coach[role]!==j.name||
+                !Number.isInteger(j.trust)||j.trust<0||j.trust>100||!Array.isArray(j.form)||!j.goals)fail();
+            for(const [key,c] of Object.entries(s.calls)){
+                if(!Object.hasOwn(NATIONS,c.name)||key!==WorldCoach.campKey(c.name,c.week)||!Array.isArray(c.players)||
+                    c.players.length>23||c.players.some(p=>!Number.isInteger(p.number)||typeof p.id!=='string'||
+                    typeof p.name!=='string'||!Number.isFinite(p.rating)||!Object.hasOwn(FORMATION,p.position))||
+                    new Set(c.players.map(p=>p.id)).size!==c.players.length||new Set(c.players.map(p=>p.number)).size!==c.players.length)fail();
+            }
+        }
         return s;
     }
     function parse(text,year){

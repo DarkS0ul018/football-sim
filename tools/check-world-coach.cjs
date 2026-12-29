@@ -1,0 +1,128 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const memory=new Map();
+Object.assign(global,{localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)},
+    document:{getElementById:()=>null},window:{},location:{protocol:'http:'}});
+const read=file=>fs.readFileSync(require('node:path').resolve(__dirname,'..',file),'utf8');
+for(const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\.js)"/g))
+    vm.runInThisContext(read(file),{filename:file});
+applyCustomData();
+let seed=9854;
+Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+const W=FootballWorld;
+// Испытания управляемых сценариев. Данные и движок берутся из той же версии, что и в приложении.
+const C=WorldCoach,P=WorldPlayers;
+const club='Барселона',nation='Испания';
+const s=W.create();
+C.appoint(s,club,nation,true);
+assert.equal(s.staff.jobs.club.goals.rank,2);
+assert.equal(s.staff.jobs.country.role,'country');
+const national=structuredClone(s.staff.jobs.country);
+const badRun=()=>{
+    for(let i=0;i<6;i++)C.result(s,{id:'esp',ko:false},{a:club,b:'Осасуна',x:0,y:2});
+    s.week+=5;
+    C.review(s);
+};
+badRun();
+assert.equal(s.staff.jobs.club.warnings,1);
+assert.equal(s.coach.club,club);
+badRun();
+assert.equal(s.coach.club,'');
+assert.deepEqual(s.staff.jobs.country,national);
+assert.match(s.staff.history.map(e=>e.text).join(' '),/Увольнение/);
+const offer=s.staff.offers.find(o=>o.role==='club');
+assert.ok(offer&&offer.name!==club);
+C.respond(s,'club','counter',500,4);
+assert.ok(offer.round===1&&offer.pay<500&&offer.term<=3);
+C.respond(s,'club','accept');
+assert.equal(s.coach.club,offer.name);
+assert.equal(s.coach.country,nation);
+assert.equal(s.staff.jobs.club.pay,offer.pay);
+C.invite(s,'country');
+const role=s.staff.offers.find(o=>o.role==='country');
+s.week+=4;
+assert.throws(()=>C.respond(s,'country','accept'));
+assert.equal(s.coach.country,nation);
+C.review(s);
+assert.ok(!s.staff.offers.includes(role));
+C.invite(s,'country');
+C.respond(s,'country','decline');
+console.log('PASS warning before dismissal, independent jobs, salary negotiation, deadline and switch');
+
+const w=W.create();
+C.appoint(w,club,nation,true);
+const buyer=C.scout(w).find(x=>x.ready&&x.price>2&&x.price<20&&x.wage<100);
+const id=buyer.p.id;
+const bid=(t,amount,salary,years)=>C.negotiate(w,'buy',id,t,amount,salary,years);
+const before=w.money[club];
+assert.match(bid(buyer.n,.1,1,1),/встречное/);
+assert.equal(w.money[club],before);
+const terms=w.staff.talks['buy-'+id];
+assert.match(bid(buyer.n,terms.fee,terms.salary,terms.years),/^✓/);
+assert.equal(buyer.p.wage,terms.salary);
+assert.ok(Math.abs(before-w.money[club]-terms.fee)<.01);
+assert.ok(!C.terms(w,'buy',id,buyer.n));
+const expiring=w.rosters[club].find(p=>p.until===2027);
+const extension=C.terms(w,'renew',expiring.id);
+assert.ok(extension);
+assert.match(C.negotiate(w,'renew',expiring.id,null,extension.fee,5000,3),/бюджет/);
+assert.match(C.negotiate(w,'renew',expiring.id,null,extension.fee*2,extension.want,extension.years),/^✓/);
+assert.equal(expiring.until,2027+extension.years);
+const sell=w.rosters[club].find(p=>P.offer(w,p));
+const to=P.offer(w,sell);
+const proposal=C.terms(w,'sell',sell.id,to);
+assert.match(C.negotiate(w,'sell',sell.id,to,proposal.high),/^✓/);
+assert.ok(w.rosters[to].includes(sell));
+assert.ok(!C.terms({...w,week:10},'buy',id,buyer.n));
+console.log('PASS counteroffer, purchase, wage ceiling, extension, sale and budget');
+
+const r=C.nextCamp(w);
+const ids=new Set();
+for(const [n,list] of Object.entries(NATIONAL_RESERVES)){
+    assert.ok(NATIONS[n]);
+    for(const id of list){assert.ok(!ids.has(id));ids.add(id);}
+}
+const registered=new Set(Object.keys(NATIONS).flatMap(n=>P.roster(w,n).map(p=>p.id)));
+assert.ok([...ids].every(id=>!registered.has('p'+id)));
+for(const n of Object.keys(NATIONS)){
+    const pool=C.candidates(w,n,r),choice=C.suggested(pool);
+    assert.equal(C.issues(pool,choice),'',n);
+    assert.equal(new Set(choice).size,choice.length);
+}
+const pool=C.candidates(w,nation,r),choice=C.suggested(pool);
+assert.deepEqual(['GK','DEF','MID','FWD'].map(pos=>pool.filter(x=>choice.includes(x.p.id)&&x.p.position===pos).length),[3,8,7,5]);
+const outside=pool.find(x=>x.club&&!registered.has(x.p.id)&&!choice.includes(x.p.id)&&x.p.position!=='GK');
+const index=choice.findIndex(id=>pool.find(x=>x.p.id===id).p.position===outside.p.position);
+choice[index]=outside.p.id;
+assert.throws(()=>C.call(w,nation,r,choice.slice(1)));
+C.call(w,nation,r,choice);
+assert.equal(new Set(C.matchList(w,nation,r).map(p=>p.number)).size,23);
+w.health[outside.p.id]={load:20,day:P.day(w,r)-2,until:P.day(w,r)+7,injury:'Ушиб'};
+assert.ok(C.needsCall(w,r));
+assert.throws(()=>C.call(w,nation,r,choice));
+delete w.health[outside.p.id];
+const m=r.fixtures.find(m=>m.a===nation||m.b===nation);
+W.play(w,r,m,{x:1,y:0,goals:[{s:1,p:m.a===nation?outside.p.name:P.roster(w,m.a)[0].name,min:45}]});
+assert.throws(()=>C.call(w,nation,r,choice));
+assert.ok(P.teamSheet(w,nation,r).players.some(p=>p.id===outside.p.id));
+const camp=w.calls[C.campKey(nation,r.week)];
+assert.ok(camp.locked&&camp.players.length===23);
+const restored=WorldStore.parse(JSON.stringify(w),w.year);
+assert.deepEqual(restored.calls,w.calls);
+console.log('PASS all 211 national pools, extra candidates, locked squad, numbers, injuries and archive');
+const v=W.create();
+delete v.staff;delete v.calls;delete v.callExtras;
+v.coach={club,country:'Россия'};
+const old=v.coach;
+W.prepare(v);
+assert.deepEqual(v.coach,old);
+assert.equal(v.staff.career,false);
+C.appoint(v,club,'Россия',true);
+while(v.week<6)W.advance(v);
+assert.ok(C.pending(v));
+assert.ok(v.rounds.some(r=>r.week===7&&r.id==='friendlyN'));
+while(v.week<52)W.advance(v);
+assert.ok(Object.keys(v.calls).length>0);
+const year=W.create(v);
+assert.equal(year.staff.career,true);
+assert.ok(!Object.keys(year.calls).length);
+console.log('PASS legacy season, friendly fixtures, staff and season rollover');

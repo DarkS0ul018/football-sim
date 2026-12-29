@@ -3,7 +3,7 @@ const FootballWorld=(()=>{
     const leagues=[...Object.keys(TOP5_LEAGUES),'rpl','fnl'];
     const europe=['ucl','uel','uecl'];
     const cups={eng:'Кубок Англии',esp:'Кубок Испании',ita:'Кубок Италии',ger:'Кубок Германии',fra:'Кубок Франции',rpl:'Кубок России'};
-    const labels={rpl:'РПЛ',fnl:'Первая лига',unlStay:'Стыки Лиги наций',promotion:'Стыки за место в РПЛ',superru:'Суперкубок России',
+    const labels={friendlyN:'Товарищеские матчи сборных',rpl:'РПЛ',fnl:'Первая лига',unlStay:'Стыки Лиги наций',promotion:'Стыки за место в РПЛ',superru:'Суперкубок России',
         superuefa:'Суперкубок УЕФА',euro:'Чемпионат Европы',worldcup:'Чемпионат мира',copa:'Кубок Америки',
         unl:'Лига наций',inter:'Межконтинентальные стыки',euroQ:'Отбор на Евро'};
     const title=id=>labels[id]||TOP5_LEAGUES[id]?.title||EURO_CUPS[id]?.title||
@@ -118,6 +118,7 @@ const FootballWorld=(()=>{
         }
         if(s.year%4===1)s.routes.UEFA=route(firstRegionalRound('UEFA'));
         WorldPlayers.start(s,prev);
+        WorldCoach.init(s,prev);
         prepare(s);
         return s;
     }
@@ -128,6 +129,7 @@ const FootballWorld=(()=>{
     }
     function play(s,r,m,live){
         if(m.x!=null)return;
+        WorldCoach.lock(s,r,m);
         const teams=[m.a,m.b];
         const sheets=teams.map(n=>WorldPlayers.teamSheet(s,n,r));
         const edge=clamp((sheets[0].power-sheets[1].power)*.037,-1.25,1.25);
@@ -177,6 +179,7 @@ const FootballWorld=(()=>{
             }
             m.winner=(result||m.pens[0]-m.pens[1])>0?m.a:m.b;
         }
+        WorldCoach.result(s,r,m);
     }
     function groups(s,id,pools,legs,dates){
         s.groups[id]=pools.map(empty);
@@ -294,7 +297,7 @@ const FootballWorld=(()=>{
     function finals(s,id,names){
         const count={euro:24,copa:16,worldcup:48}[id];
         if(names.length!==count||new Set(names).size!==count)throw Error('Ошибка отбора · '+title(id));
-        groups(s,id,id==='worldcup'?worldFinalGroups(names):seedGroups(names,count/4),1,[45,46,47]);
+        groups(s,id,id==='worldcup'?worldFinalGroups(names):seedGroups(names,count/4),1,[46,46,47]);
     }
     function nationsLeague(s){
         const g=s.groups.unl;
@@ -325,12 +328,14 @@ const FootballWorld=(()=>{
         s.divisions=[0,4,8,12].flatMap(i=>seedGroups(pool.slice(i,i+4).flat(),i===12?2:4));
     }
     function prepare(s){
+        WorldCoach.init(s);
         if(s.week>=52||s.prepared)return;
         const week=s.week+1;
         s.prepared=true;
         if(!s.phase&&week===44&&s.year%4===3)s.routes.AFC=route(firstRegionalRound('AFC'));
         if(windows.includes(week))for(const c of Object.keys(s.routes))qualifying(s,c,s.phase,true);
         if(week===44&&s.year%4===1)intercontinental(s,s.phase);
+        WorldCoach.makeFriendly(s);
     }
     // Ответные встречи и пары следующего дня создаются после предыдущих результатов.
     function playable(s,r,m){
@@ -352,7 +357,7 @@ const FootballWorld=(()=>{
             if(r.group!=null)sortRows(s.groups[r.id][r.group]);
             if(r.second)second(s,r);
             if(r.id==='unlStay'&&r.ko)promotions(s,r);
-            else if(r.id==='unl'&&r.ko&&week===38)knock(s,'unl',45,winners(r));
+            else if(r.id==='unl'&&r.ko&&week===38)knock(s,'unl',46,winners(r));
             else if(r.ko&&!r.bronze&&!r.regional)knockout(s,r);
         }
         if(windows.includes(week))for(const c of Object.keys(s.routes))qualifying(s,c,s.phase,false);
@@ -387,6 +392,7 @@ const FootballWorld=(()=>{
             const f=nationPlayoffPairs(g,q,id).map(pair=>pair.map(t=>t.name));
             schedule(s,id,48,label(f.length*2),f,{ko:true,neutral:true});
         }
+        WorldCoach.review(s);
         prepare(s);
     }
     function totals(seasons,id=''){
@@ -394,6 +400,7 @@ const FootballWorld=(()=>{
         for(const s of seasons){
             const people=new Map();
             for(const [team,list] of Object.entries(s.rosters))for(const p of list)people.set(team+'|'+p.name,p);
+            for(const [team,list] of Object.entries(s.callExtras||{}))for(const p of list)people.set(team+'|'+p.name,p);
             for(const [team,list] of Object.entries(s.departed||{}))for(const p of list)people.set(team+'|'+p.name,p);
             for(const [k,n] of Object.entries(s.win))if(!id||id===k)titles.set(n,(titles.get(n)||0)+1);
             for(const r of s.rounds)if(!id||id===r.id)for(const m of r.fixtures){

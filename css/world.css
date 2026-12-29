@@ -98,3 +98,47 @@ body:has(#world-dialog[open]) {overflow:hidden}
 .w-prizes article>b,.w-prizes article>strong {display:block;overflow-wrap:anywhere}
 .w-prizes article>strong {margin-top:5px;font-size:.86rem}
 .w-prizes article {min-width:0}
+
+/* Штаб тренера */
+.wo-menu,.wo-pager,.wo-check,.wo-banner,.wo-log,.wo-player-row {display:flex;align-items:center;gap:10px}
+.wo-menu {overflow:auto;padding-bottom:8px;gap:6px;scrollbar-width:thin}
+#world-dialog .wo-menu button {border-radius:24px;white-space:nowrap;font-size:.86rem}
+.wo-check {font-weight:750;padding-top:6px}
+.wo-check input {width:20px;height:20px;accent-color:#58bd90}
+.wo-grid,.wo-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wo-banner,.wo-grid article,.wo-selection {background:var(--surface-2);border:1px solid var(--line);border-radius:15px;padding:14px;margin:10px 0}
+.wo-banner,.wo-pager {justify-content:space-between}
+.wo-banner span {flex:1}
+.wo-grid meter {width:100%;height:16px;margin-top:8px;display:block}
+#world-dialog .wo-notice {border-left:4px solid #e8ad41;background:var(--surface-2);padding:10px;color:var(--text);border-radius:6px}
+.wo-log {padding:8px 0;border-bottom:1px solid var(--line)}
+.wo-log>small {flex:none;min-width:85px}
+.wo-filters {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.wo-filters label {display:grid;gap:4px;font-size:.85rem;font-weight:650;min-width:0}
+.wo-wide {grid-column:span 2}
+#world-dialog .wo-filters select,#world-dialog input:not([type=checkbox],[type=file]) {background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;width:100%;min-width:0;min-height:44px;padding:8px;font-size:1rem}
+#wo-results {scroll-margin-top:78px}
+.wo-pager {padding:10px 0;font-size:.88rem}
+.wo-player-row {padding:12px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.wo-player-row.picked {background:var(--surface-2);border-left:3px solid #61be86}
+.wo-player {flex:1;overflow-wrap:anywhere;min-width:105px}
+#world-dialog .wo-player small,#world-dialog .wo-rating small {margin:3px 0;font-size:.8rem}
+.wo-rating {text-align:center;min-width:35px;font-weight:800;font-size:1.24rem}
+#world-dialog [data-star] {width:44px;padding:0;font-size:22px}
+#world-dialog [data-star][aria-pressed=true] {background:#ffe5a0;color:#342504}
+.wo-selection {position:sticky;top:69px;z-index:1;box-shadow:0 6px 12px #020f2a22}
+#world-dialog .wo-selection .w-actions {margin-bottom:0}
+@media(max-width:650px){
+ .wo-menu {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #world-dialog .wo-menu button {padding:6px 4px;font-size:.81rem}
+ .wo-grid {grid-template-columns:1fr;gap:0}
+ .wo-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #world-dialog .wo-selection .w-actions {gap:4px}
+ #world-dialog .wo-selection button {font-size:.77rem;padding:6px}
+ .wo-selection {top:calc(68px + env(safe-area-inset-top));padding:10px}
+ .wo-player-row {gap:6px}
+ #world-dialog .wo-player-row button {padding:6px;font-size:.8rem}
+ #world-dialog .wo-player-row [data-star] {font-size:21px}
+ .wo-player-row [data-buy] {margin-left:auto}
+}
+@media(max-height:550px){.wo-selection {position:static}}
