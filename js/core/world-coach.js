@@ -63,6 +63,7 @@ const WorldCoach=(()=>{
                 note(s,n,'Назначение · контракт до лета '+a.jobs[role].until);
             }
         }
+        WorldDevelopment.init(s);
         if(career)for(const role of roles)if(!s.coach[role])invite(s,role);
     }
     function leave(s,role,reason){
@@ -114,6 +115,7 @@ const WorldCoach=(()=>{
             leave(s,role,'Переход на другую работу');
             s.coach[role]=o.name;
             P.roster(s,o.name);
+            WorldDevelopment.init(s);
             a.jobs[role]=job(s,role,o.name,s.year+o.term+Number(s.week>=35),o.pay);
             note(s,o.name,'Новый контракт до лета '+a.jobs[role].until);
         }else{
@@ -334,7 +336,7 @@ const WorldCoach=(()=>{
     // Суммы трансферов в миллионах евро. Зарплата — тысячи евро в неделю.
     const wage=p=>p.wage||Math.max(1,Math.round(34*Math.exp((p.rating-80)/6)));
     function payroll(s,n){
-        const spent=s.rosters[n].reduce((sum,p)=>sum+wage(p),0);
+        const spent=s.rosters[n].reduce((sum,p)=>sum+wage(p),WorldDevelopment.payrollDelta(s,n));
         const limit=s.staff.limits[n]??Math.ceil(spent*1.17+Math.max(10,s.money[n]*1.4));
         return {spent,limit};
     }
@@ -344,7 +346,7 @@ const WorldCoach=(()=>{
         const p=s.rosters[from]?.find(p=>p.id===id);
         if(!n||!p||s.week===52||!(buy||sale||renew))return null;
         if(renew){
-            if(p.until>s.year+2)return null;
+            if(p.until>s.year+2||WorldDevelopment.active(s,id))return null;
         }else if(!P.windowOpen(s)||!P.canMove(s,from,to,p))return null;
         const fee=renew?P.extendCost(s,p):P.price(p,s.year);
         const key=type+'-'+p.id;
@@ -356,27 +358,37 @@ const WorldCoach=(()=>{
         const premium=hashString(p.id+n+s.year)*.1;
         const low=currency(fee*(p.until===s.year+1?.86:.93)+fee*premium);
         const high=currency(Math.min(s.money[to],fee*(1.07+premium)));
-        return {p,type,id,key,from,to,fee,want,years,room,low,high,cap,previous:s.staff.talks[key]};
+        const agent=WorldDevelopment.agent(s,p,n,want);
+        return {p,type,id,key,from,to,fee,want,years,room,low,high,cap,agent,previous:s.staff.talks[key]};
     }
-    function negotiate(s,type,id,other,fee,salary,years){
+    function negotiate(s,type,id,other,fee,salary,years,role,bonus){
         const t=terms(s,type,id,other);
         if(!t)return 'Эта сделка уже недоступна.';
         const {p,from,to,key,want,low,high,previous}=t;
         const sale=type==='sell',renew=type==='renew';
+        const D=WorldDevelopment;
+        role??=t.agent.role;
+        bonus=sale?0:bonus??t.agent.bonus;
+        if(!Object.hasOwn(D.roles,role)||!Number.isFinite(bonus)||bonus<0||bonus>100)return 'Проверьте роль и комиссию агента.';
+        bonus=currency(bonus);
+        if(renew&&s.development.people[id]?.request)return 'Агент просит сначала решить вопрос с игровым временем.';
         if(previous?.blocked>when(s))return 'Переговоры приостановлены до следующей недели.';
         if(!Number.isFinite(fee)||fee<.1||fee>1000||(!sale&&(!Number.isInteger(years)||years<1||years>5||
             !Number.isInteger(salary)||salary<1||salary>5000)))return 'Проверьте сумму, зарплату и срок договора.';
         fee=currency(fee);
-        if(!sale&&fee>s.money[to])return 'Сумма превышает бюджет клуба.';
+        if(!sale&&currency(fee+bonus)>s.money[to])return 'Сумма превышает бюджет клуба.';
         if(!sale&&salary>t.room)return 'В зарплатном бюджете осталось '+t.room+' тыс. € в неделю.';
         const minimum=Math.max(1,t.years-1),maximum=Math.min(5,t.years+1);
-        const agree=sale?fee<=high:fee>=low&&salary>=want&&years>=minimum&&years<=maximum;
+        // За меньшую роль агент требует компенсацию. Сильно понижать статус игрок не согласен.
+        const gap=D.share[t.agent.role]-D.share[role];
+        const requested=Math.ceil(want*(1+Math.max(0,gap)*.65));
+        const agree=sale?fee<=high:fee>=low&&gap<=.33&&salary>=requested&&bonus>=t.agent.bonus&&years>=minimum&&years<=maximum;
         if(!agree){
             if((previous?.count||0)>=1){
                 s.staff.talks[key]={blocked:when(s)+1};
                 return 'Соглашение не достигнуто. Повторить переговоры можно через неделю.';
             }
-            s.staff.talks[key]={count:1,fee:sale?high:Math.max(fee,low),salary:Math.max(want,salary||0),years:t.years};
+            s.staff.talks[key]={count:1,fee:sale?high:Math.max(fee,low),salary:Math.max(want,salary||0),years:t.years,role:t.agent.role,bonus:t.agent.bonus};
             return 'Получено встречное предложение. Условия в форме обновлены.';
         }
         s.staff.limits[s.coach.club]=t.cap.limit;
@@ -384,13 +396,15 @@ const WorldCoach=(()=>{
             p.until+=years;s.money[from]=currency(s.money[from]-fee);
         }else P.move(s,from,to,id,false,fee);
         if(!sale){
+            s.money[to]=currency(s.money[to]-bonus);
+            D.profile(s,to,p).role=role;
             p.wage=salary;
             if(!renew)p.until=s.year+years;
         }else delete p.wage;
         delete s.staff.talks[key];
         if(!renew)s.staff.watch=s.staff.watch.filter(q=>q!==id);
         const message=renew?'Контракт продлён до лета '+p.until:sale?'Продан в '+to:'Переход из '+from;
-        note(s,p.name,message+' · '+fee+' млн €');
+        note(s,p.name,message+' · '+fee+' млн €'+(sale?'':' · агент '+bonus+' млн € · '+D.roles[role]+' · '+salary+' тыс. €/нед.'));
         return '✓ '+p.name+' · '+message;
     }
     function scout(s){
@@ -407,5 +421,5 @@ const WorldCoach=(()=>{
     }
     return {init,when,expectations,appoint,invite,leave,respond,result,review,makeFriendly,
         nextCamp,campKey,candidates,suggested,rules,issues,call,needsCall,pending,matchList,lock,
-        salary,scout,wage,payroll,terms,negotiate,passport};
+        salary,stats,scout,wage,payroll,terms,negotiate,passport};
 })();

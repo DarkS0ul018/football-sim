@@ -119,6 +119,7 @@ const FootballWorld=(()=>{
         if(s.year%4===1)s.routes.UEFA=route(firstRegionalRound('UEFA'));
         WorldPlayers.start(s,prev);
         WorldCoach.init(s,prev);
+        WorldDevelopment.init(s,prev);
         prepare(s);
         return s;
     }
@@ -329,6 +330,7 @@ const FootballWorld=(()=>{
     }
     function prepare(s){
         WorldCoach.init(s);
+        WorldDevelopment.init(s);
         if(s.week>=52||s.prepared)return;
         const week=s.week+1;
         s.prepared=true;
@@ -392,6 +394,7 @@ const FootballWorld=(()=>{
             const f=nationPlayoffPairs(g,q,id).map(pair=>pair.map(t=>t.name));
             schedule(s,id,48,label(f.length*2),f,{ko:true,neutral:true});
         }
+        WorldDevelopment.week(s);
         WorldCoach.review(s);
         prepare(s);
     }

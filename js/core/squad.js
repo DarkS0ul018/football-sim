@@ -84,7 +84,7 @@ function compareLineupCandidates(a, b, slot) {
     const [line] = slot;
     const position = p => p.natPos || p.position;
     const goalkeeperFit = p => Number((position(p) === 'GK') === (line === 'GK'));
-    const fit = p => effectiveRating(p, line, slot[2]) + lineupPositionBonus(p, slot);
+    const fit = p => effectiveRating(p, line, slot[2]) + lineupPositionBonus(p, slot) + (position(p) === line ? p.worldPriority || 0 : 0);
     return goalkeeperFit(b) - goalkeeperFit(a)
         || fit(b) - fit(a)
         || Number(position(b) === line) - Number(position(a) === line)

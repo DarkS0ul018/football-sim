@@ -93,7 +93,8 @@ const WorldPlayers=(()=>{
                         const dev=hashString(p.id+s.year);
                         const delta=!p.age?0:p.age<24?Math.floor(dev*2+Math.min(1.8,(minutes[p.id]||0)/1300)):
                             p.age>30+late?-Math.floor(dev*1.6+(p.age-30-late)*.38):dev<.16?1:dev>.88?-1:0;
-                        growth.set(p.id,clamp(p.rating+delta,40,Math.max(96,p.rating)));
+                        const trained=prev.development?.people[p.id]?.growth||0;
+                        growth.set(p.id,clamp(p.rating+(delta>0?Math.max(0,delta-Math.ceil(trained/2)):delta),40,Math.max(96,p.rating)));
                     }
                     p.rating=growth.get(p.id);
                     list.push(p);
@@ -132,9 +133,9 @@ const WorldPlayers=(()=>{
     function canMove(s,from,to,p){
         const src=s.rosters[from],dst=s.rosters[to];
         return !!(src&&dst&&p&&src.includes(p)&&to!==from&&!NATIONS[from]&&!NATIONS[to]&&
-            !s.market.some(t=>t.id===p.id)&&dst.length<34&&src.length>19&&!dst.some(t=>t.name===p.name||t.id===p.id)
+            !s.market.some(t=>t.id===p.id)&&WorldDevelopment.space(s,to)&&!dst.some(t=>t.name===p.name||t.id===p.id)
             &&!(s.departed[to]||[]).some(t=>t.name===p.name)
-            &&src.filter(q=>q.position===p.position).length>({GK:2,DEF:6,MID:5,FWD:3})[p.position]);
+            &&WorldDevelopment.enoughAfterReturn(s,from,p));
     }
     function move(s,from,to,id,free=false,negotiated=null){
         const p=s.rosters[from]?.find(p=>p.id===id);
@@ -152,7 +153,7 @@ const WorldPlayers=(()=>{
     }
     function extend(s,p){
         const n=s.coach.club,cost=extendCost(s,p);
-        if(!s.rosters[n]?.includes(p)||p.until>s.year+2||cost>s.money[n]||s.week===52)throw Error('Продление недоступно');
+        if(WorldDevelopment.active(s,p.id)||!s.rosters[n]?.includes(p)||p.until>s.year+2||cost>s.money[n]||s.week===52)throw Error('Продление недоступно');
         p.until+=p.age>=32?1:3;s.money[n]=round(s.money[n]-cost);
     }
     function offer(s,p){
@@ -182,12 +183,14 @@ const WorldPlayers=(()=>{
     }
     function teamSheet(s,n,r){
         const tactic=plan(s,n);
-        const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r)}));
+        const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r),
+            rating:clamp(p.rating+WorldDevelopment.adjust(s,n,p),1,99)}));
+        for(const p of players)p.priority=WorldDevelopment.priority(s,n,p);
         const pool=players.filter(p=>!p.days&&!p.suspended);
         const xi=[];
         const value=p=>p.rating-(100-p.fitness)*.55;
         for(const [pos] of FORMATIONS[tactic.formation]){
-            const rank=p=>value(p)-(pos===p.position?0:pos==='GK'||p.position==='GK'?70:18);
+            const rank=p=>value(p)-(pos===p.position?-p.priority:pos==='GK'||p.position==='GK'?70:18);
             pool.sort((a,b)=>rank(b)-rank(a));
             if(pool.length)xi.push(pool.shift());
         }
@@ -225,6 +228,7 @@ const WorldPlayers=(()=>{
             for(const p of sheet.players){
                 const row=squad.players[p.number];
                 row.fitness=p.fitness;row.suspended=p.suspended;
+                if(p.priority)row.worldPriority=p.priority;
                 if(p.days)row.injury={matches:Math.ceil(p.days/7),type:p.injury+' · '+p.days+' дн.'};
             }
             squad.lineup=autoLineup(t);
@@ -259,6 +263,7 @@ const WorldPlayers=(()=>{
             const events=m.goals.filter(g=>g[0]===i);
             const length=m.extra?120:90;
             const appeared=report?.[i]||xi.map(p=>({number:p.number,min:length}));
+            WorldDevelopment.record(s,n,players,appeared,diff);
             for(const entry of appeared){
                 const p=players.find(q=>q.number===entry.number);
                 if(!p)continue;
@@ -267,6 +272,7 @@ const WorldPlayers=(()=>{
                 const intensity=(STYLES[tactic.style]?.fatigue||1)*(p.position==='GK'?.37:1);
                 h.load=round(Math.min(67,100-p.fitness+minutes*.34*intensity));
                 h.day=now;
+                if(NATIONS[n])h.international=now;
                 const injury=live?entry.injury:typeof prefs!=='undefined'&&prefs.injuries===false?null:
                     Math.random()<.0065*minutes/90*intensity*(1+(100-p.fitness)/20)?rollInjury():null;
                 if(injury){
@@ -321,5 +327,5 @@ const WorldPlayers=(()=>{
         const eleven=Object.entries({GK:1,DEF:4,MID:3,FWD:3}).flatMap(([pos,n])=>ranked.filter(p=>p.position===pos).slice(0,n));
         return {ranked,eleven};
     }
-    return {offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
+    return {number,offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
 })();

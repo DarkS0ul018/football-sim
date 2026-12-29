@@ -1,10 +1,12 @@
 // Экраны штаба меняют только копию мира через общую транзакцию WorldCentre.
 function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     const C=WorldCoach,P=WorldPlayers,esc=v=>escapeHtml(v);
-    const sections={teams:'Команды',jobs:'Карьера',market:'Поиск',calls:'Вызовы',journal:'Журнал'};
+    const sections={teams:'Команды',jobs:'Карьера',training:'Тренировки',locker:'Раздевалка',market:'Поиск',scouts:'Скауты',loans:'Аренды',calls:'Вызовы',journal:'Журнал'};
     let page='teams',message='',search={},offset=0,rows=[],pendingDeal=null,draft=null;
     const roles={club:'Клуб',country:'Сборная'};
     const nav=(id,text,cls='')=>'<button type="button" class="'+cls+'" data-desk="'+id+'">'+esc(text)+'</button>';
+    const D=WorldDevelopment;
+    const staff=WorldTraining({current,option,pos,nav,updateTeam,notice:text=>{message=text;}});
     const action=(id,label,cls='')=>'<button type="button" data-office="'+id+'" class="'+cls+'">'+esc(label)+'</button>';
     const field=(id,label,value,min,max,step=1)=>'<label>'+label+'<input type="number" id="wo-'+id+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
     const num=id=>Number($('wo-'+id)?.value||0);
@@ -15,7 +17,14 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     function announcements(s){
         const a=s.staff,call=C.pending(s),warning=Object.values(a.jobs).some(j=>j.warnings);
         const item=a.history.find(e=>e.week>=s.week&&/Увольнение|не продлён/.test(e.text));
-        return (call?'<div class="wo-banner"><span><b>'+esc(s.coach.country)+' · нужна заявка</b><small>Выберите состав до первой игры окна.</small></span>'+nav('calls','Вызвать игроков','w-primary')+'</div>':'')+
+        const unhappy=s.coach.club?s.rosters[s.coach.club].filter(p=>{
+            const a=s.development.people[p.id];
+            return a?.mood<50&&!a.promise;
+        }).length:0;
+        const reports=D.scouting(s).filter(q=>q.report&&q.due===s.week).length;
+        return (reports?'<div class="wo-banner"><span>Новые отчёты скаутов · '+reports+'</span>'+nav('scouts','Посмотреть')+'</div>':'')+
+            (unhappy?'<div class="wo-banner"><span>Недовольны игровым временем · '+unhappy+'</span>'+nav('locker','Раздевалка')+'</div>':'')+
+            (call?'<div class="wo-banner"><span><b>'+esc(s.coach.country)+' · нужна заявка</b><small>Выберите состав до первой игры окна.</small></span>'+nav('calls','Вызвать игроков','w-primary')+'</div>':'')+
             (item||warning||a.offers.length?'<div class="wo-banner"><span><b>'+(item?esc(item.name)+' · '+esc(item.text):warning?'Предупреждение руководства':'Предложения о работе · '+a.offers.length)+'</b>'+
             '<small>'+a.offers.map(o=>esc(o.name)+' · осталось '+(o.expires-C.when(s)+1)+' нед.').join(' / ')+'</small></span>'+nav('jobs','Карьера')+'</div>':'');
     }
@@ -69,7 +78,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             '<label class="wo-wide">Поиск по игроку или клубу<input type="search" data-filter="query" placeholder="Имя или клуб" value="'+esc(search.query||'')+'"></label>'+
             options('pos','Позиция',positionNames,search.pos)+options('sort','Сортировка',{rating:'Рейтинг',form:'Оценка',min:'Минуты',age:'Молодые',...(market?{price:'Дешевле',wage:'Зарплата'}:{fitness:'Готовность'})},search.sort)+
             (market?filterNumber('maxAge','Возраст до',55)+filterNumber('minRating','Рейтинг от',99)+filterNumber('fee','До, млн €',1000)+
-                options('status','Условия',{'':'Все игроки',ready:'В бюджете',last:'Контракт истекает',star:'Избранные'},search.status):
+                options('status','Условия',{'':'Все игроки',ready:'В бюджете',loan:'Доступны в аренду',last:'Контракт истекает',star:'Избранные'},search.status):
                 options('status','Выбор',{'':'Все игроки',selected:'Вызваны',reserve:'В резерве',fit:'Без травм'},search.status))+'</div>';
     }
     function searchList(){
@@ -83,6 +92,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             if(q&&!(p.name+' '+(x.n||x.club||'')).toLowerCase().includes(q)||search.pos&&p.position!==search.pos)return false;
             if(market){
                 if(search.maxAge&&(!p.age||p.age>+search.maxAge)||search.minRating&&p.rating<+search.minRating||search.fee&&x.price>+search.fee)return false;
+                if(search.status==='loan'&&(!x.ready||!D.loanTerms(s,x.n,s.coach.club,p)))return false;
                 if(search.status==='star'&&!x.star||search.status==='last'&&p.until>s.year+1||
                     search.status==='ready'&&(!x.ready||x.price>s.money[s.coach.club]))return false;
             }else if(search.status==='selected'&&!draft.ids.includes(p.id)||search.status==='reserve'&&draft.ids.includes(p.id)||search.status==='fit'&&x.days)return false;
@@ -103,7 +113,8 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
                 (market?'<small>'+money(x.price)+' млн € · '+x.wage+' тыс. €/нед. · до '+p.until+'</small>':'')+'</span>';
             return '<div class="wo-player-row'+(picked?' picked':'')+'">'+badge+info+(market?
                 '<button data-star="'+id+'" aria-label="Избранное" aria-pressed="'+x.star+'">'+(x.star?'★':'☆')+'</button>'+
-                (P.windowOpen(s)&&x.ready?'<button data-buy="'+id+'" data-from="'+esc(x.n)+'">Переговоры</button>':'<small>'+(x.ready?'Вне окна':'Недоступен')+'</small>'):
+                '<div class="wd-buttons">'+staff.scoutButton(s,p.id)+staff.loanButton(D.loanTerms(s,x.n,s.coach.club,p),'Аренда')+
+                (P.windowOpen(s)&&x.ready?'<button data-buy="'+id+'" data-from="'+esc(x.n)+'">Переговоры</button>':'<small>'+(x.ready?'Вне окна':'Недоступен')+'</small>')+'</div>':
                 '<button data-pick="'+id+'" aria-pressed="'+picked+'" '+(draft.locked||x.days&&!picked?'disabled':'')+'>'+(picked?'Убрать':'Вызвать')+'</button>')+'</div>';
         }).join('');
     }
@@ -138,6 +149,10 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         if(!t)return '<p>Сделка недоступна.</p>'+action('cancel','Назад');
         const {p,fee,years,want,previous}=t;
         const sale=type==='sell',renew=type==='renew';
+        const agent=t.agent;
+        const agentPanel=sale?'':'<section class="wd-agent"><b>Переговоры с агентом</b><p>Запрос · '+D.roles[agent.role]+' ('+Math.round(D.share[agent.role]*100)+'% минут) · комиссия '+agent.bonus+' млн €. Снижение роли может потребовать повышения зарплаты.</p>'+
+            '<div class="w-actions"><label>Роль в команде<select id="wo-role">'+Object.entries(D.roles).map(([k,v])=>option(k,v+' · '+Math.round(D.share[k]*100)+'%',previous?.role||agent.role)).join('')+'</select></label>'+
+            field('bonus','Агенту, млн €',previous?.bonus??agent.bonus,0,100,.1)+'</div></section>';
         const title=renew?'Продление контракта':sale?'Продажа · '+t.to:'Покупка · '+t.from;
         return '<section class="w-office"><h3>'+esc(title)+'</h3><h3>'+esc(p.name)+' · '+p.rating+'</h3>'+
             '<p>'+pos[p.position]+' · '+(p.age||'—')+' лет · действующий контракт до лета '+p.until+'</p>'+
@@ -146,7 +161,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             (previous?.blocked>C.when(s)?'<p>Вернитесь к переговорам через неделю.</p>':'<div class="w-actions">'+
                 field('fee',renew?'Бонус, млн €':'Цена, млн €',previous?.fee||fee,.1,1000,.1)+
                 (sale?'':field('wage','Тыс. € в неделю',previous?.salary||want,1,5000)+field('term',renew?'Продление, лет':'Срок в годах',previous?.years||years,1,5))+
-                '</div><p>Если условия устроят обе стороны, договор будет подписан сразу.</p>'+action('submit-deal','Предложить условия','w-primary'))+
+                '</div>'+agentPanel+'<p>Если условия устроят обе стороны, договор будет подписан сразу. Комиссия списывается из бюджета клуба.</p>'+action('submit-deal','Предложить условия','w-primary'))+
             ' '+action('cancel','Отмена')+'</section>';
     }
     function market(s){
@@ -170,10 +185,10 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             '<h3>Сборы</h3>'+Object.values(s.calls).map(c=>'<details><summary>'+esc(c.name)+' · неделя '+c.week+' · '+c.players.length+
             (c.auto?' · помощник':'')+'</summary><p>'+esc(c.players.map(p=>p.name).join(' · '))+'</p></details>').join('')+
             '<h3>Все переходы · '+historyList.length+'</h3><p>Новички академий · '+s.news.youth+'　 Завершили карьеру · '+s.news.retired+'</p>'+
-            historyList.map(t=>'<p><b>'+esc(t.name)+'</b> · '+esc(t.from)+' → '+esc(t.to)+' · '+(t.fee?money(t.fee)+' млн €':'свободный агент')+'</p>').join('');
+            historyList.map(t=>'<p><b>'+esc(t.name)+'</b> · '+(t.loan?'Аренда · ':'')+esc(t.from)+' → '+esc(t.to)+' · '+(t.fee?money(t.fee)+' млн €':'свободный агент')+'</p>').join('');
     }
     function render(s,teams){
-        return head(s)+(page==='teams'?teams():page==='jobs'?jobs(s):page==='market'?market(s):page==='calls'?calls(s):journal(s));
+        return head(s)+(Object.hasOwn(staff.screens,page)?staff.render(s,page):page==='teams'?teams():page==='jobs'?jobs(s):page==='market'?market(s):page==='calls'?calls(s):journal(s));
     }
     function reset(){
         page='teams';message='';search={};offset=0;rows=[];pendingDeal=null;draft=null;
@@ -192,6 +207,8 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     async function handle(el){
         const {desk,office:act,buy,sell,extend,from,pick,star}=el.dataset;
         const s=current();
+        if(el.dataset.dev)return staff.handle(el);
+        if(desk==='borrow'){reset();page='market';search.status='loan';navigate();return;}
         if(desk){show(desk);return;}
         if(buy||sell||extend){
             pendingDeal={id:buy||sell||extend,type:buy?'buy':sell?'sell':'renew',other:from};
@@ -222,7 +239,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             const {type,id,other}=pendingDeal;
             const fee=num('fee'),salary=num('wage'),years=num('term');
             await updateTeam(copy=>{
-                message=C.negotiate(copy,type,id,other,fee,salary,years);
+                message=C.negotiate(copy,type,id,other,fee,salary,years,$('wo-role')?.value,num('bonus'));
                 if(message.startsWith('✓'))pendingDeal=null;
             });
             $('world-dialog').scrollTop=0;return;

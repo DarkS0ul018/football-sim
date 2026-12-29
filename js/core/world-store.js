@@ -59,6 +59,7 @@ const WorldStore=(()=>{
                     new Set(c.players.map(p=>p.id)).size!==c.players.length||new Set(c.players.map(p=>p.number)).size!==c.players.length)fail();
             }
         }
+        WorldDevelopment.validate(s,fail);
         return s;
     }
     function parse(text,year){

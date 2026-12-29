@@ -80,7 +80,7 @@ const WorldCentre=(()=>{
                 const message=p.days?p.injury+' · ещё '+p.days+' дн.':p.suspended?'Пропуск игр · '+p.suspended+' · '+W.title(next.id):'Готовность '+p.fitness+'%';
                 return '<div class="w-person"><span class="w-pos">'+pos[p.position]+'</span><span><b>'+escapeHtml(p.name)+'</b>'+
                     '<small>'+(p.age?p.age+' лет · ':'')+escapeHtml(message)+(n===club&&p.until?' · до лета '+p.until+' · '+C.wage(p)+' тыс. €/нед.':'')+'</small></span><strong>'+p.rating+'</strong>'+
-                    (n===club&&p.until<=s.year+2&&s.week<52?'<button data-extend="'+code+'" '+(cost>s.money[n]?'disabled':'')+'>Продлить · '+cost+' млн</button>':'')+'</div>';
+                    (n===club&&!WorldDevelopment.active(s,p.id)&&p.until<=s.year+2&&s.week<52?'<button data-extend="'+code+'" '+(cost>s.money[n]?'disabled':'')+'>Продлить · '+cost+' млн</button>':'')+'</div>';
             };
             return '<section class="w-office"><h3>'+team(n)+'</h3><div class="w-actions">'+selector('formation','Схема',FORMATIONS)+
                 selector('style','Стиль',STYLES)+selector('line','Линия',LINES)+'</div><details><summary>Состав · '+players.length+
@@ -314,7 +314,7 @@ const WorldCentre=(()=>{
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
         task(async()=>{
-            if(el.matches('[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
+            if(el.matches('[data-dev],[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
             if(act==='more'){
                 const offset=dialog.scrollTop;limit+=100;render();dialog.scrollTop=offset;return;
             }

@@ -59,7 +59,7 @@ assert.equal(w.money[club],before);
 const terms=w.staff.talks['buy-'+id];
 assert.match(bid(buyer.n,terms.fee,terms.salary,terms.years),/^✓/);
 assert.equal(buyer.p.wage,terms.salary);
-assert.ok(Math.abs(before-w.money[club]-terms.fee)<.01);
+assert.ok(Math.abs(before-w.money[club]-terms.fee-terms.bonus)<.01);
 assert.ok(!C.terms(w,'buy',id,buyer.n));
 const expiring=w.rosters[club].find(p=>p.until===2027);
 const extension=C.terms(w,'renew',expiring.id);
