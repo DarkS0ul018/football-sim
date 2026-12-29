@@ -61,6 +61,7 @@ const WorldStore=(()=>{
         }
         WorldDevelopment.validate(s,fail);
         WorldClub.validate(s,fail);
+        WorldCabinet.validate(s,fail);
         return s;
     }
     function parse(text,year){

@@ -34,7 +34,7 @@ const WorldCentre=(()=>{
 
             years=(await fetchData('getAllKeys')).reverse();
             active=years.length?await fetchData('get',years[0]):null;
-            desk.reset();expected=WorldStore.stamp(active);
+            desk.reset();cabinet.reset();expected=WorldStore.stamp(active);
             if(active){P.migrate(active);W.prepare(active);}
             shown=active?[active]:[];tab=archive?'archive':'now';filter='';week=undefined;
             if(!active){
@@ -57,6 +57,15 @@ const WorldCentre=(()=>{
     }
     const desk=WorldOffice({current:()=>active,team,button,option,pos,updateTeam,navigate:()=>{
         tab='office';shown=[active];filter='';render();
+    }});
+    const cabinet=WorldCoachRoom({current:()=>active,desk,render,updateTeam,button,team,mark,watch,go:key=>{
+        const i=Number(key.split('-')[0]),r=active.rounds[i];
+        tab='calendar';filter=r.id;week=r.week;shown=[active];render();
+        const target=dialog.querySelector('[data-game="'+key+'"]');
+        if(target){const note=target.nextElementSibling;
+            const details=note?.matches('small')?note.nextElementSibling:note;
+            if(details?.matches('details'))details.open=true;
+            target.scrollIntoView({block:'center'});target.classList.add('cb-target');}
     }});
     function office(){return desk.render(active,teamsView);}
     function teamsView(){
@@ -86,7 +95,7 @@ const WorldCentre=(()=>{
                 selector('style','Стиль',STYLES)+selector('line','Линия',LINES)+'</div><details><summary>Состав · '+players.length+
                 (n===club?'　 Бюджет '+s.money[n]+' млн €':'')+'</summary>'+players.map(row).join('')+'</details></section>';
         });
-        return roles+teams.join('')+'<h3>Сохранение и перенос</h3><p>'+hint+'</p>'+backupButtons();
+        return ((club||country||s.staff.career)?'<div class="cb-intro"><b>'+escapeHtml([club,country].filter(Boolean).join(' · ')||'Свободный тренер')+'</b><button data-cab="open" class="w-primary">В кабинет →</button></div>':'')+roles+teams.join('')+'<h3>Сохранение и перенос</h3><p>'+hint+'</p>'+backupButtons();
     }
     function prizes(s){
         const {ranked,eleven}=P.prizes(s,filter);
@@ -156,7 +165,7 @@ const WorldCentre=(()=>{
             const goals=m.goals?.map(([i,n,a,min])=>`<div>${escapeHtml(String(min))}′ · ${escapeHtml(n)} ${a?'('+escapeHtml(a)+')':''} · ${escapeHtml(i?m.b:m.a)}</div>`).join('');
             const absences=(m.absences||[]).map(([,name,reason,n])=>'<small>'+escapeHtml(name)+' · '+escapeHtml(reason)+' · '+(n>0?n+' дн.':-n+' игр.')+'</small>').join('');
             const note=(m.extra?'Доп. время · ':'')+(m.carry!=null?'По сумме двух матчей · ':'')+(m.pens?'Пенальти '+m.pens.join(':')+' · ':'')+(m.winner?'Победа · '+escapeHtml(m.winner):'');
-            return `<div class="w-fixture">${team(m.a)}${score}${team(m.b)}</div>${note?'<small>'+note+'</small>':''}${goals||absences?'<details><summary>Протокол матча</summary>'+goals+absences+'</details>':''}`;
+            return `<div class="w-fixture" data-game="${s.rounds.indexOf(r)}-${r.fixtures.indexOf(m)}">${team(m.a)}${score}${team(m.b)}</div>${note?'<small>'+note+'</small>':''}${goals||absences?'<details><summary>Протокол матча</summary>'+goals+absences+'</details>':''}`;
         }).join('')}</section>`).join('');
     }
     function table(rows){
@@ -209,7 +218,7 @@ const WorldCentre=(()=>{
     }
     const tabs={now:'Обзор',office:'Штаб',calendar:'Календарь',tables:'Таблицы',players:'Игроки',archive:'Архив'};
     function render(){
-        const buttons=Object.entries(tabs).map(([id,t])=>button(id,t,id===tab?'on':'')).join('');
+        const buttons=Object.entries(tabs).map(([id,t])=>button(id,id==='now'&&WorldCabinet.enabled(active)?'Кабинет':t,id===tab?'on':'')).join('');
         const aggregate=tab==='players'||tab==='archive';
         if(!aggregate&&shown.length>1)shown=[active];
         const s=shown[0];
@@ -220,12 +229,12 @@ const WorldCentre=(()=>{
         const year=shown.length>1?'any':s.year;
         const filters=tab==='now'||tab==='office'?'':`<div class="w-filters"><select aria-label="Сезон" id="w-year">${aggregate&&years.length>1?option('any','Все сезоны',year):''}${years.map(y=>option(y,W.season(y),year)).join('')}</select>
             <select aria-label="Соревнование" id="w-comp">${tab==='tables'?'':option('','Все турниры',filter)}${options}</select></div>`;
-        const content=tab==='office'?office():tab==='now'?overview():tab==='archive'?honours(shown):tab==='calendar'?calendar(s):tab==='tables'?tables(s):players(shown);
+        const content=tab==='office'?office():tab==='now'?cabinet.screen(active,overview):tab==='archive'?honours(shown):tab==='calendar'?calendar(s):tab==='tables'?tables(s):players(shown);
         dialog.innerHTML=heading+`<nav>${buttons}</nav>${filters}<div class="w-content">${content}</div>`;
         dialog.scrollTop=0;
     }
     function reset(){
-        tab='now';filter='';shown=[active];week=undefined;
+        cabinet.reset();tab='now';filter='';shown=[active];week=undefined;
         render();
     }
     function broadcast(id){
@@ -316,6 +325,11 @@ const WorldCentre=(()=>{
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
         task(async()=>{
+            if(el.dataset.cab==='open')return reset();
+            if(el.dataset.cab==='table'){
+                tab='tables';filter=el.dataset.val;week=undefined;shown=[active];return render();
+            }
+            if(el.dataset.cab)return cabinet.handle(el);
             if(el.matches('[data-life],[data-dev],[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
             if(act==='more'){
                 const offset=dialog.scrollTop;limit+=100;render();dialog.scrollTop=offset;return;
@@ -324,6 +338,7 @@ const WorldCentre=(()=>{
             if(act==='backup')return WorldStore.backup();
             if(act==='appoint'){
                 const club=$('w-club').value,country=$('w-country').value,career=$('w-career').checked;
+                cabinet.reset();
                 return updateTeam(s=>{C.appoint(s,club,country,career);C.makeFriendly(s);});
             }
             if(fixture)return broadcast(fixture);
