@@ -666,10 +666,12 @@ class MatchSimulation {
             const diff = this.scoreMargin(side);
             const short = s.onPitch.length < this.sides[opp].onPitch.length;
             const tired = s.onPitch.filter(p => p.fitness < 60).length >= 5;
-            const late = this.minute >= 78, urgent = this.minute >= 82 || diff <= -2;
+            const identity = this.match.world?.managers?.[side];
+            const character = identity && WorldClub.types[identity];
+            const late = this.minute >= (character?.protect ?? 78), urgent = this.minute >= (character?.urgent ?? 82) || diff <= -2;
             const base = coach.base;
             let plan = { ...base, reason: 'возвращается к стартовому плану' };
-            if (diff < 0 && (this.minute >= 60 || (this.minute >= 35 && diff <= -2))) {
+            if (diff < 0 && (this.minute >= (character?.push ?? 60) || (this.minute >= 35 && diff <= -2))) {
                 const push = urgent || tired || short;
                 plan = {
                     style: push ? 'attack' : 'pressing', line: short && !urgent ? 'mid' : 'high',

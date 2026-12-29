@@ -94,7 +94,7 @@ const WorldPlayers=(()=>{
                         const delta=!p.age?0:p.age<24?Math.floor(dev*2+Math.min(1.8,(minutes[p.id]||0)/1300)):
                             p.age>30+late?-Math.floor(dev*1.6+(p.age-30-late)*.38):dev<.16?1:dev>.88?-1:0;
                         const trained=prev.development?.people[p.id]?.growth||0;
-                        growth.set(p.id,clamp(p.rating+(delta>0?Math.max(0,delta-Math.ceil(trained/2)):delta),40,Math.max(96,p.rating)));
+                        growth.set(p.id,clamp(p.rating+(delta>0?Math.max(0,delta-Math.ceil(trained/2)):delta),40,Math.max(p.potential||96,p.rating)));
                     }
                     p.rating=growth.get(p.id);
                     list.push(p);
@@ -137,7 +137,7 @@ const WorldPlayers=(()=>{
             &&!(s.departed[to]||[]).some(t=>t.name===p.name)
             &&WorldDevelopment.enoughAfterReturn(s,from,p));
     }
-    function move(s,from,to,id,free=false,negotiated=null){
+    function move(s,from,to,id,free=false,negotiated=null,loan=false){
         const p=s.rosters[from]?.find(p=>p.id===id);
         if(!windowOpen(s)||!canMove(s,from,to,p))throw Error('Переход недоступен');
         const fee=free&&p.until<=s.year?0:negotiated??price(p,s.year);
@@ -148,13 +148,14 @@ const WorldPlayers=(()=>{
         if(s.rosters[to].some(t=>t.number===p.number))p.number=number(s.rosters[to]);
         p.until=s.year+(p.age>32?2:4);
         s.rosters[to].push(p);
-        s.money[to]=round(s.money[to]-fee);s.money[from]=round(s.money[from]+fee);
+        WorldClub.post(s,to,loan?'Аренда':'Покупка',-fee,p.name);
+        WorldClub.post(s,from,loan?'Аренда':'Продажа',fee,p.name);
         s.market.push({from,to,id,name:p.name,fee,week:s.week+1});
     }
     function extend(s,p){
         const n=s.coach.club,cost=extendCost(s,p);
         if(WorldDevelopment.active(s,p.id)||!s.rosters[n]?.includes(p)||p.until>s.year+2||cost>s.money[n]||s.week===52)throw Error('Продление недоступно');
-        p.until+=p.age>=32?1:3;s.money[n]=round(s.money[n]-cost);
+        p.until+=p.age>=32?1:3;WorldClub.post(s,n,'Продление',-cost,p.name);
     }
     function offer(s,p){
         const club=s.coach.club;
@@ -182,7 +183,7 @@ const WorldPlayers=(()=>{
             suspended:h?.bans?.[r?.id]?.games||0};
     }
     function teamSheet(s,n,r){
-        const tactic=plan(s,n);
+        const tactic=WorldClub.tactic(s,n,r);
         const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r),
             rating:clamp(p.rating+WorldDevelopment.adjust(s,n,p),1,99)}));
         for(const p of players)p.priority=WorldDevelopment.priority(s,n,p);
@@ -214,6 +215,8 @@ const WorldPlayers=(()=>{
     }
     function bind(s,r,match){
         if(WorldCoach.needsCall(s,r)&&[match.team1.name,match.team2.name].includes(s.coach.country))WorldCoach.call(s,s.coach.country,r,[],true);
+        if(match.world)match.world.managers=Object.fromEntries(['team1','team2'].map(k=>[k,
+            managed(s,match[k].name)?null:WorldClub.coach(match[k].name).key]));
         for(const t of [match.team1,match.team2]){
             const sheet=teamSheet(s,t.name,r);
             state.rosters[t.name]=sheet.players.map(p=>({name:p.name,number:p.number,rating:p.rating,
@@ -276,7 +279,7 @@ const WorldPlayers=(()=>{
                 const injury=live?entry.injury:typeof prefs!=='undefined'&&prefs.injuries===false?null:
                     Math.random()<.0065*minutes/90*intensity*(1+(100-p.fitness)/20)?rollInjury():null;
                 if(injury){
-                    h.until=now+Math.max(4,injury.matches*6);h.injury=injury.type;
+                    h.until=now+WorldClub.recovery(s,n,injury.matches*6);h.injury=injury.type;
                     (m.absences??=[]).push([i,p.name,injury.type,h.until-now]);
                 }
                 const red=live?entry.red:Number(Math.random()<.003*minutes/90);
@@ -327,5 +330,5 @@ const WorldPlayers=(()=>{
         const eleven=Object.entries({GK:1,DEF:4,MID:3,FWD:3}).flatMap(([pos,n])=>ranked.filter(p=>p.position===pos).slice(0,n));
         return {ranked,eleven};
     }
-    return {number,offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
+    return {academy,number,offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
 })();

@@ -393,10 +393,10 @@ const WorldCoach=(()=>{
         }
         s.staff.limits[s.coach.club]=t.cap.limit;
         if(renew){
-            p.until+=years;s.money[from]=currency(s.money[from]-fee);
+            p.until+=years;WorldClub.post(s,from,'Продление',-fee,p.name);
         }else P.move(s,from,to,id,false,fee);
         if(!sale){
-            s.money[to]=currency(s.money[to]-bonus);
+            WorldClub.post(s,to,'Агенты',-bonus,p.name);
             D.profile(s,to,p).role=role;
             p.wage=salary;
             if(!renew)p.until=s.year+years;

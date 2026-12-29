@@ -25,7 +25,7 @@ function WorldTraining({current,option,pos,nav,updateTeam,notice}){
         return body+'<div class="wd-cards">'+list.slice().sort((x,y)=>Number(D.young(y))-Number(D.young(x))||all[y.id].progress-all[x.id].progress)
             .map((p,i)=>{
                 const a=all[p.id],mentors=D.young(p)?D.mentors(s,n,p):[];
-                const h=P.condition(s,p),capped=a.growth>=(D.young(p)?2:1)||p.rating>=96;
+                const h=P.condition(s,p),capped=a.growth>=(D.young(p)?2:1)||p.rating>=(p.potential||96);
                 return '<article><div class="wd-head">'+face(p)+'<div><b>'+esc(p.name)+'</b><small>'+D.focuses[a.focus]+years(p)+'</small></div></div>'+
                     '<div class="wd-sub">'+(h.days?'Травма · '+h.days+' дн.':'Готовность '+h.fitness+'%')+' · '+(capped?'Предел сезона':a.progress+' / 100')+' · рост '+mark(a.growth)+'</div>'+
                     (a.last?'<small>За неделю '+mark(a.last)+' к прогрессу</small>':'')+

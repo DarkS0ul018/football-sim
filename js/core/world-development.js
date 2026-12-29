@@ -31,6 +31,7 @@ const WorldDevelopment=(()=>{
         }
         const n=s.coach.club;
         if(n&&s.rosters[n])open(s,n);
+        WorldClub.init(s,previous);
         return s.development;
     }
     function open(s,n){
@@ -134,8 +135,8 @@ const WorldDevelopment=(()=>{
             const rate=young(p)?1.85+talent(p)*1.65:p.age&&p.age<29?.94:.45;
             const practice=a.recent.length?a.recent.reduce((x,m)=>x+m,0)/a.recent.length/90:0;
             const max=young(p)?2:1;
-            if(a.growth>=max||p.rating>=96)continue;
-            a.last=round(rate*(rest?.35:hard?1.32:1)*(extra?1.35:1)*(mentor?1.18:1)*(.64+.75*practice)*(a.mood<45?.82:1));
+            if(a.growth>=max||p.rating>=(p.potential||96))continue;
+            a.last=round(WorldClub.fitnessBonus(s,club)*rate*(rest?.35:hard?1.32:1)*(extra?1.35:1)*(mentor?1.18:1)*(.64+.75*practice)*(a.mood<45?.82:1));
             a.progress=round(a.progress+a.last);
             if(a.progress>=100){
                 a.progress=round(a.progress-100);a.growth++;p.rating++;
@@ -180,9 +181,9 @@ const WorldDevelopment=(()=>{
             const line=s.rosters[q.club].filter(t=>t.position===p.position);
             const delta=p.rating-Math.max(...line.map(t=>t.rating));
             const growth=young(p)?Math.round(1+talent(p)*4+Math.max(0,22-p.age)*.6):p.age>=31?-2:1;
-            const ceiling=clamp(p.rating+growth,40,99);
+            const ceiling=clamp(p.rating+growth,40,p.potential||99);
             const stats=C.stats(s).get(p.id);
-            q.report={n,delta,low:Math.max(40,ceiling-2),high:Math.min(99,ceiling+2),role:expected(s,q.club,p),
+            q.report={n,delta,low:Math.max(40,ceiling-2),high:Math.min(p.potential||99,ceiling+2),role:expected(s,q.club,p),
                 price:P.price(p,s.year),minutes:stats?.min||0,form:stats?.form||0,days:P.condition(s,p).days};
         }
         inform(s,q.club,q.name,'Готов отчёт скаута',true);
@@ -228,7 +229,7 @@ const WorldDevelopment=(()=>{
         for(const n of [from,to])s.staff.limits[n]=C.payroll(s,n).limit;
         l.until=p.until;l.number=p.number;
         l.oldRole=s.development.people[id]?.role||expected(s,from,p);
-        P.move(s,from,to,id,false,l.fee);
+        P.move(s,from,to,id,false,l.fee,true);
         p.until=l.until;p.wage=l.salary+l.retained;
         s.market.at(-1).loan=true;
         s.development.loans.push(l);

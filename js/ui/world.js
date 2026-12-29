@@ -127,13 +127,14 @@ const WorldCentre=(()=>{
         if(!done&&item){
             const {r,m}=item;
             head+=`<h2>${escapeHtml(m.a)} — ${escapeHtml(m.b)}</h2><p>${W.title(r.id)} · ${escapeHtml(r.stage)}</p>${watch(r,m,mine(s,m)?'Подготовить команду':'Смотреть матч')}`;
+            if(mine(s,m))head+='<details class="wc-opponent"><summary>Стиль соперника</summary>'+desk.life.rival(control(s,m.a)?m.b:m.a)+'</details>';
         }else head+=`<h2>${done?'Сезон завершён':s.week===0?'Старт сезона':rounds.length?'Матчи дня сыграны':'Перерыв между турами'}</h2>`;
         head+=done?button('next','Начать сезон '+W.season(s.year+1),'w-primary'):
             (!s.phase&&rounds.some(r=>P.slot(r)===0)?button('day','Завершить первый день','w-primary'):'')+
             button('step','Далее на неделю','w-primary')+button('month','+ 4 недели')+
             (s.coach.club||s.coach.country?button('until','До моей игры'):'')+button('skip','До конца сезона');
         head+='</div>';
-        head+=desk.announcements(s);
+        head+=desk.announcements(s)+desk.life.preview(s);
         if(done)return head+honours(shown);
         head+='<div class="w-actions w-duty">'+button('office','Штаб')+'<span>'+([s.coach.club,s.coach.country].filter(Boolean).map(escapeHtml).join(' · ')||'Наблюдатель · выберите клуб и сборную')+'</span></div>';
         const played=s.rounds.filter(r=>r.week===s.week);
@@ -180,6 +181,7 @@ const WorldCentre=(()=>{
         return `<h3>${list.length>1?'Лидеры всех сезонов':list[0].week===52?'Награды сезона':'Лидеры сезона'}</h3>
             <div class="w-prizes">${card('Бомбардир',data.goals[0])}${card('Ассистент',data.assists[0]?.assists&&data.assists[0])}${card('Гол + пас',data.all[0])}${list.length===1&&data.young?card('До 21 года включительно · '+data.young.age+' г.',data.young):''}</div>
             ${list.length===1?prizes(list[0]):''}${records(list)}
+            ${list.length===1&&!filter?desk.life.history(list[0]):''}
             ${list.length===1&&list[0].staff?.history.length?'<details><summary>Журнал тренера</summary>'+desk.history(list[0])+'</details>':''}
             <h3>Обладатели трофеев</h3>${list.length>1?data.titles.map(([n,count])=>`<div class="w-round">${team(n)}<b>${count}</b></div>`).join(''):''}${medals.join('')||'<p>В этом разделе пока нет вручённых трофеев.</p>'}`;
     }
@@ -314,7 +316,7 @@ const WorldCentre=(()=>{
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
         task(async()=>{
-            if(el.matches('[data-dev],[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
+            if(el.matches('[data-life],[data-dev],[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
             if(act==='more'){
                 const offset=dialog.scrollTop;limit+=100;render();dialog.scrollTop=offset;return;
             }

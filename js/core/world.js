@@ -181,6 +181,7 @@ const FootballWorld=(()=>{
             m.winner=(result||m.pens[0]-m.pens[1])>0?m.a:m.b;
         }
         WorldCoach.result(s,r,m);
+        WorldClub.result(s,r,m);
     }
     function groups(s,id,pools,legs,dates){
         s.groups[id]=pools.map(empty);
@@ -394,6 +395,7 @@ const FootballWorld=(()=>{
             const f=nationPlayoffPairs(g,q,id).map(pair=>pair.map(t=>t.name));
             schedule(s,id,48,label(f.length*2),f,{ko:true,neutral:true});
         }
+        WorldClub.weekly(s);
         WorldDevelopment.week(s);
         WorldCoach.review(s);
         prepare(s);

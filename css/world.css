@@ -176,3 +176,33 @@ body:has(#world-dialog[open]) {overflow:hidden}
  #world-dialog .wd-stats small {font-size:.76rem}
  #world-dialog .wd-plans button {font-size:.83rem;padding:9px}
 }
+
+/* Клуб и события сезона */
+.wo-menu {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.wc-brief,.wc-story {padding:12px 16px;margin:12px 0;background:var(--surface-2);border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.wc-story {border-inline-start:4px solid #65bde3}
+.wc-story.wc-market,.wd-cards .wc-picked {border-inline-start:4px solid #63c798}
+.wc-story.wc-rumour {border-inline-start-color:#daa136}
+.wc-story.wc-press {border-inline-start-color:#ac8cdb}
+.wc-brief .wc-story {margin:6px 0;background:var(--surface)}
+.wc-story b {display:block;margin:4px 0}
+.wc-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;overflow-wrap:anywhere}
+.wc-row>button,.wc-row>b {flex-shrink:0}
+#world-dialog .wc-opponent,#world-dialog .wc-opponent summary {color:#dcf6fc;margin:8px 0 0;padding:0}
+#world-dialog .wc-question .w-actions {align-items:stretch}
+#world-dialog .wc-question button {flex:1 1 190px}
+#world-dialog .wd-cards button[aria-pressed=true] {background:#bbf6ac;color:#10371c}
+.wc-totals b {font-size:clamp(.86rem,1.5vw,1.12rem)}
+.wc-totals>div {overflow-wrap:anywhere}
+@media(max-width:850px){
+ .wo-menu {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ .wo-menu {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #world-dialog .wo-menu button {font-size:.8rem;min-height:40px}
+ #world-dialog .wc-question button {flex-basis:100%}
+ .wc-brief,.wc-story {padding:10px}
+ .wc-row {gap:5px;font-size:.88rem}
+ .wc-row>b {max-width:45%}
+ .wc-hero {background-color:#10293d}
+}

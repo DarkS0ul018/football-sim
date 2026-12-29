@@ -1,12 +1,13 @@
 // Экраны штаба меняют только копию мира через общую транзакцию WorldCentre.
 function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     const C=WorldCoach,P=WorldPlayers,esc=v=>escapeHtml(v);
-    const sections={teams:'Команды',jobs:'Карьера',training:'Тренировки',locker:'Раздевалка',market:'Поиск',scouts:'Скауты',loans:'Аренды',calls:'Вызовы',journal:'Журнал'};
+    const sections={teams:'Команды',jobs:'Карьера',training:'Тренировки',locker:'Раздевалка',market:'Поиск',scouts:'Скауты',loans:'Аренды',academy:'Академия',finance:'Финансы',calls:'Вызовы',press:'Пресса',journal:'Журнал'};
     let page='teams',message='',search={},offset=0,rows=[],pendingDeal=null,draft=null;
     const roles={club:'Клуб',country:'Сборная'};
     const nav=(id,text,cls='')=>'<button type="button" class="'+cls+'" data-desk="'+id+'">'+esc(text)+'</button>';
     const D=WorldDevelopment;
     const staff=WorldTraining({current,option,pos,nav,updateTeam,notice:text=>{message=text;}});
+    const life=WorldClubDesk({current,nav,pos,updateTeam,navigate,notice:text=>{message=text;}});
     const action=(id,label,cls='')=>'<button type="button" data-office="'+id+'" class="'+cls+'">'+esc(label)+'</button>';
     const field=(id,label,value,min,max,step=1)=>'<label>'+label+'<input type="number" id="wo-'+id+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
     const num=id=>Number($('wo-'+id)?.value||0);
@@ -181,17 +182,17 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     }
     function journal(s){
         const historyList=s.market.slice().reverse().sort((a,b)=>Number([b.from,b.to].includes(s.coach.club))-Number([a.from,a.to].includes(s.coach.club)));
-        return '<h3>События сезона</h3>'+(history(s)||'<p>Здесь появятся предложения, оценки руководства и заключённые сделки.</p>')+
+        return nav('news','Лента новостей')+'<h3>События сезона</h3>'+(history(s)||'<p>Здесь появятся предложения, оценки руководства и заключённые сделки.</p>')+
             '<h3>Сборы</h3>'+Object.values(s.calls).map(c=>'<details><summary>'+esc(c.name)+' · неделя '+c.week+' · '+c.players.length+
             (c.auto?' · помощник':'')+'</summary><p>'+esc(c.players.map(p=>p.name).join(' · '))+'</p></details>').join('')+
             '<h3>Все переходы · '+historyList.length+'</h3><p>Новички академий · '+s.news.youth+'　 Завершили карьеру · '+s.news.retired+'</p>'+
             historyList.map(t=>'<p><b>'+esc(t.name)+'</b> · '+(t.loan?'Аренда · ':'')+esc(t.from)+' → '+esc(t.to)+' · '+(t.fee?money(t.fee)+' млн €':'свободный агент')+'</p>').join('');
     }
     function render(s,teams){
-        return head(s)+(Object.hasOwn(staff.screens,page)?staff.render(s,page):page==='teams'?teams():page==='jobs'?jobs(s):page==='market'?market(s):page==='calls'?calls(s):journal(s));
+        return head(s)+(Object.hasOwn(life.pages,page)?life.render(s,page):Object.hasOwn(staff.screens,page)?staff.render(s,page):page==='teams'?teams():page==='jobs'?jobs(s):page==='market'?market(s):page==='calls'?calls(s):journal(s));
     }
     function reset(){
-        page='teams';message='';search={};offset=0;rows=[];pendingDeal=null;draft=null;
+        life.reset();page='teams';message='';search={};offset=0;rows=[];pendingDeal=null;draft=null;
     }
     function show(section){
         reset();page=section;navigate();
@@ -207,6 +208,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     async function handle(el){
         const {desk,office:act,buy,sell,extend,from,pick,star}=el.dataset;
         const s=current();
+        if(el.dataset.life)return life.handle(el);
         if(el.dataset.dev)return staff.handle(el);
         if(desk==='borrow'){reset();page='market';search.status='loan';navigate();return;}
         if(desk){show(desk);return;}
@@ -263,5 +265,5 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         }
         show('jobs');
     }
-    return {render,reset,show,filter,handle,compact,history,announcements};
+    return {life,render,reset,show,filter,handle,compact,history,announcements};
 }
