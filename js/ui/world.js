@@ -254,6 +254,23 @@ const WorldCentre=(()=>{
         P.bind(active,r,match);
         openMatch(match);
     }
+    async function savePlan(match,t){
+        const {year,rev,i,j}=match.world;
+        if(active.year!==year||active.revision!==rev||writing)throw Error('Календарь изменился. Откройте кабинет заново.');
+        const s=structuredClone(active),r=s.rounds[i],m=r.fixtures[j];
+        if(!W.playable(s,r,m))throw Error('Этот матч уже недоступен');
+        m.prep=P.draft(s,r,m,t);
+        writing=persist(s);
+        try{await writing;match.world.rev=s.revision;}finally{writing=null;}
+    }
+    function recent(name){
+        const matches=[];
+        for(const r of active.rounds)for(const m of r.fixtures)if(m.x!=null&&(m.a===name||m.b===name)){
+            const home=m.a===name;
+            matches.push({day:P.day(active,r),opponent:home?m.b:m.a,goals:home?m.x:m.y,against:home?m.y:m.x});
+        }
+        return matches.sort((a,b)=>b.day-a.day).slice(0,5);
+    }
     function finish(match,btn){
         btn.textContent='Сохранение…';
         btn.disabled=true;
@@ -381,5 +398,5 @@ const WorldCentre=(()=>{
     dialog.oncancel=e=>{if(busy)e.preventDefault();};
     $('world-open').onclick=()=>open();
     $('world-archive').onclick=()=>open(true);
-    return {finish,back,get busy(){return busy||!!writing;}};
+    return {finish,back,recent,savePlan,get busy(){return busy||!!writing;}};
 })();

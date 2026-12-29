@@ -538,7 +538,7 @@ class MatchSimulation {
             const [pos, sx, sy] = slots[i];
             const x = mirror ? 100 - sx : sx;
             const y = mirror ? 100 - sy : sy;
-            onPitch.push({ ...p, position: pos, teamId: team.id, side, yellow: 0, x, y, baseX: x, baseY: y });
+            onPitch.push({ ...p, order:squad.orders?.[num], position: pos, teamId: team.id, side, yellow: 0, x, y, baseX: x, baseY: y });
         });
         const inLineup = new Set(squad.lineup);
         const bench = players.filter(p => isAvailable(p) && !inLineup.has(p.number))
@@ -1741,7 +1741,7 @@ class MatchSimulation {
         const creators = field.filter(p => p.position !== 'DEF');
         const passing = creators.length ? creators.reduce((n, p) => n + tendency(p, 'through'), 0) / creators.length : 1;
         const weights = {
-            dribble: dribble * (pattern.dribble || 1) * (role === 'inverted' ? 1.65 : 1) * clamp(1 + speed * 0.055, 0.6, 1.65),
+            dribble: dribble * (runner.order==='take'?1.65:runner.order==='create'?.7:1) * (pattern.dribble || 1) * (role === 'inverted' ? 1.65 : 1) * clamp(1 + speed * 0.055, 0.6, 1.65),
             'one-on-one': deep && runner.position !== 'DEF' ? (counter ? 2 : 0.55)
                 * (defense.line === 'high' ? 1.55 : defense.line === 'low' ? 0.45 : 1)
                 * clamp(1 + speed * 0.065, 0.5, 1.8) : 0,
@@ -1929,12 +1929,12 @@ class MatchSimulation {
     keeperRace(side,from,to,passer,runner,run) {
         const opp=otherSide(side), gk=this.goalkeeper(opp);
         if (gk.number==null || run?.offside || to.r<77 || to.r<=from.r+6) return null;
-        const sweeper=this.roleOf(gk)==='sweeper';
+        const sweeper=gk.order==='rush'||(gk.order!=='stay'&&this.roleOf(gk)==='sweeper');
         const high=this.sides[opp].line==='high';
         const start={r:high ? (sweeper?87:91) : sweeper?93:96,y:50+(from.y-50)*.22};
         const skill=skillEdge(gk,'out')+(effRating(gk)-78)*.35;
         const speed=clamp(6.7+skill*.084-(100-gk.fitness)*.016,4.6,8.5);
-        const delay=clamp(.36-skill*.009-(sweeper ? .09 : 0),.14,.55);
+        const delay=clamp(.36+(gk.order==='stay'?.14:0)-skill*.009-(sweeper ? .09 : 0),.14,.55);
         const distance=(a,b)=>Math.hypot((a.r-b.r)*1.05,(a.y-b.y)*.68);
         const flight=distance(from,to)/clamp(17+skillEdge(passer,'pas')*.18,13,22);
         const sprint=clamp(7.1+skillEdge(runner,'pac')*.12-(100-runner.fitness)*.014,5,9);
@@ -2213,7 +2213,7 @@ class MatchSimulation {
             const reads=skillEdge(back,'tck')*.06+(effRating(back)-78)*.025;
             const partner=decisions[0];
             const press=(this.roleOf(back)==='stopper' ? .8 : 0)+(opp.style==='pressing' ? .6 : 0)
-                + (time*.73-eta(back)) + reads;
+                + (time*.73-eta(back)) + reads + (back.order==='press'?1.15:back.order==='cover'?-1.35:0);
             const follows=dist(initial,mark)<dist(initial,at)+1.5 && (!nearest.decoy || reads<.5);
             let action,target;
             if (!partner && press>1) {
@@ -2439,7 +2439,7 @@ class MatchSimulation {
             : p.position === 'MID' ? (advanced ? 4.5 : 2.9) : wide ? 3.8 : 2.45;
         const preferred = this.sides[p.side].attackFocus.creator === p.number ? 3.2 : 1;
         const link=isRealistic()?clamp(1+(footballProfile(p).creation-p.rating)*.028,.72,1.35):1;
-        return position * link * (ROLE_FX.assist[this.roleOf(p)] || 1)
+        return position * link * (p.order==='create'?1.6:p.order==='cover'?.6:1) * (ROLE_FX.assist[this.roleOf(p)] || 1)
             * clamp(Math.exp((effRating(p) - 78) * 0.052 + skillEdge(p, 'pas') * 0.07), 0.25, 3.4) * preferred;
     }
 
@@ -2510,7 +2510,7 @@ class MatchSimulation {
             const preferred = !setPiece && focus === p.number ? 3.2 : 1;
             const ability = clamp(Math.exp((effRating(p) - 78) * 0.043 + skillEdge(p, skill) * 0.042), 0.2, 3.2);
             const arrival=setPiece?1:this.arrivalWeight(side,p,at,lane,counter);
-            return weight * lateral * run * arrival * zoneRole * preferred * ability * free * (long && !setPiece ? tendency(p, 'distance') : 1);
+            return weight * lateral * run * arrival * (p.order==='finish'?1.55:p.order==='cover'?.35:p.order==='create'?.78:1) * zoneRole * preferred * ability * free * (long && !setPiece ? tendency(p, 'distance') : 1);
         });
     }
 
@@ -2520,7 +2520,7 @@ class MatchSimulation {
             // Высокий отбор доступен форварду, у своих ворот встречает ближняя линия.
             const weight = p.position === 'FWD' && at.r > 71 ? .025 :
                 ({ GK: 0.32, DEF: 3.6, MID: 2, FWD: 0.75 })[p.position];
-            return weight * clamp(1 - Math.abs(p.baseY - at.y) / 94, 0.36, 1)
+            return weight * (p.order==='press'?1.5:p.order==='cover'?.67:1) * clamp(1 - Math.abs(p.baseY - at.y) / 94, 0.36, 1)
                 * clamp(1 + skillEdge(p, 'tck') * 0.045, 0.65, 1.4);
         });
     }

@@ -57,6 +57,7 @@ function openTactics(match, team = humanTeams().find(t => match.involves(t))) {
 
     $('tactics-formation').innerHTML = Object.keys(FORMATIONS).map(f => `<option value="${f}">${f}</option>`).join('');
     $('tactics-roles-card').open = !hasHumans();
+    WorldPrep.open(match,team,opp);
     renderTactics();
     showScreen('tactics');
 }
@@ -178,6 +179,7 @@ function renderTactics() {
 
     document.querySelectorAll('#screen-tactics .tactics-player').forEach(el => el.onclick = () => onTacticsClick(el.dataset.key));
     renderRolesCard(squad, byNum, slots);
+    WorldPrep.render(squad,byNum,slots,profile);
 }
 
 function onTacticsClick(key) {
@@ -231,9 +233,10 @@ function initTacticsScreen() {
         renderTactics();
     };
     $('btn-tactics-back').onclick = () => { if(tacticsMatch?.world)return WorldCentre.back(); if(state.settings.quickMatch)return openFriendly(); saveGame(); openDashboard(); };
-    $('btn-tactics-play').onclick = () => {
+    $('btn-tactics-play').onclick = async () => {
         const squad = getSquad(tacticsTeam);
         if (squad.lineup.filter(n => n !== null).length < 11) { notify('⚠️ В стартовом составе должно быть 11 игроков'); return; }
+        if(tacticsMatch.world&&!(await WorldPrep.save()))return;
         saveGame();
         // Дерби «Вдвоём»: теперь тактику настраивает второй игрок
         const next = tacticsQueue.shift();

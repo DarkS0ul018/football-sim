@@ -182,21 +182,60 @@ const WorldPlayers=(()=>{
         return {fitness:Math.round(100-load),days,injury:days?h.injury:null,
             suspended:h?.bans?.[r?.id]?.games||0};
     }
+    // План привязан к этой паре и к личным идентификаторам, номера могут перейти новичку.
+    function matchPlan(s,r,n){
+        if(!r||!managed(s,n))return;
+        return r.fixtures.find(m=>m.x==null&&m.prep?.team===n&&(m.a===n||m.b===n))?.prep;
+    }
+    function validPlan(m,d){
+        return !!d&&[m.a,m.b].includes(d.team)&&Object.hasOwn(FORMATIONS,d.formation)&&
+            FORMATIONS[d.formation].length===11&&Object.hasOwn(STYLES,d.style)&&Object.hasOwn(LINES,d.line)&&
+            Array.isArray(d.xi)&&d.xi.length===11&&new Set(d.xi.map(q=>q?.id)).size===11&&
+            d.xi.every((q,i)=>typeof q?.id==='string'&&(!q.role||Object.hasOwn(rolesFor(FORMATIONS[d.formation][i][0]),q.role))&&
+                (!q.order||['stay','rush','cover','press','take','create','finish'].includes(q.order)))&&
+            [d.attackFocus,d.setPieces].every(o=>o&&typeof o==='object'&&Object.values(o).every(id=>d.xi.some(p=>p.id===id)));
+    }
+    function draft(s,r,m,t){
+        const squad=getSquad(t),{formation,style,line}=squad;
+        const players=WorldCoach.matchList(s,t.name,r);
+        const id=num=>players.find(p=>p.number===num)?.id;
+        const xi=squad.lineup.map((num,i)=>{
+            const role=squad.roles?.[num];
+            return {id:id(num),role:Object.hasOwn(rolesFor(FORMATIONS[formation][i][0]),role)?role:null,order:squad.orders?.[num]};
+        });
+        const map=(obj,keys)=>Object.fromEntries(keys.filter(k=>obj?.[k]!=null&&squad.lineup.includes(obj[k])).map(k=>[k,id(obj[k])]));
+        const d={team:t.name,formation,style,line,xi,captain:id(squad.captain),
+            attackFocus:map(squad.attackFocus,['creator','finisher']),setPieces:map(squad.setPieces,['direct','delivery','corner','penalty'])};
+        if(!managed(s,t.name)||!validPlan(m,d)||xi.some(q=>{const p=players.find(p=>p.id===q.id);
+            const c=condition(s,p,r);return c.days||c.suspended;}))throw Error('Проверьте доступность игроков в стартовом составе');
+        return d;
+    }
     function teamSheet(s,n,r){
-        const tactic=WorldClub.tactic(s,n,r);
+        const d=matchPlan(s,r,n);
+        const tactic=d?{formation:d.formation,style:d.style,line:d.line}:WorldClub.tactic(s,n,r);
         const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r),
             rating:clamp(p.rating+WorldDevelopment.adjust(s,n,p),1,99)}));
         for(const p of players)p.priority=WorldDevelopment.priority(s,n,p);
         const pool=players.filter(p=>!p.days&&!p.suspended);
         const xi=[];
         const value=p=>p.rating-(100-p.fitness)*.55;
-        for(const [pos] of FORMATIONS[tactic.formation]){
+        const chosen=d?.xi.map(q=>pool.find(p=>p.id===q.id));
+        const retained=new Set(chosen?.filter(Boolean));
+        for(const [i,[pos]] of FORMATIONS[tactic.formation].entries()){
+            const pick=chosen?.[i];
+            if(pick){
+                const q=d.xi[i];
+                pick.order=q.order;pick.role=q.role;pick.slot=pos;
+                pick.focusGoal=d.attackFocus.finisher===q.id;
+                pick.focusAssist=d.attackFocus.creator===q.id;
+                xi.push(pick);pool.splice(pool.indexOf(pick),1);continue;
+            }
             const rank=p=>value(p)-(pos===p.position?-p.priority:pos==='GK'||p.position==='GK'?70:18);
-            pool.sort((a,b)=>rank(b)-rank(a));
+            pool.sort((a,b)=>Number(retained.has(a))-Number(retained.has(b))||rank(b)-rank(a));
             if(pool.length)xi.push(pool.shift());
         }
         const avg=xi.reduce((a,p)=>a+p.rating-(100-p.fitness)*.24,0)/11;
-        return {tactic,players,xi,power:ratingOf(n)*.53+avg*.47};
+        return {tactic,players,xi,d,power:ratingOf(n)*.53+avg*.47};
     }
     function rotations(sheet,length){
         const slots=sheet.xi.map(p=>({p,start:0,end:length}));
@@ -235,6 +274,15 @@ const WorldPlayers=(()=>{
                 if(p.days)row.injury={matches:Math.ceil(p.days/7),type:p.injury+' · '+p.days+' дн.'};
             }
             squad.lineup=autoLineup(t);
+            const d=sheet.d;
+            if(d&&sheet.xi.length===11){
+                const num=id=>sheet.xi.find(p=>p.id===id)?.number;
+                squad.lineup=sheet.xi.map(p=>p.number);
+                squad.captain=num(d.captain);
+                for(const key of ['roles','orders'])squad[key]=Object.fromEntries(sheet.xi.map(p=>[p.number,p[key.slice(0,-1)]]));
+                for(const [key,allowed] of [['attackFocus',['creator','finisher']],['setPieces',['direct','delivery','corner','penalty']]])
+                    squad[key]=Object.fromEntries(allowed.map(k=>[k,num(d[key][k])]).filter(([,v])=>v!=null));
+            }
         }
     }
     function report(sim){
@@ -330,5 +378,5 @@ const WorldPlayers=(()=>{
         const eleven=Object.entries({GK:1,DEF:4,MID:3,FWD:3}).flatMap(([pos,n])=>ranked.filter(p=>p.position===pos).slice(0,n));
         return {ranked,eleven};
     }
-    return {academy,number,offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
+    return {draft,validPlan,academy,number,offer,rotations,start,migrate,slot,day,clubs,managed,plan,roster,teamSheet,condition,bind,report,record,prizes,windowOpen,price,canMove,move,extend,extendCost,transferDay};
 })();

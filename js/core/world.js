@@ -124,7 +124,12 @@ const FootballWorld=(()=>{
         return s;
     }
     function choose(list,key){
-        const weight=p=>Math.exp((p.rating-80)/8)*(key==='goal'?{FWD:6,MID:3,DEF:1}:{FWD:3,MID:5,DEF:2})[p.position];
+        const weight=p=>{
+            const goal=key==='goal',focus=goal?p.focusGoal:p.focusAssist;
+            const order=p.order=== (goal?'finish':'create')?1.55:p.order==='cover'?.48:p.order==='take'?1.08:1;
+            const role=p.role?(ROLE_FX[goal?'open':'assist'][p.role]||1):1;
+            return Math.exp((p.rating-80)/8)*(goal?{FWD:6,MID:3,DEF:1}:{FWD:3,MID:5,DEF:2})[p.slot||p.position]*order*role*(focus?1.8:1);
+        };
         let r=Math.random()*list.reduce((v,p)=>v+weight(p),0);
         return list.find(p=>(r-=weight(p))<=0)||list.at(-1);
     }
@@ -159,12 +164,13 @@ const FootballWorld=(()=>{
             for(let j=0;j<(i?m.y:m.x);j++){
                 const extra=m.regular&&j>=m.regular[i];
                 const minute=(extra?91:1)+Math.floor(Math.random()*(extra?30:90));
-                const players=slots.filter(e=>e.start<minute&&e.end>=minute&&e.p.position!=='GK').map(e=>e.p);
+                const players=slots.filter(e=>e.start<minute&&e.end>=minute&&(e.p.slot||e.p.position)!=='GK').map(e=>e.p);
                 const scorer=choose(players,'goal');
                 const assist=Math.random()<.73?choose(players.filter(p=>p!==scorer),'assist'):null;
                 m.goals.push([i,scorer.name,assist?.name||null,minute]);
             }
         }
+        delete m.prep;
         m.goals.sort((a,b)=>a[3]-b[3]);
         WorldPlayers.record(s,r,m,sheets,live?.report,report);
         if(r.regGroup!=null)credit(s.routes[r.id].tables[r.regGroup],m);

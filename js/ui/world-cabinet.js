@@ -55,7 +55,7 @@ function WorldCoachRoom({current,desk,updateTeam,render,watch,button,team,mark,g
             (f.m.carry!=null?'<small>По итогам первой встречи · '+(f.m.carry>0?'+':'')+f.m.carry+'</small>':'')+
             '<details class="wc-opponent"><summary>План соперника</summary>'+desk.life.rival(f.other)+'</details>':
             '<h2>'+(c?'Перерыв в календаре':'Выбор команды')+'</h2><p>'+(c?'Новые пары появятся после расчёта предыдущих матчей.':'Посмотрите предложения о работе или выберите свободное управление.')+'</p>';
-        const primary=canPlay?watch(f.r,f.m,'Подготовить команду'):otherLive?action('role','К ближайшему матчу',s.coach.club===c?.n?s.coach.country:s.coach.club):
+        const primary=canPlay?watch(f.r,f.m,f.m.prep?.team===c.n?'Открыть план матча':'Подготовить команду'):otherLive?action('role','К ближайшему матчу',s.coach.club===c?.n?s.coach.country:s.coach.club):
             c?button('until','До моей игры','w-primary'):link('jobs','Предложения','w-primary');
         const mid=!s.phase&&s.rounds.some(r=>r.week===s.week+1&&P.slot(r)===0&&r.fixtures.some(m=>m.x==null));
         return '<div class="w-hero cb-game"><small>'+(f?'Ближайший матч':'Текущая неделя')+'</small>'+inner+

@@ -41,6 +41,7 @@ const WorldStore=(()=>{
             if(!/^[a-zA-Z0-9-]+$/.test(r.id)||!Number.isInteger(r.week)||r.week<1||r.week>52||
                 typeof r.stage!=='string'||!Array.isArray(r.fixtures))fail();
             for(const m of r.fixtures){
+                if(m.prep&&!WorldPlayers.validPlan(m,m.prep))fail();
                 if(typeof m.a!=='string'||typeof m.b!=='string'||m.a===m.b||m.x!=null&&
                     (!Number.isInteger(m.x)||!Number.isInteger(m.y)||!Array.isArray(m.goals)||m.goals.length!==m.x+m.y))fail();
             }

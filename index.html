@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="css/device.css">
     <link rel="stylesheet" href="css/world.css">
     <link rel="stylesheet" href="css/world-cabinet.css">
+    <link rel="stylesheet" href="css/world-prep.css">
 </head>
 <body class="entry-pending">
     <canvas id="confetti-canvas"></canvas>
@@ -516,6 +517,9 @@
                 <p class="subtitle" id="tactics-opponent"></p>
             </div>
 
+            <nav id="wp-nav" aria-label="Подготовка к матчу"></nav>
+            <div id="wp-report"></div>
+            <div id="wp-orders" class="card"></div>
             <div class="coach-layout">
             <div class="coach-board">
                 <div class="coach-heading">
@@ -569,6 +573,7 @@
 
             <div class="tactics-actions">
                 <button id="btn-tactics-back" class="btn-secondary">← Назад</button>
+                <button id="wp-save" class="btn-secondary" title="Сохранить план и вернуться в кабинет">Сохранить</button>
                 <button id="btn-tactics-play" class="btn-primary">
                     <span class="btn-text">На поле</span>
                     <span class="btn-icon">→</span>
@@ -1015,7 +1020,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=60" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=61" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -1027,7 +1032,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=60" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=61" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>
@@ -1191,6 +1196,7 @@
     <script src="js/ui/cup.js"></script>
     <script src="js/ui/news.js"></script>
     <script src="js/ui/tactics.js"></script>
+    <script src="js/ui/world-prep.js"></script>
     <script src="js/ui/friendly.js"></script>
     <script src="js/ui/world-development.js"></script>
     <script src="js/ui/world-club.js"></script>
