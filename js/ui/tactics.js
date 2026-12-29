@@ -230,7 +230,7 @@ function initTacticsScreen() {
         tacticsSelection = null;
         renderTactics();
     };
-    $('btn-tactics-back').onclick = () => { if(state.settings.quickMatch)return openFriendly(); saveGame(); openDashboard(); };
+    $('btn-tactics-back').onclick = () => { if(tacticsMatch?.world)return WorldCentre.back(); if(state.settings.quickMatch)return openFriendly(); saveGame(); openDashboard(); };
     $('btn-tactics-play').onclick = () => {
         const squad = getSquad(tacticsTeam);
         if (squad.lineup.filter(n => n !== null).length < 11) { notify('⚠️ В стартовом составе должно быть 11 игроков'); return; }

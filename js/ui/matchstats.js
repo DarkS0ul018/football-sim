@@ -92,7 +92,7 @@ function renderMatchOutcome(match) {
     box.innerHTML = `<div class="outcome-brand">${outcomeBrandHtml(brand)}</div>
         <h2 id="match-summary-title">${match.legs === 2 ? 'Итог двух матчей' : 'Итог матча'}</h2>
         <div class="outcome-match match-summary-score"><span>${teamLabel(match.team1)}</span><b>${t1}:${t2}</b><span>${teamLabel(match.team2)}</span></div>
-        <p>${match.winner ? 'Победитель · ' + escapeHtml(match.winner.name) : 'Ничья'}${penalties}</p>
+        <p>${match.winner ? (match.world?.carry!=null?'По сумме двух встреч · ':'Победитель · ') + escapeHtml(match.winner.name) : 'Ничья'}${penalties}</p>
         ${matchOutcomeNumbers(match)}
         <button type="button" class="btn-secondary match-summary-report">${icon('chart')} Протокол и повторы</button>`;
     box.querySelector('button').onclick = () => openMatchReport(match);

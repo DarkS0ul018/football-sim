@@ -457,7 +457,8 @@ class MatchSimulation {
         this.events = [];
         this.newEvents = []; // события текущей минуты (есть и до первого шага — для смены тактики в паузе)
         // Доп. время возможно только в решающей игре плей-офф
-        this.allowExtraTime = match.stage === 'playoff' && (match.legs === 1 || leg === 2)
+        this.allowExtraTime = match.world ? match.world.ko && (match.world.id!=='copa'||match.world.stage==='Финал')
+            : match.stage === 'playoff' && (match.legs === 1 || leg === 2)
             && !(state.settings.teamType === 'copa' && !state.settings.stageOnly && !match.isFinal);
         this.stats = {
             possession: { team1: 50, team2: 50 },
@@ -3267,6 +3268,7 @@ class MatchSimulation {
 
     aggregateTied() {
         const m = this.match;
+        if(m.world)return this.score.t1+(m.world.carry||0)===this.score.t2;
         if (m.legs === 2) return m.leg1.t1 + this.score.t1 === m.leg1.t2 + this.score.t2;
         return this.score.t1 === this.score.t2;
     }
@@ -3332,11 +3334,16 @@ class MatchSimulation {
 // ----- Результат, победитель -----
 function needsShootout(m) {
     const agg = m.aggregateScore;
+    if(m.world)return m.world.ko&&agg.t1+(m.world.carry||0)===agg.t2;
     return m.stage === 'playoff' && agg.t1 === agg.t2;
 }
 
 function winnerByScore(m) {
     const agg = m.aggregateScore;
+    if(m.world?.carry){
+        const margin=agg.t1-agg.t2+m.world.carry;
+        return margin>0?m.team1:margin<0?m.team2:null;
+    }
     return agg.t1 > agg.t2 ? m.team1 : (agg.t2 > agg.t1 ? m.team2 : null);
 }
 

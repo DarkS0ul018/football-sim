@@ -129,7 +129,7 @@ async function confirmMatchExit() {
         return false;
     }
     if (state.settings.quickMatch) {
-        return await askConfirm('Завершить быстрый матч без сохранения?', {ok:'Выйти',cancel:'Остаться',danger:true});
+        return await askConfirm(state.activeMatch?.world?'Выйти без сохранения матча? В календаре его можно будет начать заново.':'Завершить быстрый матч без сохранения?', {ok:'Выйти',cancel:'Остаться',danger:true});
     }
     if (!restartSlotId) {
         notify('Не удалось сохранить турнир перед матчем. Доиграйте матч, чтобы не потерять прогресс.');
@@ -540,6 +540,10 @@ function updateScoreboard(m) {
     setText('score-2', score.t2);
     const info = $('sb-legs');
     const parts = [];
+    if(m.world?.first){
+        const [a,b]=m.world.first;
+        parts.push(`<span>По сумме <b>${a+score.t1}:${b+score.t2}</b></span>`);
+    }
     if (m.legs === 2 && leg === 2) {
         const agg = m.aggregateScore;
         parts.push(`<span>1-й матч <b>${m.leg1.t1}:${m.leg1.t2}</b></span>`, `<span>Общий счёт <b>${agg.t1}:${agg.t2}</b></span>`);
@@ -908,7 +912,9 @@ function finishMatch(m, winner) {
     const et = m.extraTime ? ' (д.в.)' : '';
     const pen = m.penalties.kicks.length ? ` (пен. ${m.penalties.t1}:${m.penalties.t2})` : '';
     const outcome = qualificationOutcome(m, winner);
-    const text = winner
+    const text = m.world?.carry!=null&&winner
+        ? `${agg.t1}:${agg.t2}${et}${pen} · По сумме двух встреч побеждает ${winner.name}`
+        : winner
         ? `${prefix}${winner.name} победил ${agg.t1}:${agg.t2}${et}${pen}${outcome ? ' · ' + winner.name + ' ' + outcome : ''}`
         : `${prefix}Ничья ${agg.t1}:${agg.t2}${m.stage === 'group' ? ' (по 1 очку)' : ''}`;
     addMatchEvent(m, 'FT', 'finish', text, null);

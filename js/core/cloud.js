@@ -1,4 +1,4 @@
-// Отдельный ключ для личного репозитория. Синхронизируем только слоты и карьеру.
+// Слоты, карьера и отдельный индекс хронологии мира в личном репозитории.
 const GameCloud = (() => {
     const file = 'contents/football-sim/progress.bin';
     const encoder = new TextEncoder();
@@ -30,7 +30,7 @@ const GameCloud = (() => {
         const cipher = await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:header}, config.key, clear);
         return new Uint8Array(await new Blob([header, cipher]).arrayBuffer());
     }
-    async function unseal(bytes, config) {
+    async function unseal(bytes, config, world=false) {
         if (bytes.length < 48 || bytes[0] !== 70 || bytes[1] !== 83 || bytes[2] !== 1 || bytes[3] > 1)
             fail('Неизвестный формат облачного сохранения.');
         const header = bytes.subarray(0,32);
@@ -44,7 +44,7 @@ const GameCloud = (() => {
         }
         const records = JSON.parse(new TextDecoder().decode(clear));
         if (!records || Array.isArray(records) || typeof records !== 'object') fail('Повреждён список сохранений.');
-        for (const [k,v] of Object.entries(records)) validate(k,v);
+        if(!world)for (const [k,v] of Object.entries(records)) validate(k,v);
         return records;
     }
     function validate(k,v) {
@@ -68,12 +68,12 @@ const GameCloud = (() => {
         try {
             const response = await fetch('https://api.github.com/repos/' + config.repo + path, {
                 method: body ? 'PUT' : 'GET', cache:'no-store', credentials:'omit', redirect:'error', signal:abort.signal,
-                headers: { Authorization:'Bearer ' + config.token, Accept: !body && path === '/' + file
+                headers: { Authorization:'Bearer ' + config.token, Accept: !body && path.startsWith('/contents/')
                     ? 'application/vnd.github.object+json' : 'application/vnd.github+json',
                     ...(body ? {'Content-Type':'application/json'} : {}) },
                 body: body && JSON.stringify(body)
             });
-            if (response.status === 404 && path === '/' + file && !body) return null;
+            if (response.status === 404 && path.startsWith('/contents/') && !body) return null;
             if ([401,403,404].includes(response.status)) fail('Проверьте адрес, срок действия ключа и право Contents на чтение и запись.');
             if (response.status === 409 || response.status === 422) fail('Облако изменилось. Повторите синхронизацию.');
             if (!response.ok) fail('GitHub временно недоступен (' + response.status + ').');
@@ -96,6 +96,81 @@ const GameCloud = (() => {
         return { records: bytes ? await unseal(bytes, config) : {}, sha: item?.sha };
     }
 
+    // Сезоны шифруются по отдельности. Индекс публикуется последним и указывает
+    // на конкретные версии файлов, поэтому прерванная отправка не дробит историю.
+    const worldFile='/contents/football-sim/world.bin';
+    async function readBytes(account,item){
+        if(!item||!item.sha||item.size>20000000)fail('Повреждён файл футбольного мира.');
+        const blob=item.encoding==='base64'?item:await api(account,'/git/blobs/'+item.sha);
+        return decode(blob.content);
+    }
+    const canPullWorld=()=>safe()&&!$('world-dialog').open&&!WorldCentre.busy;
+    async function exchangeWorld(account,choice){
+        const key='footballSimPro.worldBase.'+account.repo;
+        const saved=localStorage.getItem(key)||'';
+        const item=await api(account,worldFile);
+        const manifest=item?await unseal(await readBytes(account,item),account,true):{years:[]};
+        const years=manifest.years;
+        if(!Array.isArray(years)||years.some((e,i)=>e.year!==2026+i||!e.tag||!/^[a-f0-9]{40,64}$/.test(e.sha)))fail('Повреждён индекс футбольного мира.');
+        const remote=years.at(-1)?.tag||'',local=await WorldStore.head();
+        if(local===remote){
+            if(local)localStorage.setItem(key,local);
+            if(conflict?.world)conflict=null;
+            return local?' · мир '+FootballWorld.season(years.at(-1).year):'';
+        }
+        if(!remote&&saved)fail('Не найден облачный архив мира. Локальный прогресс сохранён.');
+        if(choice&&(conflict?.local!==local||conflict?.sha!==item?.sha)){
+            conflict=null;
+            fail('Мир изменился. Повторите сверку.');
+        }
+        if(local&&remote&&local!==saved&&remote!==saved&&!choice){
+            conflict={world:true,sha:item.sha,local};
+            const list=await WorldStore.read('getAllKeys');
+            const last=await WorldStore.read('get',list.at(-1));
+            const label=s=>FootballWorld.season(s.year)+' · '+s.week+' нед.';
+            setText('cloud-diff','Футбольный мир. Здесь '+label(last)+', в облаке '+label(years.at(-1))+'. Выбор заменит всю хронологию мира. Сохраните местную копию перед заменой.');
+            show('Мир продолжили на двух устройствах. Выберите хронологию.');
+            return null;
+        }
+        if(choice==='cloud'||!choice&&(!local||local===saved)){
+            if(!canPullWorld())return ' · закройте мир для загрузки';
+            const list=[];
+            for(const e of years){
+                let s=await WorldStore.read('get',e.year);
+                if(WorldStore.stamp(s)!==e.tag){
+                    const blob=await api(account,'/git/blobs/'+e.sha);
+                    const record=await unseal(decode(blob.content),account,true);
+                    s=WorldStore.parse(record.season,e.year);
+                    if(WorldStore.stamp(s)!==e.tag)fail('Сезон не совпал с индексом мира.');
+                }
+                list.push(s);
+            }
+            if(!canPullWorld())return ' · получение мира отложено';
+            await WorldStore.write(list,local,true);
+            localStorage.setItem(key,remote);
+        }else{
+            const next=[];
+            for(const year of await WorldStore.read('getAllKeys')){
+                const season=await WorldStore.read('get',year);
+                const tag=WorldStore.stamp(season);
+                const previous=years.find(t=>t.year===year);
+                if(previous?.tag===tag){next.push(previous);continue;}
+                const path='/contents/football-sim/world/'+year+'.bin';
+                const old=await api(account,path);
+                const content=encode(await seal({season:JSON.stringify(season)},account));
+                const updated=await api(account,path,{message:'Football Sim • season '+year,content,sha:old?.sha});
+                next.push({year,tag,week:season.week,sha:updated.content.sha});
+            }
+            if(!local||next.at(-1)?.tag!==local||await WorldStore.head()!==local){
+                schedule();return ' · мир изменился, повторяем сверку';
+            }
+            const content=encode(await seal({years:next},account));
+            await api(account,worldFile,{message:'Football Sim • world',content,sha:item?.sha});
+            localStorage.setItem(key,local);
+        }
+        conflict=null;
+        return ' · мир синхронизирован';
+    }
     function snapshot() {
         const result = {};
         // Повреждённый индекс нельзя трактовать как намеренное удаление всех турниров.
@@ -183,6 +258,8 @@ const GameCloud = (() => {
     }
     const safe = () => !matchInProgress && screens.home.classList.contains('active');
     async function exchange(account, password, choice) {
+        const worldChoice=conflict?.world?choice:null;
+        if(worldChoice)choice=null;
         const baseKey = 'footballSimPro.syncBase.' + account.repo;
         const saved = JSON.parse(localStorage.getItem(baseKey) || '{}');
         const {records:remote, sha} = await readRemote(account,password);
@@ -230,9 +307,11 @@ const GameCloud = (() => {
             renderMobileNav();
         }
         localStorage.setItem(baseKey, JSON.stringify({sha:current,base}));
-        conflict = null;
+        if(!worldChoice)conflict=null;
+        const worldStatus=await exchangeWorld(account,worldChoice);
+        if(worldStatus===null)return;
         const last = new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-        show('Синхронизировано в ' + last + ' · сохранений ' + readSlotIndex().length);
+        show('Синхронизировано в ' + last + ' · сохранений ' + readSlotIndex().length + worldStatus);
     }
     async function sync(choice, account = config, password) {
         if (!account || (conflict && !choice)) return;
@@ -273,7 +352,7 @@ const GameCloud = (() => {
             $('cloud-setup').reset();
             show('Отключено. Сохранения оставлены на устройстве и в облаке.');
         };
-        $('cloud-export').onclick = exportAllData;
+        $('cloud-export').onclick = () => conflict?.world ? WorldStore.backup().catch(e=>show(e.message)) : exportAllData();
         for (const button of document.querySelectorAll('[data-resolve]')) button.onclick = () => {
             const side = button.dataset.resolve;
             if (confirm('Заменить конфликтующие записи ' + (side === 'local' ? 'в облаке версиями с этого устройства?' : 'на этом устройстве облачными версиями?'))) sync(side);

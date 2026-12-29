@@ -28,7 +28,7 @@ for(let i=0;i<24;i++){
         assert.ok(last.tables.rpl.slice(-2).every(t=>s.pools.fnl.includes(t.name)));
     }
     const first=s.rounds[0],m=first.fixtures[0];
-    const player=buildBaseRoster(m.a,ratingOf(m.a))[3];
+    const player=WorldPlayers.teamSheet(s,m.a,first).xi[3];
     W.play(s,first,m,{x:1,y:0,goals:[{s:1,p:player.name,min:20}]});
     for(let n=1;n<=52;n++)W.advance(s);
     assert.equal(m.x,1);assert.equal(m.y,0);
@@ -45,7 +45,8 @@ for(let i=0;i<24;i++){
         for(const [side,p,a] of m.goals){
             assert.notEqual(p,a);
             if(a)passes++;
-            const roster=s.rosters[side?m.b:m.a];
+            const name=side?m.b:m.a;
+            const roster=s.rosters[name].concat(s.departed[name]||[]);
             assert.ok(roster.some(t=>t.name===p)&&(!a||roster.some(t=>t.name===a)));
         }
         if(r.ko)assert.ok(m.winner===m.a||m.winner===m.b);
@@ -75,3 +76,77 @@ for(let i=0;i<24;i++){
 }
 assert.equal(JSON.stringify(state),snapshot);
 console.log('PASS 24 world seasons, eligibility, no fixture conflicts, archive, awards and qualification',games);
+
+function broadcast(s,r,m){
+    createTournament({quickMatch:true,mode:'friendly',teamType:'all',count:2,gameMode:'career',
+        simMode:'realistic',neutral:!!r.neutral,groupLegs:1,playoffLegs:1},
+        [m.a,m.b].map(name=>({name,rating:ratingOf(name),emoji:''})),m.a);
+    const match=state.matches[0];
+    match.world={ko:!!r.ko,id:r.id,stage:r.stage,carry:m.carry};
+    WorldPlayers.bind(s,r,match);
+    const sim=new MatchSimulation(match,1);
+    sim.runToEnd();
+    let pens;
+    if(needsShootout(match)){
+        const so=computeShootout(match,sim);
+        pens=[so.t1,so.t2];
+    }
+    const report=WorldPlayers.report(sim);
+    assert.ok(report.every(side=>side.length>=11));
+    W.play(s,r,m,{x:sim.score.t1,y:sim.score.t2,report,pens,extra:match.extraTime,goals:match.goals});
+    if(r.ko)assert.equal(m.winner,pens?(pens[0]>pens[1]?m.a:m.b):winnerByScore(match).name);
+}
+
+const P=WorldPlayers;
+let current=W.create();
+const player=P.roster(current,'Барселона').find(p=>p.name==='Ламин Ямаль');
+const country=P.roster(current,'Испания').find(p=>p.id===player.id);
+assert.ok(country);
+const fixture={week:2,id:'esp'};
+const today=P.day(current,fixture);
+current.health[player.id]={day:today,load:34,until:today+4,injury:'Ушиб',bans:{esp:{games:1}}};
+assert.equal(P.condition(current,country,{week:2,id:'unl'}).suspended,0);
+assert.equal(P.condition(current,country,fixture).fitness,66);
+assert.equal(P.condition(current,country,{week:2,id:'unl'}).days,4);
+assert.ok(!P.teamSheet(current,'Испания',{week:2,id:'unl'}).xi.some(p=>p.id===player.id));
+assert.ok(P.condition(current,player,{week:3,id:'ucl'}).fitness>90);
+assert.equal(P.condition(current,player,{week:3,id:'esp'}).suspended,1);
+current.coach={club:'Барселона',country:'Испания'};
+const home=current.coach.club;
+const offer=current.rosters[home].find(p=>P.offer(current,p));
+const buyer=P.offer(current,offer),money=current.money[home]+current.money[buyer];
+P.move(current,home,buyer,offer.id);
+assert.ok(!current.rosters[home].includes(offer)&&current.rosters[buyer].includes(offer));
+assert.equal(new Set(current.rosters[buyer].map(p=>p.number)).size,current.rosters[buyer].length);
+assert.ok(Math.abs(current.money[home]+current.money[buyer]-money)<.01);
+assert.throws(()=>P.move(current,buyer,home,offer.id));
+const expiring=current.rosters[home].find(p=>p.until===2027);
+P.extend(current,expiring);
+assert.ok(expiring.until>2027);
+assert.equal(P.windowOpen({...current,week:7}),false);
+const counted=new Set();
+for(let i=0;i<4;i++){
+    if(i)current=W.create(current);
+    assert.equal(current.coach.country,'Испания');
+    assert.equal(current.coach.club,home);
+    if(i)assert.ok(current.news.retired&&current.news.youth);
+    while(current.week<52){
+        for(const r of current.rounds.filter(r=>r.week===current.week+1&&P.slot(r)===current.phase)){
+            const key=r.id+(r.ko?':ko':'')+(r.id==='inter'?r.slot:'');
+            if(counted.has(key)||r.ko&&W.europe.includes(r.id)&&r.stage!=='Финал'&&!r.fixtures[0].first)continue;
+            const m=r.fixtures[0];
+            assert.ok(W.playable(current,r,m));
+            broadcast(current,r,m);
+            assert.ok(!W.playable(current,r,m));
+            counted.add(key);
+        }
+        W.nextDay(current);
+    }
+    const awards=P.prizes(current);
+    assert.equal(new Set(awards.eleven.map(p=>p.id)).size,11);
+    assert.ok(awards.ranked.every(p=>Number.isFinite(p.score)&&p.minutes>=p.games));
+    const yr=WorldStore.parse(JSON.stringify(current),current.year);
+    assert.deepEqual(yr.win,current.win);
+}
+for(const key of ['inter:ko0','inter:ko1','worldcup:ko','copa:ko','UEFA:ko','AFC:ko','ucl:ko','promotion:ko','unlStay:ko','cup-rpl:ko','euro:ko'])assert.ok(counted.has(key),key);
+console.log('PASS club & country availability, contracts, market, awards and full match engine across',counted.size,'competition paths');
