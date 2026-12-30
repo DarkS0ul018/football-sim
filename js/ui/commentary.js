@@ -333,7 +333,7 @@ function commentMinute(m, sim, events, plan, ms, span) {
         } else if (ev.type === 'penalty-miss') {
             cmSay(m, minute, `Пенальти! Бьёт ${ev.player.name}…`, { type: 'comment', team: ev.team });
             said = true;
-        } else if (ev.type === 'half' && sim.minute === 45) {
+        } else if (ev.type === 'half' && sim.minute === (sim.format?.half||45)) {
             const st = sim.stats;
             cmSay(m, minute, ev.text, { type: 'half' });
             cmSay(m, minute, `Удары ${st.shots.team1}–${st.shots.team2}, владение ${st.possession.team1}% на ${st.possession.team2}%. ${halfVerdict(sim)}`, { type: 'comment', delay: 200 });

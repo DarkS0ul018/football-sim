@@ -55,7 +55,7 @@ function openTactics(match, team = humanTeams().find(t => match.involves(t))) {
     if (isHuman(opp)) setHtml('tactics-opp-strength', `${teamLabel(opp)} · ${humanLabel(opp)} — тактика соперника скрыта`);
     else setHtml('tactics-opp-strength', `${teamLabel(opp)} ${lineupStrength(opp).toFixed(1)} · ${os.formation} · ${(STYLES[os.style] || STYLES.balance).label}${isRealistic() ? " · " + attackPattern(opp).title : ""}`);
 
-    $('tactics-formation').innerHTML = Object.keys(FORMATIONS).map(f => `<option value="${f}">${f}</option>`).join('');
+    $('tactics-formation').innerHTML = Object.keys(gameFormat().shapes).map(f => `<option value="${f}">${f}</option>`).join('');
     $('tactics-roles-card').open = !hasHumans();
     WorldPrep.open(match,team,opp);
     renderTactics();
@@ -149,7 +149,7 @@ function renderTactics() {
     const squad = getSquad(team);
     const players = getSquadPlayers(team);
     const byNum = Object.fromEntries(players.map(p => [p.number, p]));
-    const slots = FORMATIONS[squad.formation];
+    const slots = gameFormat().shapes[squad.formation];
 
     $('tactics-formation').value = squad.formation;
     renderStyleButtons('tactics-style', squad.style, style => { squad.style = style; renderTactics(); });
@@ -235,7 +235,7 @@ function initTacticsScreen() {
     $('btn-tactics-back').onclick = () => { if(tacticsMatch?.world)return WorldCentre.back(); if(state.settings.quickMatch)return openFriendly(); saveGame(); openDashboard(); };
     $('btn-tactics-play').onclick = async () => {
         const squad = getSquad(tacticsTeam);
-        if (squad.lineup.filter(n => n !== null).length < 11) { notify('⚠️ В стартовом составе должно быть 11 игроков'); return; }
+        if (squad.lineup.filter(n => n !== null).length < gameFormat().size) { notify('В стартовом составе должно быть '+gameFormat().size+' игроков'); return; }
         if(tacticsMatch.world&&!(await WorldPrep.save()))return;
         saveGame();
         // Дерби «Вдвоём»: теперь тактику настраивает второй игрок

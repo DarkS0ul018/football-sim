@@ -21,6 +21,28 @@ const FORMATIONS = {
               ['MID', 30, 50], ['MID', 43, 18], ['MID', 40, 40], ['MID', 40, 60], ['MID', 43, 82], ['FWD', 60, 50]]
 };
 
+// Малые форматы доступны только в отдельном матче. Каталог схем турниров остаётся неизменным.
+const MATCH_FORMATS={
+    11:{size:11,label:'Классика',half:45,mark:11,len:105,wid:68,wall:9.15,penalty:89.5,shapes:FORMATIONS},
+    8:{size:8,label:'Любительский',half:30,mark:10,len:64,wid:42,wall:8,penalty:84.375,layouts:['3-3-1','2-3-2','3-2-2'],rolling:true},
+    7:{size:7,label:'Малое поле',half:25,mark:6,len:55,wid:36,wall:5,penalty:100-600/55,layouts:['2-3-1','3-2-1','2-2-2'],rolling:true,kickIn:true,bench:3},
+    5:{size:5,label:'Мини-футбол',half:20,mark:6,len:40,wid:20,wall:5,penalty:85,layouts:['1-2-1','2-1-1','1-1-2'],rolling:true,kickIn:true,futsal:true,bench:9}
+};
+for(const fmt of Object.values(MATCH_FORMATS)){
+    if(!fmt.layouts)continue;
+    fmt.shapes={};
+    for(const shape of fmt.layouts){
+        const slots=[['GK',8,50]];
+        shape.split('-').forEach((n,line)=>{
+            for(let i=0;i<+n;i++)slots.push([['DEF','MID','FWD'][line],[19,37,59][line],50+(i-(n-1)/2)*(n==2?38:29)]);
+        });
+        fmt.shapes[shape]=slots;
+    }
+}
+function gameFormat(){
+    return state.settings?.quickMatch&&Object.hasOwn(MATCH_FORMATS,state.settings.formatSize)?
+        MATCH_FORMATS[state.settings.formatSize]:MATCH_FORMATS[11];
+}
 // Стили: attackShare — доля атак; ownFinish — реализация своих моментов;
 // oppFinish — насколько легче забивать сопернику; fatigue — усталость; fouls — частота фолов
 const STYLES = {
@@ -229,6 +251,8 @@ function initSquads() {
 }
 
 function initTeamSquad(team, tactic = getClubTactics(team.name, team.rating)) {
+    const fmt=gameFormat();
+    if(fmt.layouts)tactic={...tactic,formation:fmt.layouts[0]};
     const players = {};
     getTeamRoster(team.name, team.rating).forEach(p => {
         players[p.number] = { fitness: 100, suspended: 0, yellowAcc: 0 };
@@ -294,7 +318,7 @@ function absenceText(p) {
 
 // Лучший доступный состав под схему: жадно по слотам, вратарь и нападающие — первыми
 function autoLineup(team, formation = getSquad(team).formation) {
-    const slots = FORMATIONS[formation];
+    const slots = gameFormat().shapes[formation];
     const pool = getSquadPlayers(team).filter(isAvailable);
     const lineup = new Array(slots.length).fill(null);
     const order = slots.map((s, i) => i).sort((a, b) => ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[a][0]) - ['GK', 'FWD', 'DEF', 'MID'].indexOf(slots[b][0]));
@@ -313,7 +337,7 @@ function validateLineup(team) {
     const squad = getSquad(team);
     const players = getSquadPlayers(team);
     const byNum = Object.fromEntries(players.map(p => [p.number, p]));
-    const slots = FORMATIONS[squad.formation];
+    const slots = gameFormat().shapes[squad.formation];
     const changes = [];
     const used = new Set(squad.lineup.filter(n => n !== null && byNum[n] && isAvailable(byNum[n])));
     squad.lineup = squad.lineup.map((num, i) => {
@@ -345,7 +369,7 @@ function prepareTeamForMatch(team) {
 function lineupStrength(team) {
     const squad = getSquad(team);
     const byNum = Object.fromEntries(getSquadPlayers(team).map(p => [p.number, p]));
-    const slots = FORMATIONS[squad.formation];
+    const slots = gameFormat().shapes[squad.formation];
     return selectedProfile(team,byNum,slots).strength;
 }
 

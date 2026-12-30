@@ -41,6 +41,24 @@ for(const [width,height] of [[1440,900],[390,844]]){
             return rgb[0]>=175 && rgb[1]>=195 && rgb[2]>=205;
         })),'dark text on the stadium background');
         await page.screenshot({path:'android/work/quick-'+width+'.png'});
+        for(const [size,end] of [[5,40],[7,50],[8,60]]){
+            await tap('#friendly-formats [data-size="'+size+'"]');
+            await page.selectOption('#friendly-control','home');
+            await screen('quick');await tap('#friendly-start');
+            await screen('tactics');
+            assert.equal(await page.locator('#coach-pitch button').count(),size);
+            assert.equal(await page.locator('#tactics-formation option').count(),3);
+            await page.selectOption('#tactics-formation',{index:1});
+            await tap('#btn-tactics-play');await screen('match');
+            assert.deepEqual(await page.evaluate(()=>[currentSim.sides.team1.onPitch.length,currentSim.sides.team2.onPitch.length,currentSim.maxMinute]),[size,size,end]);
+            await tap('#btn-instant-match');await page.locator('#match-summary:not([hidden])').waitFor();
+            assert.equal(await page.evaluate(()=>currentSim.minute),end);
+            assert.equal(await page.locator('#match-time').innerText(),end+'′');
+            await tap('#btn-close-match');await screen('home');await tap('#btn-friendly');
+            await screen('quick');assert.equal(await snapshot(),before);
+        }
+        await tap('#friendly-formats [data-size="11"]');await page.selectOption('#friendly-control','watch');
+        console.log('PASS',width,'5, 7, 8, 11, formations, final clock and unchanged career');
         await page.selectOption('#friendly-kind','nations');
         await page.fill('#friendly-search','Испания');
         await tap('#friendly-list button[data-team="Испания"]');

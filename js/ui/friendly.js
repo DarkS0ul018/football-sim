@@ -50,15 +50,31 @@ function launchFriendly(){
     if(!a||!b||competitionTeamKey(a.name)===competitionTeamKey(b.name))return;
     const mode=$('friendly-control').value;
     const humans=mode==='duo'?[a.name,b.name]:mode==='watch'?null:mode==='home'?a.name:b.name;
-    const settings={quickMatch:true,mode:'friendly',teamType:'all',count:2,gameMode:mode==='watch'?'simulator':mode==='duo'?'duo':'career',
-        simMode:'realistic',neutral:$('friendly-venue').value==='neutral',title:'Быстрый матч',groupLegs:1,playoffLegs:1};
+    const fmt=MATCH_FORMATS[friendly.size||11];
+    const settings={quickMatch:true,formatSize:fmt.size,mode:'friendly',teamType:'all',count:2,gameMode:mode==='watch'?'simulator':mode==='duo'?'duo':'career',
+        simMode:'realistic',neutral:$('friendly-venue').value==='neutral',title:fmt.size===11?'Быстрый матч':fmt.label+' · '+fmt.size+'×'+fmt.size,groupLegs:1,playoffLegs:1};
     if(screens.match.classList.contains('active'))leaveMatchScreen();
     startNewSlot();
     createTournament(settings,[a,b],humans);
     openMatch(state.matches[0]);
 }
 
+function selectFormat(size){
+    friendly.size=size;
+    const fmt=MATCH_FORMATS[size];
+    $('friendly-formats').innerHTML=[11,8,7,5].map(k=>'<button type="button" aria-pressed="'+(k===size)+'" data-size="'+k+'"><b>'+k+' × '+k+'</b><small>'+MATCH_FORMATS[k].label+'</small></button>').join('');
+    const rules=['2 × '+fmt.half+' мин',size===11?'Офсайд · 5 замен':'Без офсайда · обратные замены',
+        fmt.kickIn?'Аут ногой':'Аут руками','Пенальти с '+fmt.mark+' м'];
+    if(fmt.futsal)rules.push('Ввод за 4 секунды · от ворот рукой · с 6-го фола за тайм удар без стенки · 1 тайм-аут');
+    setText('format-rules',rules.join(' · '));
+    setText('friendly-duration',(fmt.half*2)+' минут · Возможна ничья · Без записи в историю турниров');
+}
 function initFriendly(){
+    selectFormat(11);
+    $('friendly-formats').onclick=e=>{
+        const node=e.target.closest('button');
+        if(node){selectFormat(Number(node.dataset.size));$('friendly-formats').querySelector('[aria-pressed=true]').focus({preventScroll:true});}
+    };
     $('btn-friendly').insertAdjacentHTML('afterbegin',icon('play',18));
     $('btn-friendly').onclick=openFriendly;
     $('friendly-back').onclick=goHome;

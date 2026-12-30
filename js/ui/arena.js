@@ -77,17 +77,35 @@ const Stadium = (() => {
                 p[i++]=(day?73:68)*k+stripe*5+noise*.68;p[i++]=255;
             }
         }
+        const fmt=gameFormat();
         c.putImageData(turf,0,0);
+        if(fmt.futsal){
+            rect(0,0,2048,1280,'#06456b');
+            for(let i=0;i<20;i++)rect(157+i*86.7,82,86.8,1116,i%2?'#177c9e':'#167697');
+        }
         c.save();c.translate(1024,640);c.scale(2048/124,1280/78);
         c.strokeStyle='rgba(252,255,247,.96)';c.lineWidth=.158;
         c.strokeRect(-52.5,-34,105,68);rect(-.079,-34,.158,68,c.strokeStyle);
         circle(0,0,9.15);circle(0,0,.2,'white');
         for(const sign of [-1,1]){
             c.save();c.scale(sign,1);
+            if(fmt.rolling){
+                const x=105/fmt.len,y=68/fmt.wid;
+                c.save();c.translate(52.5,0);c.scale(x,y);c.lineWidth=.14;
+                if(fmt.futsal){
+                    c.beginPath();c.arc(0,-1.5,6,-Math.PI/2,-Math.PI,true);
+                    c.lineTo(-6,1.5);c.arc(0,1.5,6,Math.PI,Math.PI/2,true);
+                    c.stroke();circle(-10,0,.13,'white');
+                }else if(fmt.size===7)circle(0,0,6,null,Math.PI/2,1.5*Math.PI);
+                else c.strokeRect(-11,-13.8,11,27.6);
+                circle(-fmt.mark,0,.14,'white');
+                c.restore();
+            }else{
             c.strokeRect(36,-20.16,16.5,40.32);c.strokeRect(47,-9.16,5.5,18.32);
             circle(41.5,0,.18,'white');
             const a=Math.acos(5.5/9.15);
             circle(41.5,0,9.15,null,Math.PI-a,Math.PI+a);
+            }
             circle(52.5,34,1,null,Math.PI,1.5*Math.PI);
             circle(52.5,-34,1,null,.5*Math.PI,Math.PI);
             rect(52.62,-3.86,2.1,7.72,'#07161935');
@@ -308,8 +326,10 @@ const Stadium = (() => {
                 const s=sector(center[0],center[2]);
                 const panel=(t,y,d)=>point(a+t*(b-a),y,d);
                 if(i!==0){
-                    strip(a,b,.12,1.36,-4-gap,-4-gap,white,[1024*((i+j)%2)+3,1764,1018,88]);
-                    strip(a,b,1.36,1.43,-4-gap,-4-gap,tint);
+                    strip(a,b,.08,.91,-3.4-gap,-3.4-gap,white,[1024*((i+j)%2)+3,1764,1018,88]);
+                    strip(a,b,.91,.98,-3.4-gap,-3.4-gap,tint);
+                    strip(a,b,.98,.98,-3.4-gap,-3.16-gap,rail);
+                    strip(a,b,.01,.025,-3.41-gap,-2.8-gap,dark);
                 }
                 let base=1.79,offset=0;
                 for(let r=0;r<rows;r++){

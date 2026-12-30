@@ -26,7 +26,14 @@ const assert=require('node:assert/strict');
                 gpu.render=options=>{
                     window.support=options.reaction;
                     window.shotEye=options.eye;
-                    return render(options);
+                    const result=render(options);
+                    if(!window.grass&&options.eye[1]>14&&options.eye[2]>35){
+                        const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');
+                        const pixels=new Uint8Array(64*64*4);
+                        gl.readPixels(Math.floor(canvas.width/2)-32,Math.floor(canvas.height/2)-32,64,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+                        window.grass=pixels.filter((v,i)=>i%4===1&&v>pixels[i-1]+22&&v>pixels[i+1]+12).length;
+                    }
+                    return result;
                 };
                 return gpu;
             };
@@ -102,6 +109,7 @@ const assert=require('node:assert/strict');
         await page.evaluate(()=>{Telecast.react('team1','goal');standReaction('team2','sigh');});
         await page.waitForFunction(()=>support[1]>.6&&support[2]<-.4);
         await page.evaluate(()=>{if(!isPaused)togglePause();});
+        assert.ok(await page.evaluate(()=>window.grass>512),'missing playing surface in the main camera');
         for(const x of [1,99]){
             const eye=await page.evaluate(x=>{
                 pitch.cam.shot={kind:'follow',target:{x,y:99},until:performance.now()+1500};

@@ -76,6 +76,10 @@
                     <h1>Быстрый матч</h1>
                     <button id="friendly-random" type="button" class="btn-secondary">Случайная пара</button>
                 </header>
+                <div class="friendly-formats" role="group" aria-label="Формат матча">
+                    <div id="friendly-formats"></div>
+                    <p id="format-rules" aria-live="polite"></p>
+                </div>
                 <div class="friendly-banner">
                     <div class="friendly-pair" aria-live="polite">
                         <button id="friendly-home" type="button"></button>
@@ -95,7 +99,7 @@
                         </select></label>
                         <button id="friendly-start" class="btn-primary" type="button">К матчу →</button>
                     </div>
-                    <small>90 минут · Возможна ничья · Без записи в историю турниров</small>
+                    <small id="friendly-duration"></small>
                 </div>
                 <div class="friendly-tools">
                     <h2 id="friendly-hint"></h2>
@@ -798,10 +802,12 @@
         <!-- ОКНО: УПРАВЛЕНИЕ ПО ХОДУ МАТЧА -->
         <div id="manage-overlay" class="overlay" style="display:none;">
             <div class="overlay-panel">
+                <div id="manage-scroll">
                 <div class="manage-header">
                     <div><h2 id="manage-title"></h2><span id="manage-minute"></span></div>
                     <label>Схема <select id="manage-formation"></select></label>
                 </div>
+                <button class="btn-secondary" type="button" id="futsal-timeout" hidden>Запросить тайм-аут</button>
                 <div id="manage-side" class="manage-side" style="display:none"></div>
                 <div class="manage-subs">
                     <div id="manage-out" class="coach-pitch" aria-label="На поле"></div>
@@ -817,6 +823,7 @@
                     <div class="style-buttons" id="manage-style"></div>
                     <div class="style-buttons" id="manage-line"></div>
                 </details>
+                </div>
                 <div class="manage-footer">
                     <div id="manage-choice" aria-live="polite"></div>
                     <button id="btn-manage-sub" class="btn-secondary" disabled>Заменить</button>
@@ -1020,7 +1027,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=61" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=62" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -1032,7 +1039,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=61" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=62" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>

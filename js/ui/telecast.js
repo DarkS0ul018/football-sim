@@ -199,7 +199,8 @@ const Telecast = (() => {
         const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-30,30);
         // Расширяем план плавно с ростом темпа, без скачка зума при смене деления.
         const zoomOut=run||pitch.kickoff ? 0 : clampv(((pitch.rate||1)-1)/5,0,1);
-        const width=follow?15:(mobile?33:47)+zoomOut*13+spread*19+(pitch.kickoff&&!run?8:0);
+        const small=pitch.sim?.format?.rolling;
+        const width=follow?15:(mobile?small?27:33:small?40:47)+zoomOut*11+spread*17+(pitch.kickoff&&!run?8:0);
         if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;

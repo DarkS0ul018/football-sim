@@ -193,6 +193,7 @@ function openManagePanel() {
     manageOut = manageIn = null;
     renderManagePanel();
     $('manage-overlay').style.display = 'flex';
+    $('manage-scroll').scrollTop=0;
 }
 
 function renderManagePanel() {
@@ -208,7 +209,15 @@ function renderManagePanel() {
         return `<button type="button" class="manage-side-btn p${humanIndex(t) + 1} ${sd === side ? 'active' : ''}" data-side="${sd}">${humanLabel(t)}: ${escapeHtml(t.name)}</button>`;
     }).join('');
     sw.querySelectorAll('button').forEach(b => b.onclick = () => { manageSide = b.dataset.side; manageOut = manageIn = null; renderManagePanel(); });
-    setText('manage-minute', `${sim.minute}' · ${sim.score.t1}:${sim.score.t2}`);
+    $('manage-scroll').classList.toggle('small-team',!!sim.format.rolling);
+    const rest=$('futsal-timeout');
+    rest.hidden=!sim.format.futsal;
+    if(!rest.hidden){
+        rest.disabled=sim.breaks[side]!=='ready';
+        rest.textContent={ready:'Запросить тайм-аут',pending:'Тайм-аут при нашем вводе',used:'Тайм-аут использован'}[sim.breaks[side]];
+        rest.onclick=()=>{sim.requestTimeout(side);renderManagePanel();};
+    }
+    setText('manage-minute', `${sim.minute}' · ${sim.score.t1}:${sim.score.t2}`+(sim.format.futsal?' · Фолы '+sim.halfFouls.team1+' : '+sim.halfFouls.team2:''));
     renderStyleButtons('manage-style', s.style, style => {
         sim.newEvents = [];
         sim.setStyle(side, style);
@@ -224,7 +233,7 @@ function renderManagePanel() {
         renderManagePanel();
     });
     const fsel = $('manage-formation');
-    fsel.innerHTML = Object.keys(FORMATIONS).map(f => `<option value="${f}" ${f === s.formation ? 'selected' : ''}>${f}</option>`).join('');
+    fsel.innerHTML = Object.keys(gameFormat().shapes).map(f => `<option value="${f}" ${f === s.formation ? 'selected' : ''}>${f}</option>`).join('');
     fsel.onchange = () => {
         sim.newEvents = [];
         sim.reshape(side, fsel.value, 'Новая схема');
@@ -234,9 +243,9 @@ function renderManagePanel() {
         manageOut = manageIn = null;
         renderManagePanel();
     };
-    setText('manage-title', s.team.name + (s.onPitch.length === 11 ? '' : ' · ' + sim.shapeLabel(side)));
-    const left = MAX_SUBS - s.subsUsed;
-    setText('manage-subs-left', `замен ${left} из ${MAX_SUBS}`);
+    setText('manage-title', s.team.name + (s.onPitch.length === sim.format.size ? '' : ' · ' + sim.shapeLabel(side)));
+    const left = sim.format.rolling ? Infinity : MAX_SUBS - s.subsUsed;
+    setText('manage-subs-left', sim.format.rolling ? `Обратные замены · ${s.subsUsed}` : `замен ${left} из ${MAX_SUBS}`);
     const local = v => side === 'team2' ? 100 - v : v;
     const slot = p => [p.position, local(p.baseX), local(p.baseY)];
     const lineup = [...s.onPitch].sort((a, b) => local(a.baseX) - local(b.baseX));
@@ -272,7 +281,7 @@ function renderManagePanel() {
         } else manageIn = manageIn === n ? null : n;
         renderManagePanel();
     });
-    const bench = s.bench.filter(p => !s.appeared.has(p.number));
+    const bench = s.bench.filter(p => sim.format.rolling || !s.appeared.has(p.number));
     if (out) bench.sort((a,b) => compareLineupCandidates(a,b,slot(out)));
     const natural = { GK: 'ВР', DEF: 'ЗАЩ', MID: 'ПЗ', FWD: 'НАП' };
     $('manage-in').innerHTML = bench.map(p => {
@@ -473,13 +482,13 @@ function renderLineups(sim) {
         const color = side === 'team1' ? 'var(--accent-primary)' : 'var(--highlight)';
         const home = sim.homeSide === side ? ' 🏠' : '';
         const tactic = `<div class="lineup-tactic">${sim.shapeLabel(sd)} · ${STYLES[s.style].label} · ${LINES[s.line].label} линия${isRealistic() ? ' · ' + s.pattern.title : ''}${s.plan ? ' · ' + s.plan : ''}</div>`;
-        const off = [...s.sentOff.map(p => row({ ...p, name: p.name + ' 🟥' }, 'off')), ...s.subbedOff.map(p => row({ ...p, name: p.name + (s.injured && s.injured.has(p.number) ? ' 🚑' : ' ↩') }, 'off'))];
+        const off = [...s.sentOff.map(p => row({ ...p, name: p.name + ' 🟥' }, 'off')), ...s.subbedOff.filter(p=>!s.bench.some(q=>q.number===p.number)).map(p => row({ ...p, name: p.name + (s.injured && s.injured.has(p.number) ? ' 🚑' : ' ↩') }, 'off'))];
         return `<div>
             <div class="lineup-team-name" style="color:${color}">${teamLabel(s.team)}${home}</div>
             ${tactic}
             ${s.onPitch.map(p => row(p)).join('')}
             ${off.length ? `<div class="lineup-subtitle">Ушли с поля</div>${off.join('')}` : ''}
-            <div class="lineup-subtitle">Запасные (замен ${s.subsUsed}/${MAX_SUBS})</div>
+            <div class="lineup-subtitle">Запасные (замен ${s.subsUsed}/${gameFormat().rolling?'∞':MAX_SUBS})</div>
             ${s.bench.map(p => row(p, 'bench')).join('')}
             ${(s.absent || []).length ? `<div class="lineup-subtitle">Не сыграют</div>${s.absent.map(a => `<div class="lineup-player absent" title="${a.reason}"><span class="lp-num">${a.number}</span><span class="lp-pos">${a.injured ? '🚑' : '🚫'}</span><span class="lp-name">${a.name}</span><span class="lp-why">${a.reason}</span></div>`).join('')}` : ''}
         </div>`;
@@ -595,7 +604,7 @@ function prepareLeg(m, leg) {
 // ----- Открытие матча -----
 function matchCompetitionIdentity(match) {
     if(match?.world)return {id:match.world.id,name:FootballWorld.title(match.world.id)+' · '+match.world.stage};
-    if(match?.stage==='friendly')return {id:'custom',name:'Быстрый матч'};
+    if(match?.stage==='friendly')return {id:'custom',name:gameFormat().rolling?state.settings.title:'Быстрый матч'};
     // У параллельного кубка карьеры собственное оформление, даже если его открыли из лиги.
     if (match?.cup) return { id: 'custom', name: 'Кубок лиги' };
     const identity = tournamentIdentity();
@@ -883,7 +892,7 @@ function instantResult(m) {
     updateStatsDisplay(sim);
     updateScoreboard(m);
     setText('match-stage-info', legLabel(m, sim.leg));
-    setText('match-time', m.extraTime ? '120′' : '90′');
+    setText('match-time', m.extraTime ? '120′' : gameFormat().half*2+'′');
     later(() => concludeMatch(m, sim), 600);
 }
 

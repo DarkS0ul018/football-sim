@@ -79,18 +79,18 @@ function phaseProfile(s,passes={}) {
     };
 }
 
-function phaseStrength(profile,teamRating,count) {
+function phaseStrength(profile,teamRating,count,target=11) {
     const p=profile;
     const value=.12*p.build+.14*p.control+.14*p.creation+.13*p.finishing+.09*p.press+
         .19*p.defence+.08*p.counter+.06*p.set+.05*p.cohesion;
-    return (isRealistic()?value*.8+teamRating*.2:value)-4*(11-count);
+    return (isRealistic()?value*.8+teamRating*.2:value)-4*(target-count);
 }
 
 function selectedProfile(team,players,slots){
     const onPitch=getSquad(team).lineup.flatMap((n,i)=>players[n]?
         [{...players[n],position:slots[i][0],baseY:slots[i][2]}]:[]);
     const phases=phaseProfile({team,onPitch});
-    return {phases,strength:phaseStrength(phases,team.rating,onPitch.length)};
+    return {phases,strength:phaseStrength(phases,team.rating,onPitch.length,slots.length)};
 }
 
 // Фоновые отборы играются без инициализации тура, замен и формы. Кэш привязан

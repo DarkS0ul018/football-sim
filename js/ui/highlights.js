@@ -56,7 +56,7 @@ function replayForGoal(ev) {
         if (event.type === 'goal') score[event.side === 'team1' ? 't1' : 't2']++;
         if (event === ev) break;
     }
-    return addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side), score, true);
+    return addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side, sim.format), score, true);
 }
 
 function showHighlightsButton() {
@@ -67,15 +67,15 @@ function showHighlightsButton() {
 }
 
 // Старые протоколы хранят тип удара, но ещё не хранят точки розыгрыша.
-function legacyGoalPath(type, assisted) {
-    if (type === 'penalty') return [['У', 89.5, 50]];
+function legacyGoalPath(type, assisted, fmt=MATCH_FORMATS[11]) {
+    if (type === 'penalty') return [['У', fmt.penalty, 50]];
     if (type === 'direct-freekick') return [['У', 77, 42]];
     const start = type?.startsWith('corner') ? [99, 2] : type?.startsWith('freekick') ? [73, 24] : [72, 33];
     const shot = type === 'long-range' ? [76, 51] : [89, 49];
     return assisted ? [['П', ...start], ['У', ...shot]] : [['У', ...shot]];
 }
 
-function reconstructGoalFrames(path, type, assisted, side) {
+function reconstructGoalFrames(path, type, assisted, side, fmt=MATCH_FORMATS[11]) {
     const steps = Array.isArray(path) ? path.slice(0, 10).filter(point => {
         if (!Array.isArray(point) || !point.slice(1, 3).every(n => Number.isFinite(n) && n >= 0 && n <= 100)) return false;
         if (Number.isInteger(point[0])) return point.length === 3;
@@ -83,9 +83,9 @@ function reconstructGoalFrames(path, type, assisted, side) {
         return type === 'rebound' && point[0] === null && (point.length === 3 ||
             (point.length === 4 && (Number.isInteger(point[3]) || point[3] === 'post')));
     }) : [];
-    if (!steps.length) steps.push(...legacyGoalPath(type, assisted));
+    if (!steps.length) steps.push(...legacyGoalPath(type, assisted,fmt));
     const opp = otherSide(side);
-    const setup = FORMATIONS['4-3-3'];
+    const setup=fmt.rolling?fmt.shapes[fmt.layouts[0]]:FORMATIONS['4-3-3'];
     const actors = [...new Set(steps.map(([number]) => number).filter(n => n !== null))];
     const actorSlots = [...setup.keys()].slice(-actors.length);
     const scene = [...steps, [null, 100, 50]];
@@ -116,7 +116,7 @@ function buildHighlightsFromSims(sims) {
         sim.events.filter(e => e.type === 'goal').forEach(ev => {
             if (ev.side === 'team1') t1++; else t2++;
             if (highlights.goals.some(g => g.ev === ev)) return;
-            addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side), { t1, t2 }, true);
+            addGoalClip(sim, ev, reconstructGoalFrames(ev.path, ev.shotType, !!ev.assister, ev.side, sim.format), { t1, t2 }, true);
         });
     });
     highlights.goals.sort((a, b) => (a.leg - b.leg) || (a.ev.minute - b.ev.minute));

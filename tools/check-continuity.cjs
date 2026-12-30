@@ -43,6 +43,30 @@ initPlayerStats();
 const fixture = reversed => new MatchSimulation(new Match(1,...(reversed ? [...state.teams].reverse() : state.teams)));
 const coords = p => ({x:p.x,y:p.y});
 const dist = (a,b) => Math.hypot(a.x-b.x,(a.y-b.y)*.66);
+// Независимо от дальности исходных позиций игроки не догоняют навес из центра поля.
+for(const side of ['team1','team2'])for(const ms of [100,1000])for(const type of ['wall','cleared','off']){
+    const g=fixture(false),attack=g.sides[side].onPitch,defence=g.sides[otherSide(side)].onPitch;
+    const taker=attack.at(-1),runner=attack[1],back=defence[4];
+    const location={r:75,y:41},at={r:type==='wall'?83:90,y:47};
+    runner.x=abs(side,21);back.x=abs(side,30);
+    Object.assign(pitch,{kickoff:false,holder:null,path:[],ball:{x:abs(side,75),y:41}});
+    g.play={side,kind:'freekick',chain:[taker.number],restart:{mode:type==='wall'?'direct':'cross',taker:taker.number,location},
+        end:{type,at,contact:{...at,height:8},blocker:back.number,shooter:type==='cleared'?null:type==='wall'?taker.number:runner.number}};
+    if(type!=='wall')g.play.aerial={runner:runner.number,back:back.number,sign:1};
+    animateMinute(g,[],ms);
+    const flight=pitch.path[2];
+    let count=0,start;
+    while(pitch.path.length){
+        stepBall(8);
+        if(pitch.path[0]!==flight)continue;
+        if(!start)start=[taker,runner,back].map(coords);
+        assert.ok(dist(taker,start[0])<.01,'taker follows kick');
+        assert.ok(dist(runner,start[1])<2.1&&dist(back,start[2])<2.1,'cross carries player');
+        count++;
+    }
+    assert.ok(count>1);
+}
+console.log('PASS stationary kicker, detached flight and short receiving runs in both directions');
 let kicks = 0, longs = 0, maxStep = 0;
 for (const reversed of [false,true]) {
     const sim = fixture(reversed);
@@ -455,9 +479,19 @@ function playLive(fps,ms,change=false) {
         if(change && frames%180===0) pitch.requestedMs=ms=ms===100?800:100;
         const oldRate=pitch.rate;
         advanceLivePitch(1/fps,decide);
-        if(oldRate && pitch.rate && change && !sim.periodKick) assert.ok(Math.abs(oldRate-pitch.rate)<.8);
+        if(oldRate && pitch.rate && change && !sim.periodKick){
+            // Одна и та же смена темпа занимает вдвое меньше кадров при 30 Гц.
+            const frameLimit=Math.abs(1000/ms-oldRate)*(1-Math.exp(-1/(fps*.21)));
+            assert.ok(Math.abs(oldRate-pitch.rate)<=frameLimit+1e-8);
+        }
         assert.ok(Number.isFinite(pitch.ball.x+pitch.ball.y));
         assert.ok(++frames<fps*1200);
+    }
+    if(sim.format.rolling){
+        assert.equal(sim.minute,sim.format.half*2);
+        assert.equal(sim.stats.offsides.team1+sim.stats.offsides.team2,0);
+        console.log('PASS live small sided',sim.format.size,{steps:trace.length,frames});
+        return {trace,seconds:frames/fps};
     }
     assert.ok(continuations>5 && reads>trace.length*3);
     assert.equal(sim.possessionTicks.team1+sim.possessionTicks.team2,sim.minute+
@@ -512,3 +546,7 @@ for(const [fps,speed] of [[10,1],[15,1.25],[30,2],[120,2],[60,10]]){
     assert.ok(Math.abs(sample.seconds*speed-baseline.seconds*2)<=speed/fps+2/60,'match duration');
 }
 assert.deepEqual(playLive(60,800,true).trace,baseline.trace);
+for(const formatSize of [8,7,5]){
+    state.settings={...state.settings,quickMatch:true,formatSize,mode:'friendly'};
+    assert.deepEqual(playLive(30,500,true).trace,playLive(60,200).trace);
+}

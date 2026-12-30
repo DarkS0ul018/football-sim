@@ -1,6 +1,37 @@
 /* Общие компоненты экрана одного матча и профилей игроков. */
 #home-hero #btn-friendly { background:var(--matchday-lime,#cdff61);color:#152205; }
 #screen-quick { margin-inline:auto;max-width:980px; }
+#football-field[data-size="5"] {background:repeating-linear-gradient(90deg,#11698a 0 5%,#146f91 5% 10%)!important}
+#football-field:is([data-size="5"],[data-size="7"],[data-size="8"]) .ga {display:none}
+#football-field[data-size="5"] .pa {top:12.5%;height:75%;width:15%}
+#football-field[data-size="7"] .pa {top:33.33%;height:33.34%;width:10.91%}
+#football-field[data-size="8"] .pa {top:17.143%;height:65.714%;width:17.1875%}
+#football-field:is([data-size="5"],[data-size="7"]) .pa-left {border-radius:0 100% 100% 0 / 0 40% 40% 0}
+#football-field:is([data-size="5"],[data-size="7"]) .pa-right {border-radius:100% 0 0 100% / 40% 0 0 40%}
+#football-field[data-size] .spot-left {left:var(--pen-mark)}
+#football-field[data-size] .spot-right {right:var(--pen-mark)}
+#manage-overlay .overlay-panel {display:flex;flex-direction:column;overflow:hidden}
+#manage-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#manage-overlay .manage-footer {position:static;flex:none}
+@media(max-height:760px){
+    #manage-scroll.small-team #manage-out {min-height:0;height:clamp(264px,44dvh,332px)}
+    #manage-scroll .manage-header {margin-bottom:6px}
+}
+@media(max-height:480px) and (min-width:721px){
+    #manage-scroll.small-team #manage-out {height:238px}
+    #manage-scroll.small-team #manage-out button b {width:23px;height:23px;margin:0}
+    #manage-scroll.small-team #manage-out button span {font-size:.77rem}
+}
+#futsal-timeout[hidden]{display:none}
+#futsal-timeout:not([hidden]){margin:8px 0;min-height:44px;width:100%}
+.friendly-formats {margin:0}
+#friendly-formats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#friendly-formats button {border-radius:13px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);min-height:58px;padding:8px 4px;line-height:1.2}
+#friendly-formats button small {color:inherit;opacity:1;font-size:.81rem}
+#friendly-formats b {font-size:1.13rem;display:block;font-variant-numeric:tabular-nums}
+#friendly-formats button[aria-pressed=true] {background:var(--accent);color:var(--accent-ink);border-color:transparent}
+#format-rules {font-size:.87rem;color:var(--text-2);margin:8px 0;line-height:1.45}
+@media(max-width:600px){#friendly-formats{grid-template-columns:1fr 1fr}#friendly-formats button{min-height:48px}}
 .friendly-wrap { display:grid;gap:14px;min-width:0; }
 .friendly-head,.friendly-tools { display:flex;gap:12px;align-items:center;justify-content:space-between; }
 .friendly-head h1,.friendly-tools h2 { margin:0;line-height:1.04; }

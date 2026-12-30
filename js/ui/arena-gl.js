@@ -124,12 +124,17 @@ const ArenaGL = (() => {
             attribute vec2 uv;
             varying lowp vec4 color;
             varying mediump vec2 tex;
+            varying mediump vec2 nearRim;
             uniform vec3 eye, right, up, forward;
+            uniform bool architecture;
             uniform vec4 impact, support;
             uniform vec3 shadowRay, grade;
             uniform bool crowd;
             void main(){
                 vec3 p=pos-eye;
+                // Срез со стороны камеры только у геометрии арены. Игроки, мяч и ворота остаются целыми.
+                nearRim=architecture ? vec2(abs(eye.x)>55.4?sign(eye.x)*pos.x-55.4:-1.,
+                    abs(eye.z)>35.3?sign(eye.z)*pos.z-35.3:-1.) : vec2(-1.);
                 color=tint;
                 tex=uv;
                 if(crowd){
@@ -179,8 +184,10 @@ const ArenaGL = (() => {
             precision mediump float;
             varying lowp vec4 color;
             varying mediump vec2 tex;
+            varying mediump vec2 nearRim;
             uniform sampler2D atlas, shirts;
             void main(){
+                if(max(nearRim.x,nearRim.y)>0.)discard;
                 if(tex.x<0.) gl_FragColor=color;
                 else if(tex.y<0.) gl_FragColor=texture2D(shirts,vec2(tex.x,-tex.y-1.))*color;
                 else gl_FragColor=texture2D(atlas,tex)*color;
@@ -208,6 +215,7 @@ const ArenaGL = (() => {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(.049,.103,.188,1);
+        const architecture=gl.getUniformLocation(program,'architecture');
         const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl);
         let lighting;
         function bind(m){
@@ -252,10 +260,10 @@ const ArenaGL = (() => {
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.uniform3fv(grade,lighting.grade);
-            paint(stadium);
+            gl.uniform1i(architecture,1);paint(stadium);
             gl.uniform1i(crowd,1);gl.uniform4fv(support,reaction);
             paint(fans);
-            gl.uniform1i(crowd,0);
+            gl.uniform1i(crowd,0);gl.uniform1i(architecture,0);
             gl.depthMask(false);paint(shadows,true);
             upload(players,true);
             // Силуэт строится из того же скелета. Трафарет исключает повторное
