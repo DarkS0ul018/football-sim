@@ -37,7 +37,10 @@ function renderShotMap(sim) {
         const style = STRIKE_NAMES[s.style];
         const technique = style && !s.header ? ' · ' + style.toLowerCase() : '';
         const foot = s.foot ? (s.foot === 'left' ? ' · левой ногой' : ' · правой ногой') : '';
-        const tip = `${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${SHOT_RESULT_LABEL[s.result] || s.result} · ${method}${technique}${foot}${s.weak ? ' (нерабочая)' : ''}`;
+        const power=Number.isFinite(s.pace)?' · '+Math.round(s.pace*3.6)+' км/ч':'';
+        const setup=s.pressure?' · под давлением':s.balance<-.25?' · в неудобной позиции':'';
+        const result=s.over?'выше перекладины':SHOT_RESULT_LABEL[s.result]||s.result;
+        const tip=`${s.name}, ${s.minute}' · xG ${s.xg.toFixed(2)} · ${result} · ${method}${technique}${foot}${s.weak?' (нерабочая)':''}${power}${setup}`;
         return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}" class="sm-dot sm-${s.side} sm-${res}${fresh}"><title>${tip}</title></circle>`;
     }).join('');
     svg.innerHTML = SHOTMAP_PITCH + dots;

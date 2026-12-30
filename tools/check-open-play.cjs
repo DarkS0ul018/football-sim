@@ -30,11 +30,26 @@ function game(size,sampleSeed){
         if(sim.isOver)return;
         if(sim.periodKick)kickoff(sim.periodKick);
         sim.readField(pitch.ball,pitch.possession,pitch.holder,pitch.ticks);
+        const pending=sim.pendingTouch;
         const events=sim.step();
+        const play=sim.play,leg=play?.build?.[0];
+        if(leg && !play.end){
+            if(pending?.depth===2)count.series++;
+            if(pending?.depth===3)count.four++;
+            if(leg.pattern)count[leg.pattern]++;
+            if(leg.pattern==='wall')assert.equal(leg.to.n,pending.incoming.n);
+            if(leg.pattern==='third')assert.ok(!pending.trail.includes(leg.to.n));
+        }
+        if(play?.escape?.drive)count.drives++;
+        if(play?.end?.type==='off' && play.out?.at?.over){
+            count.high++;
+            assert.equal(sim.pendingRestart.type,'goal-kick');
+            assert.ok(play.out.at.height>sim.format.goalHeight);
+        }
         animateMinute(sim,events,1000);
     };
     const recent=new Map(),quiet=new Map();
-    const count={windows:0,stall:0,loop:0,flips:0,crowded:0,longWait:0,idleWait:0,protected:0,longStall:0};
+    const count={series:0,four:0,wall:0,third:0,reset:0,switch:0,drives:0,high:0,windows:0,stall:0,loop:0,flips:0,crowded:0,longWait:0,idleWait:0,protected:0,longStall:0};
     let wait=0,frames=0;
     while(!sim.isOver||pitch.path.length){
         advanceLivePitch(.1,decide);
@@ -95,6 +110,7 @@ assert.ok(totals.stall/totals.windows<.004,'too many stalled runs');
 assert.ok(totals.loop/totals.windows<.0022,'repeated reversals');
 assert.ok(totals.longStall<=2*seeds.length,'stuck for two seconds');
 assert.ok(totals.protected>0&&totals.longWait>0&&totals.idleWait<.25*totals.longWait,'passer waiting without movement');
+for(const key of ['series','wall','third','reset','switch','drives','high'])assert.ok(totals[key]>0,key);
 console.log('PASS open play',totals);
 
 state.settings.formatSize=11;
@@ -147,3 +163,48 @@ for(const side of ['team1','team2']){
     assert.equal(near.ty,50);
 }
 console.log('PASS coordinated cover, passing lanes, shielding and avoidance in both directions');
+
+// Эффект навыка при той же роли, состоянии газона и позиции.
+const a=fixture.sides.team1.onPitch.find(p=>p.position==='FWD');
+const star={...a,rating:95,fitness:100};
+const tired={...star,fitness:38},ordinary={...star,rating:70};
+for(const key of ['carry','run','create','finish']){
+    assert.ok(playerInitiative(star)[key]>playerInitiative(ordinary)[key],key);
+    assert.ok(playerInitiative(star)[key]>playerInitiative(tired)[key],key);
+}
+const box={r:84,y:50};
+const clean=shotBalance(star,box,{r:68,y:50},9,false,false);
+const awkward=shotBalance(tired,box,{r:88,y:54},1,true,true);
+assert.ok(clean>awkward);
+const goalkeeper=fixture.goalkeeper('team2');
+seed=765;
+const onTime=strikePlan(star,goalkeeper,box,{balance:clean});
+seed=765;
+const rushed=strikePlan(star,goalkeeper,box,{balance:awkward});
+assert.ok(onTime.accuracy>rushed.accuracy);
+fixture.minute=87;
+fixture.score={t1:1,t2:0};
+const leading=fixture.possessionPlan('team1',box,false);
+fixture.score={t1:0,t2:1};
+assert.ok(leading.patience>fixture.possessionPlan('team1',box,false).patience);
+const curve={fromHeight:0,loft:4,toHeight:8};
+assert.equal(strikeHeight(curve,.5),8);
+assert.equal(strikeHeight({...curve,skid:.6},.6),0);
+assert.equal(strikeHeight({...curve,skid:.6},1),8);
+for(const format of Object.values(MATCH_FORMATS)){
+    let high=0,wide=0;
+    for(let i=0;i<100;i++){
+        const f=strikePlan(star,goalkeeper,box,{format});
+        const miss=missedStrike(f,format);
+        assert.ok(f.height<format.goalHeight);
+        if(miss.over){
+            high++;
+            assert.ok(miss.height>format.goalHeight && f.style!=='lowDrive');
+        }else{
+            wide++;
+            assert.ok(Math.abs(miss.y-50)*format.wid/100>format.goalWidth/2);
+        }
+    }
+    assert.ok(high&&wide);
+}
+console.log('PASS initiative, score, turn, pressure, ball height, post and bar in all four formats');

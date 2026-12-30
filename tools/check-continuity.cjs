@@ -466,7 +466,16 @@ function playLive(fps,ms,change=false) {
         if(next) {
             assert.equal(sim.minute,minute);
             assert.equal(play.side,next.side);
-            assert.ok(!sim.pendingTouch);
+            // Повторное решение после каждого приёма в серии до четырёх пасов.
+            assert.ok(next.depth>=1 && next.depth<=3);
+            if(sim.pendingTouch){
+                assert.ok(play.build && !play.end && !play.turnover);
+                assert.equal(sim.pendingTouch.depth,next.depth+1);
+                assert.equal(sim.pendingTouch.trail.at(-1),play.chain.at(-1));
+                assert.equal(sim.pendingTouch.trail.at(-2),play.chain.at(-2));
+                assert.equal(sim.pendingTouch.side,next.side);
+                assert.ok(sim.pendingTouch.intent);
+            }
             continuations++;
         }
         assert.ok(!play.build || play.build.length===1);
