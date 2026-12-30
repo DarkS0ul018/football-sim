@@ -140,7 +140,11 @@ function shotLines(sim, play, side) {
         lowDrive:'бьёт низом',chip:'пытается перебросить вратаря',volley:'бьёт с лёта'}[end.flight?.style] || 'бьёт';
     let shot;
     if (end.flight?.adjusted) shot = `${sh} меняет решение на замахе и бьёт в другой угол!`;
-    else if (play.move?.type === 'rebound') shot = `${sh} первым успевает на добивание!`;
+    else if(play.move?.type==='rebound'){
+        const touch={header:'добивает головой',volley:'подхватывает отскок и бьёт с лёта',
+            snap:'добивает в одно касание',place:'направляет отскок в угол',settle:'подбирает мяч и бьёт после обработки'};
+        shot=sh+' '+(touch[end.finish?.mode]||'первым успевает на добивание')+'!';
+    }
     else if (play.choice?.action==='pass') shot = `${passer.name} отдаёт под удар — ${sh} ${finish}!`;
     else if (play.move?.cutInside && end.foot) {
         const foot = end.foot === 'left' ? 'левой' : 'правой';
@@ -167,10 +171,10 @@ function shotLines(sim, play, side) {
     else if (end.type === 'off') result = cmPick('off', ['Мимо ворот!', 'Удар не в створ.', 'Мяч прошёл рядом с воротами.']);
     else if (end.type === 'save') {
         const g = gk ? gk.name : 'Вратарь';
-        result = `${g} ${end.saveText || 'отражает удар'}!`;
+        result=(end.doubleSave?'Двойной сейв! ':'')+g+' '+(end.saveText||'отражает удар')+'!';
     }
     // Огромный момент не реализован — комментатор хватается за голову
-    if (result && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
+    if (result && !end.doubleSave && end.xg >= 0.35) result = cmPick('bigMiss', ['Стопроцентный момент! ', 'Как можно было не забить?! ', 'Невероятно! ']) + result;
     return { shot, result };
 }
 

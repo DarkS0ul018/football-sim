@@ -237,7 +237,8 @@ function archiveMatchHighlights(match) {
     }
     match.replayMoments = highlights.moments.flatMap(clip => {
         const replay = packReplayFrames(clip.frames);
-        return replay ? [{ leg: clip.leg, min: clip.min, plus: clip.plus, s: clip.side === 'team1' ? 1 : 2,
+        const display=clip.doubleSave?otherSide(clip.side):clip.side;
+        return replay ? [{ leg: clip.leg, min: clip.min, plus: clip.plus, s:display==='team1'?1:2, doubleSave:clip.doubleSave,
             p: clip.player, label: clip.label, weather:clip.weather, replay }] : [];
     });
 }
@@ -245,7 +246,8 @@ function archiveMatchHighlights(match) {
 function protocolReplay(match, entry, score) {
     const frames = unpackReplayFrames(entry.replay);
     if (!frames && !score) return null;
-    const side = entry.s === 2 ? 'team2' : 'team1';
+    const display=entry.s===2?'team2':'team1';
+    const side=entry.doubleSave?otherSide(display):display;
     // В ранних записях исполнитель прямого штрафного бежал за ударом.
     // Исправляем только распакованные кадры, оставляя протокол без изменений.
     if (frames && (entry.type === 'direct-freekick' || entry.sp === 'прямой штрафной')) {
@@ -264,7 +266,7 @@ function protocolReplay(match, entry, score) {
     }
     return {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
-        score, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[side],
+        score, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[display],doubleSave:entry.doubleSave,
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
         label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type,entry.style), player: entry.p,
         assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''

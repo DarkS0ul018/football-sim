@@ -588,7 +588,7 @@ function advanceRunner(p, dt, scale, sprint, target=p) {
     const fit = .72 + .28 * clampv((p.fitness ?? 100) / 100, 0, 1);
     const pace = p._pace || (p._pace = 1 + clampv(skillEdge(p, 'pac'), -9, 9) * .02);
     const tempo = Math.min(3, Math.sqrt(scale));
-    const top = 16 * scale * fit * pace * sprint * (p.position === 'GK' ? .72 : 1);
+    const top = 16 * scale * fit * pace * sprint * (p.position === 'GK' ? .72 : 1) * (target.brake??1);
     const grip = pitch.sim?.weather === 'storm' ? .8 : pitch.sim?.weather === 'rain' ? .91 : 1;
     const drive = 82 * scale * tempo * fit * pace * grip;
     // Подшаг сохраняет одинаковую длину торможения при падении FPS.
@@ -632,8 +632,11 @@ function shoulderContact(a,b,dt,scale) {
     const d = Math.hypot(dx,dy);
     if (d>=1.65) return;
     const free = p => p!==pitch.holder && !pitch.overrides?.has(p) && p.position!=='GK';
-    const resistance=p=>free(p)?clampv(1.2-(p.fitness??100)*.004-skillEdge(p,'hea')*.024,.55,1.35):0;
-    const wa=resistance(a), wb=resistance(b);
+    // При параллельном беге опору теряет тот, кто хуже держит плечо.
+    const opposed=a.side!==b.side;
+    const edge=opposed && free(a) && free(b)?bodyPosition(a,b):0;
+    const resistance=(p,advantage)=>free(p)?clampv(1.2-(p.fitness??100)*.004-skillEdge(p,'hea')*.024-advantage*.31,.38,1.48):0;
+    const wa=resistance(a,edge),wb=resistance(b,-edge);
     if (!wa && !wb) return;
     const nx = d ? dx/d : 0, ny = d ? dy/d : 1;
     const closing = ((b.vx||0)-(a.vx||0))*nx + ((b.vy||0)-(a.vy||0))*ny;
@@ -692,16 +695,21 @@ function runningTarget(p,dt,scale){
     if(length<.18 && d<.32 && Math.hypot(p.vx||0,p.vy||0)<1.2)return {x:p.x,y:p.y};
     if(length<.7)return line;
     const ux=x/length,uy=y/length;
-    let nearest=4,obstacle,offset;
+    let nearest=4,obstacle,offset,left=0,right=0;
     for(const side of ['team1','team2']){
         for(const q of pitch.sim.sides[side].onPitch){
             if(q===p || Math.abs(q.x-p.x)>5 || Math.abs(q.y-p.y)>7)continue;
             const rx=q.x-p.x,ry=(q.y-p.y)*.66;
             const along=rx*ux+ry*uy;
-            if(along<.05 || along>length+.2 || along>nearest)continue;
+            if(along<.05 || along>length+.55 || along>4.8)continue;
             const t=clampv((along-1)/18,0,.1)/scale;
             const cross=(ry+(q.vy||0)*t)*ux-(rx+(q.vx||0)*t)*uy;
-            if(Math.abs(cross)>1.9)continue;
+            // Прогноз на один шаг. Занятый соседний коридор нельзя считать
+            // свободным только потому, что его закрывает другой футболист.
+            const weight=clampv((5-along)*.35,0,1);
+            left+=Math.max(0,1-Math.abs(cross+1.9)*.54)*weight;
+            right+=Math.max(0,1-Math.abs(cross-1.9)*.54)*weight;
+            if(along>nearest||along>length+.2||Math.abs(cross)>1.9)continue;
             nearest=along;obstacle=q;offset=cross;
         }
     }
@@ -718,16 +726,18 @@ function runningTarget(p,dt,scale){
         line.pivot=0;
         return line;
     }
-    if(line.blocker!==obstacle || line.hold<=0){
+    const tight=clampv(Math.min(left,right)+.38*(2-nearest),0,1);
+    if(!line.blocker || line.hold<=0 || (line.sign<0?left-right:right-left)>1.25){
         line.blocker=obstacle;
-        line.hold=.2;
-        line.sign=Math.abs(offset)>.3?-Math.sign(offset):1;
+        line.hold=.2+.09*tight;
+        line.sign=Math.abs(left-right)>.35?Math.sign(left-right):Math.abs(offset)>.3?-Math.sign(offset):line.sign||1;
         if(p.y+ux*line.sign*3<1||p.y+ux*line.sign*3>99||
             p.x-uy*line.sign*2<1||p.x-uy*line.sign*2>99)line.sign*=-1;
     }
     const slide=line.sign*Math.min(2.25,1.98+offset*line.sign)*clampv((4-nearest)/1.9,0,1);
     const reach=Math.min(length,Math.max(.5,nearest-.6));
-    return {x:p.x+ux*reach-uy*slide,y:p.y+(uy*reach+ux*slide)/.66};
+    return {x:clampv(p.x+ux*reach-uy*slide,0,100),y:clampv(p.y+(uy*reach+ux*slide)/.66,0,100),
+        brake:1-.39*tight,tight:Math.max(tight,clampv((3-nearest)*.38,0,.8))};
 }
 
 function stepPlayers(dt,scale=speedScale() ** .72) {
@@ -759,7 +769,9 @@ function stepPlayers(dt,scale=speedScale() ** .72) {
             const free=pitch.stepping && !pitch.kickoff && !pitch.setupWalk && !pitch.restart &&
                 !ov && p!==pitch.holder && p.position!=='GK';
             if(!free)runningLines.delete(p);
-            advanceRunner(p,dt,scale,ov?(ov.follow?2.3:2.1):1,free?runningTarget(p,dt,scale):p);
+            const target=free?runningTarget(p,dt,scale):p;
+            if(p.el)p.el.tight=target.tight||0;
+            advanceRunner(p,dt,scale,ov?(ov.follow?2.3:2.1):1,target);
         }
     }));
     if (!pitch.stepping) drawPlayers(sim,dt);
@@ -1426,6 +1438,15 @@ function animateMinute(sim, events, ms) {
             const patterns={wall:'Стенка',third:'Игра через третьего',switch:'Перевод на фланг',reset:'Сохранение мяча'};
             w.label=patterns[leg.pattern] || (leg.escaped?'Выход из прессинга':null);
         }
+    } else if(play.move?.type==='rebound' && end?.finish){
+        // Мяч уже пришёл к игроку на подборе. Сохраняем высоту встречи
+        // до удара, без нового паса из той же точки и без второго прыжка.
+        const finish=end.finish;
+        const contact={...spot(end.at.r,end.at.y),player:shooter,fixed:true,planned:true,
+            fromHeight:finish.height,toHeight:finish.height,loft:0,wait:finish.delay*1000,
+            prepare:finish.mode==='settle'?'trap':null,actor:shooter,sign:side==='team1'?1:-1};
+        if(finish.mode==='settle')contact.shift=end.foot==='left'?-.65:.65;
+        wps.push(contact);
     } else if (play.move) {
         const { type, route, runner, lane, line, lost, marker } = play.move;
         const defender = byNum(foes, marker);
@@ -1614,7 +1635,11 @@ function animateMinute(sim, events, ms) {
             const chest=control.lofted&&!duel&&receiver.position!=='GK'&&!end?.header&&!w.quick;
             Object.assign(w, spot(start.r, start.y), { planned: true, fixed: true, control,
                 chest:chest?receiver:null, loft: control.lofted ? 14 : 0, toHeight: chest ? 10 : control.lofted ? 6 : 0 });
-            if (guard) w.challenge = track(w, guard, spot(start.r + 1, start.y + sign * (duel ? 2 : 6)));
+            if(guard){
+                w.challenge=track(w,guard,spot(start.r+.78,start.y+sign*(duel?1.32:6)));
+                if(duel&&!heavy)w.marking={runner:receiver,back:guard,action:'shoulder',sign,
+                    direction:side==='team1'?1:-1,impact:.43+.42*Math.abs(control.body||0)};
+            }
             const winner = lost ? guard : receiver;
             const other = lost ? receiver : guard;
             const edge = lost ? -sign : sign;
@@ -1624,7 +1649,12 @@ function animateMinute(sim, events, ms) {
                 collect: true, carry: !heavy && !lost, bounce: heavy ? 4 : 0, loft: 0, fromHeight: w.toHeight,
                 settle:chest?receiver:null, receiver: winner, receivingSide: lost ? opp : side };
             if(chest)collection.wait=heavy?185:255;
-            if (other) collection.challenge = track(collection, other, spot(follow.r - 1, follow.y + edge * 2.8));
+            if(other){
+                const leverage=(control.body||0)*(lost?-1:1);
+                const q=spot(clampv(follow.r-.76-leverage*.68,1,99),
+                    clampv(follow.y+edge*(duel?1.75+leverage*.38:2.8),1,99));
+                collection.challenge=track(collection,other,q);
+            }
             wps.splice(index + 1, 0, collection);
         }
     }
@@ -1724,11 +1754,33 @@ function animateMinute(sim, events, ms) {
                     duel:sim.aerialDuel(winner,pickup.rival,ball),direction:ball.side==='team1'?1:-1};
                 pickup.toHeight=(pickup.aerial.duel?.height||1.98)*8;
             }
+            if(!aerial && pickup.rival && winner)pickup.marking={runner:winner,back:pickup.rival,action:'shoulder',
+                direction:ball.side==='team1'?1:-1,sign:ball.y<50?1:-1,impact:.48+.37*Math.abs(ball.rival.body||0)};
             pickup.challenge = track(pickup,pickup.rival,spot(ball.r + (ball.side === side ? 1 : -1),
                 clampv(ball.y + (ball.y < 50 ? 1.4 : -1.4),2,98)));
         }
+        if(ball.finish){
+            const f=ball.finish;
+            if(f.height){
+                pickup.toHeight=f.height;
+                pickup.bounce=0;
+                pickup.loft=f.mode==='header'?2.3:1.1;
+            }
+            if(f.keeper){
+                const gk=byNum(foes,f.keeper.number);
+                const recovery=spot(f.keeper.setR,f.keeper.setY);
+                const start=spot(ball.contact.r,ball.contact.y);
+                if(gk){
+                    // Вратарь поднялся после броска только к концу подбора.
+                    pitch.overrides.set(gk,start);
+                    const move=track(pickup,gk,recovery);
+                    pickup.closeDown=k=>move(clampv((k-.26)/.74,0,1));
+                    pickup.rise={player:gk,duration:f.keeper.rise*1000};
+                }
+            }
+        }
         wps.push(pickup);
-        if (aerial) wps.push({ ...spot(ball.r,ball.y), fixed:true, receiver:winner, receivingSide:ball.side,
+        if (aerial && !ball.finish) wps.push({ ...spot(ball.r,ball.y), fixed:true, receiver:winner, receivingSide:ball.side,
             fromHeight:pickup.toHeight, loft:0, wait:Math.max(55,period*.15) });
     }
     if (play.out?.type === 'throw-in' || play.out?.type === 'corner') {
@@ -1819,25 +1871,47 @@ function animateMinute(sim, events, ms) {
             if (previous.closeDown) delete previous.closeDown;
         }
     }
-    if (strike > 0 && end?.flight?.style === 'volley') {
+    if(strike>0 && end?.finish){
+        wps[strike].fromHeight=end.finish.height;
+    }else if (strike > 0 && end?.flight?.style === 'volley') {
         wps[strike-1].toHeight = window.innerWidth < 760 ? 6 : 9;
         wps[strike].fromHeight = wps[strike-1].toHeight;
     }
-    if (strike > 0 && end?.header) {
+    if (strike > 0 && end?.header && !end.finish) {
         // Подача приходит на высоту головы, удар продолжается с этой же высоты.
         const height=(play.aerial?.height||2.125)*8;
         wps[strike - 1].toHeight = height;
         wps[strike].fromHeight = height;
     }
-    if(play.aerial && (end.header||end.type==='cleared')){
-        const {runner,back,sign} = play.aerial;
-        const w = end.type === 'cleared' ? wps.find(p=>p.clearance) : wps[strike-1];
-        if (w) {
-            const attacker = byNum(team,runner), defender = byNum(foes,back);
-            const rival = w.clearance ? attacker : defender;
-            w.aerial={attacker,defender,winner:w.clearance?defender:attacker,duel:play.aerial,direction};
-            w.challenge = track(w,rival,{x:w.x + (w.clearance ? -direction : direction)*1.1,y:w.y + (w.clearance ? -sign : sign)*1.7});
-            w.planned = true;
+    // Сначала занять место у цели подачи. Соперники сходятся плечом к плечу,
+    // один удерживает внутреннюю дорожку, второй обходит его в момент рывка.
+    if(play.aerial && (end.header||end.type==='cleared'||end.flight?.style==='volley')){
+        const {runner,back,sign,body=0}=play.aerial;
+        const w=end.type==='cleared'?wps.find(p=>p.clearance):wps[strike-1];
+        const attacker=byNum(team,runner),defender=byNum(foes,back);
+        if(w && attacker && defender){
+            const rival=w.clearance?attacker:defender;
+            const margin=w.clearance?-1:1;
+            const separation=1.05+body*.16*margin;
+            if(end.header||w.clearance){
+                w.aerial={attacker,defender,winner:w.clearance?defender:attacker,duel:play.aerial,direction};
+            }
+            w.challenge=track(w,rival,{x:w.x+direction*margin*separation,
+                y:clampv(w.y+margin*sign*1.35,1,99)});
+            w.planned=true;
+            const ready=wps[wps.indexOf(w)-1];
+            if(ready && ready.player!==attacker && ready.receiver!==attacker && !ready.carry){
+                const x=w.x-direction*(1.38-body*.43);
+                const y=w.y+sign*(.39-body*.36);
+                ready.leverage=body;
+                ready.marking={back:defender,runner:attacker,action:'shoulder',sign,direction,
+                    impact:.37+.45*Math.abs(body)};
+                ready.pair=[
+                    [attacker,{x,y:y-sign*.52}],
+                    [defender,{x:x+direction*.83,y:y+sign*.69}]
+                ];
+                for(const [p,point] of ready.pair)pitch.overrides.set(p,point);
+            }
         }
     }
     for (const w of wps) {
@@ -1899,6 +1973,7 @@ function animateMinute(sim, events, ms) {
                 places.set(player,{x:clampv(target.x+direction*shift,1,99),y:target.y});
             }
             const motions=[];
+            for(const [p] of ready.pair||[])places.delete(p);
             for(const [p,point] of places){
                 if(p.position==='GK'||!point)continue;
                 const dest={x:point.x,y:point.y};
@@ -1910,6 +1985,32 @@ function animateMinute(sim, events, ms) {
             flight.fixed=true;
             flight.detach=taker;
         }
+    }
+
+    for(const w of wps){
+        if(!w.pair)continue;
+        const previous=w.motion;
+        const moves=w.pair.map(([p,to])=>track(w,p,to));
+        let touched=false;
+        w.motion=k=>{
+            previous?.(k);
+            const t=Math.min(1,k/.88);
+            moves.forEach(move=>move(t));
+            // После сближения давим плечом поперёк линии рывка. meetBall
+            // каждый шаг начинает с исходной точки, смещение не накапливается.
+            const lean=clampv((k-.61)/.39,0,1);
+            const shift=lean*lean*(3-2*lean)*w.leverage;
+            for(const [p] of w.pair){
+                const target=pitch.overrides.get(p);
+                target.x=p.x+=direction*.38*shift;
+                target.y=p.y+=w.marking.sign*.53*shift;
+            }
+            if(k>=.74 && !touched){
+                touched=true;
+                playerAction(w.marking.runner,'shield',330,direction);
+                playerAction(w.marking.back,'shoulder',330,-direction);
+            }
+        };
     }
 
     // Игрок начинает открываться до передачи. Задания для стенки,
@@ -1947,7 +2048,7 @@ function animateMinute(sim, events, ms) {
             !w.tackle&&!w.duel&&!w.interception&&!w.recovery&&!w.restartSetup&&!w.aerial&&
             (w.receiver||w.player)?.position!=='GK'?(w.receiver||w.player):null,
         quick:w.quick,keeperHold:w.keeperHold,receivingFoot:w.control?.receivingFoot,
-        contest:w.duel&&w.back?{...w.duel,back:w.back,runner:w.runner,direction}:
+        contest:w.marking?w.marking:w.duel&&w.back?{...w.duel,back:w.back,runner:w.runner,direction}:
             w.interception&&w.receiver&&w.receiver.position!=='GK'?
                 {back:w.receiver,action:'intercept',direction,sign:w.y>=50?1:-1,impact:.22}:null,
         preparingPass:w.wait&&!w.prepare?(wps[i+1]?.deadBallPass||w.player):null,
@@ -1963,9 +2064,10 @@ function animateMinute(sim, events, ms) {
         onComplete: i===wps.length-1 ? () => cues.complete?.() : null,
         sample: !!w.shift || (i === strike && !end?.fk && ['curl','chip','volley'].includes(end?.flight?.style)),
         onStart: () => {
+            if(w.rise?.player.el?.landing3d)w.rise.player.el.landing3d.duration=w.rise.duration;
             if (w.aerial) {
-                recordPose(w.aerial.attacker,'aerial',direction);
-                recordPose(w.aerial.defender,'aerial',-direction);
+                recordPose(w.aerial.attacker,'aerial',w.aerial.direction);
+                recordPose(w.aerial.defender,'aerial',-w.aerial.direction);
             }
             if (w.prepare) {
                 recordPose(w.actor,w.prepare,w.sign);
@@ -2017,7 +2119,8 @@ function animateMinute(sim, events, ms) {
                 const pose = end.flight?.style || (end.header ? 'header' : 'strike');
                 recordPose(shooter,pose,direction,end.foot);
                 playerAction(shooter,pose,pose === 'power' ? 390 : 320,direction,end.foot);
-                if (!fast && STRIKE_NAMES[pose]) showBallTag(STRIKE_NAMES[pose],520);
+                if(!fast && end.finish)showBallTag(REBOUND_NAMES[end.finish.mode],590);
+                else if (!fast && STRIKE_NAMES[pose]) showBallTag(STRIKE_NAMES[pose],520);
             } else if (w.keeperPass) {
                 playerAction(w.keeperPass,w.thrown?'rollOut':'pass',320,-direction);
             } else if (w.quick) {
@@ -2118,7 +2221,7 @@ function animateMinute(sim, events, ms) {
                 if (w.collect) {
                     recordFrame(w.receiver, w.bounce);
                     const attempt=play.origin?.end || end;
-                    if (w.pickup && (attempt.type === 'post' || attempt.xg >= .25)) {
+                    if (w.pickup && !attempt.doubleSave && !play.loose?.followUp && (attempt.type === 'post' || attempt.xg >= .25)) {
                         addMoment(sim, attempt, side, pitch.recording.slice());
                     }
                 }
@@ -2140,6 +2243,7 @@ function animateMinute(sim, events, ms) {
                 recordFrame(null);
                 return;
             }
+            if(w.wait && w.marking)recordFrame(pitch.holder);
             if (w.wait) { if (w.whistle && !fast) playSound('whistle-short'); return; }
             if (w.foul && w.victim && !fast) {
                 // Фол: игрок падает (после жёсткого — катается по газону), соперники идут спорить с судьёй
@@ -2152,10 +2256,11 @@ function animateMinute(sim, events, ms) {
                 }
             }
             if (w.save) {
+                if(end.doubleSave&&!fast)showBallTag('Двойной сейв!',950);
                 if (!play.spill && play.loose?.side !== side) {
                     standReaction(opp, 'cheer');
                     standReaction(side, 'sigh');
-                } else if (!fast) showBallTag('отскок');
+                } else if (!fast && !end.doubleSave) showBallTag('отскок');
                 pitch.holder = w.deflect ? null : w.player || null;
                 if (!w.deflect) gainPossession(opp,w.player);
                 highlightPlayer(null);
@@ -2175,7 +2280,8 @@ function animateMinute(sim, events, ms) {
             recordFrame(pitch.holder);
             if (w.penaltySpot) cues.penalty?.();
             // Опасный момент без гола (сейв, мимо при большом xG) — в ленту с кнопкой повтора
-            if ((w.save || w.miss) && !play.loose && !play.spill && end && (end.xg >= 0.25 || String(end.type) === 'penalty-miss')) addMoment(sim, end, side, pitch.recording.slice());
+            if(w.save && end.doubleSave)addMoment(sim,end,side,pitch.recording.slice());
+            else if ((w.save || w.miss) && !end?.doubleSave && !play.loose && !play.spill && end && (end.finish || end.xg >= 0.25 || String(end.type) === 'penalty-miss')) addMoment(sim, end, side, pitch.recording.slice());
             if (w.goal && end && end.cancelled) { cues.finish?.(); showCancelledGoal(sim, end, side); return; } // офсайд или VAR
             if (w.goal) {
                 const ev = goalEv || events.find(e => e.type === 'goal');
@@ -2694,14 +2800,15 @@ function applyVenue(sim) {
 
 function addMoment(sim, end, side, frames) {
     if (frames.length < 2 || !state.activeMatch) return;
-    const team = sim.sides[side].team;
+    const team=sim.sides[end.doubleSave?otherSide(side):side].team;
+    const keeper=end.doubleSave && sim.sides[otherSide(side)].onPitch.find(p=>p.number===end.keeper);
     const shooter = sim.sides[side].onPitch.concat(sim.sides[side].subbedOff || []).find(p => p.number === (end.shooter ?? end.taker));
-    const kind = end.type === 'save' ? 'Сейв' : (String(end.type) === 'penalty-miss' ? 'Нереализованный пенальти' : 'Опасный момент');
+    const kind = end.doubleSave ? 'Двойной сейв' : end.type === 'save' ? 'Сейв' : (String(end.type) === 'penalty-miss' ? 'Нереализованный пенальти' : 'Опасный момент');
     const minute = sim.minuteLabel ? sim.minuteLabel() : sim.minute;
-    const clip = { frames, weather:sim.weather, side, team, label: kind, minute: `${minute}′`, player: shooter?.name, leg: sim.leg, min: sim.minute, plus: sim.plus };
+    const clip = { frames, weather:sim.weather, side, team, doubleSave:end.doubleSave, label: kind, minute: `${minute}′`, player: keeper?.name||shooter?.name, leg: sim.leg, min: sim.minute, plus: sim.plus };
     highlights.moments.push(clip);
     if (highlights.moments.length > SAVED_REPLAY_MOMENTS) highlights.moments.shift();
-    const detail = `${kind}${shooter ? ' · ' + shooter.name : ''}${end.xg ? ' · xG ' + end.xg.toFixed(2) : ''}`;
+    const detail = keeper?kind+' · '+keeper.name:`${kind}${shooter ? ' · ' + shooter.name : ''}${end.xg ? ' · xG ' + end.xg.toFixed(2) : ''}`;
     addMatchEvent(sim.match, `${minute}′`, 'moment', detail, team, '', clip);
 }
 

@@ -75,6 +75,20 @@ const FootballMotion=(()=>{
             arms:reach*(1-.48*floor),height:contact+(max(.32,min(contact,.54))-contact)*floor,
             contact:smooth((t-.8)/.2)*(1-smooth(land/.14))};
     }
+    // Если добивают до подъёма, второй толчок начинается с опорной руки
+    // и колена. Положение перчаток к моменту контакта задаёт уже новый удар.
+    function keeperPose(save){
+        const pose=leap(save.action,save.progress,save.height);
+        const previous=save.previous;
+        if(!previous||save.progress>=.65)return pose;
+        const prior=leap(previous.action,previous.progress,previous.height);
+        const weight=1-smooth(save.progress/.65);
+        for(const key of ['hip','tilt','extend','reach','brace','push','arms','legs','height']){
+            const direction=(key==='tilt'||key==='extend')&&previous.sign!==save.sign?-1:1;
+            pose[key]+=(prior[key]*direction-pose[key])*weight;
+        }
+        return pose;
+    }
     // Частота касаний зависит от техники, длины шага и оставшихся сил.
     function dribble(p,distance,context={}){
         const traits=playerTraits(p);
@@ -186,7 +200,9 @@ const FootballMotion=(()=>{
         const stop=seg?.stop;
         if(stop?.player===player&&stop.action){
             const progress=clamp((elapsed/seg.dur-stop.delay)/(1-stop.delay));
-            return {save:{...stop,progress}};
+            const previous=land && land.at<=now && at-land.at<land.duration?
+                {...land,progress:1+clamp((at-land.at)/land.duration)}:null;
+            return {save:{...stop,progress,previous}};
         }
         if(land&&land.at<=now&&at-land.at<land.duration){
             return {save:{...land,progress:1+clamp((at-land.at)/land.duration)}};
@@ -308,7 +324,8 @@ const FootballMotion=(()=>{
                 moves.set(a.id,{strike:{...a,time:t<0?t/.48:t/.75}});
             }else if(saves.test(a.action)&&t>=0&&pos<=a.end+.9){
                 const progress=pos>a.end?1+(pos-a.end)/.9:clamp((t/(a.end-a.start)-.14)/.86);
-                moves.set(a.id,{save:{...a,progress,saved:a.saved&&(!run.clip.score||a.end<frames.length-1)}});
+                const previous=moves.get(a.id)?.save;
+                moves.set(a.id,{save:{...a,progress,previous,saved:a.saved&&(!run.clip.score||a.end<frames.length-1)}});
                 // В повторе сейва после проводки переходим на вратаря.
                 if(!run.clip.score&&progress>.34)subject=a.id;
             }
@@ -318,10 +335,11 @@ const FootballMotion=(()=>{
                 if(id==null)continue;
                 const duel=contest(c,id===c.back,(pos-c.i)*800);
                 const prior=moves.get(id);
-                if(duel&&!prior?.strike&&!prior?.save)moves.set(id,{duel,fall:prior?.fall});
+                // Контакт плечом и удар с лёта могут попасть в один кадр.
+                if(duel)moves.set(id,{...prior,duel});
             }
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,swing,boot,leap,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
+    return {styles,gait,swing,boot,leap,keeperPose,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
 })();

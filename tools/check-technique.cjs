@@ -100,7 +100,12 @@ for(let i=0;i<160;i++){
             assert.equal(move.type,'one-on-one');
             assert.ok(f.contactHeight>f.height && f.loft>14 && !end.weak);
         }
-        if(f.style==='volley') assert.ok(end.shotType.endsWith('-volley'));
+        if(f.style==='volley'){
+            if(end.shotType==='rebound'){
+                assert.equal(end.finish.mode,'volley');
+                assert(end.finish.height>0 && move.loose.followUp);
+            }else assert.ok(end.shotType.endsWith('-volley'));
+        }
         if(f.style==='lowDrive') assert.ok(f.height<.4 && f.loft<.5 && !end.bar);
         if(f.style==='curl') assert.ok(f.spin>1);
         if(end.header) assert.equal(f.style,'header');

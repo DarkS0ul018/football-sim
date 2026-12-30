@@ -19,6 +19,7 @@ state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', 
 const stats = {}, types = {};
 const moves = {};
 const contacts = { controls: 0, heavy: 0, errors: 0, shields: 0, dispossessed: 0, save: 0, blocked: 0, post: 0, wall: 0, cleared: 0 };
+const finishes={},sequences={double:0,turns:0,press:0};
 const saves = new Set(), methods=new Set(), receptions=new Set();
 const actions = { overlaps: 0, cuts: 0, left: 0, right: 0, weak: 0, distance: 0 };
 let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
@@ -41,6 +42,10 @@ MatchSimulation.prototype.step = function () {
     const control = this.play?.control;
     if (control) {
         contacts.controls++;
+        if(control.duel&&!control.heavy){
+            assert(Math.abs(control.body)<=1);
+            sequences.press++;
+        }
         if(control.technique){
             assert(['left','right'].includes(control.receivingFoot));
             receptions.add(control.technique);
@@ -164,6 +169,22 @@ MatchSimulation.prototype.step = function () {
         assert.ok(move.layoff.score>move.layoff.shot);
     } else if (type === 'dribble' || type === 'rebound') assert.equal(shot.creator, null);
     if (type === 'rebound') {
+        const finish=previous.loose.finish;
+        assert(finish && finish.mode===shot.finish);
+        finishes[finish.mode]=(finishes[finish.mode]||0)+1;
+        assert.equal(shot.header,finish.mode==='header');
+        if(finish.mode==='volley')assert.equal(shot.style,'volley');
+        if(previous.end.type==='save'){
+            assert.equal(previous.end.keeper,finish.keeper.number);
+            assert.equal(end.flight.setY,finish.keeper.setY);
+            assert.equal(end.flight.setR,finish.keeper.setR);
+            sequences.turns++;
+            if(shot.result==='save'){
+                assert(shot.doubleSave && end.doubleSave);
+                assert.equal(shot.keeper,previous.end.keeper);
+                sequences.double++;
+            }
+        }else assert(!shot.doubleSave);
         assert.equal(previous.loose, move.loose);
         assert.ok(['save', 'blocked', 'post', 'wall'].includes(previous.end.type));
         assert.ok(previous.loose.followUp);
@@ -304,6 +325,9 @@ for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'r
 }
 assert.ok(recovered > 0);
 assert.equal(secondChances, moves.rebound.shots);
+console.log('Rebounds',finishes,sequences);
+assert(sequences.press&&sequences.double&&sequences.turns>sequences.double);
+for(const key of ['volley','header','place','snap','settle'])assert(finishes[key],key);
 console.table(moves);
 console.log(tactical, actions);
 assert.ok(Object.values(actions).every(n => n > 0));

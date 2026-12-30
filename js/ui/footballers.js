@@ -147,10 +147,10 @@ const Footballers = (() => {
         const down=fall?.weight||0;
         const tap=drive?.tap||0;
         const action=strike?.action||save?.action||boot?.action||(drive||air||fall||duel?'':p.action)||'';
-        const left=duel?duel.sign*(side==='team2'?-1:1)>0:strike?.left??drive?.left??boot?.left??p.left,sign=save?.sign??p.sign??1;
+        const left=duel&&!strike&&!boot?duel.sign*(side==='team2'?-1:1)>0:strike?.left??drive?.left??boot?.left??p.left,sign=save?.sign??p.sign??1;
         const style=FootballMotion.styles[p.gait]||FootballMotion.styles[0];
         const blow=strike?FootballMotion.swing(action,strike.time):null;
-        const leap=save?FootballMotion.leap(action,save.progress,save.height):null;
+        const leap=save?FootballMotion.keeperPose(save):null;
         const joined=party?clampv(1-party.distance/2.2,0,1):0;
         const kit=kits[gk?(side==='team1'?'gk1':'gk2'):side];
         const home=side==='team2'?-1:1,seed=p.seed,m=g.players;
@@ -194,13 +194,18 @@ const Footballers = (() => {
             :watch?faceBall:s.speed<.1?home*PI/2:s.yaw;
         const target=duel?.defender&&duel.action!=='shoulder'?atan2(-duel.direction,-.54*duel.sign):look;
         const delta=atan2(sin(target-s.yaw),cos(target-s.yaw));
-        const turn=max(-dt*9,min(dt*9,delta*smooth));
+        // В тесноте ставим стопу ближе, сгибаем колени и разворачиваемся
+        // короткими шагами. Фаза шага по-прежнему зависит от пройденного пути.
+        const crowd=drive?.pressure??(duel?.brace||id?.el?.tight||0);
+        s.compact=(s.compact||0)+(crowd-(s.compact||0))*smooth;
+        const turnLimit=dt*(9+2*s.compact);
+        const turn=max(-turnLimit,min(turnLimit,delta*smooth));
         s.yaw+=turn;
         s.bank+=(clampv(-delta*.14*run,-.21,.21)-s.bank)*smooth;
         s.lean+=(.026+run*.155*style.lean+.145*s.accel-s.lean)*smooth;
         s.forward+=((moving?cos(direction-s.yaw):1)-s.forward)*smooth;
         s.lateral+=((moving?sin(direction-s.yaw):0)-s.lateral)*smooth;
-        s.cycle=style.length*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
+        s.cycle=style.length*(1-.23*s.compact)*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
         s.phase=(s.phase+min(travel*coherent/s.cycle,dt*(2.95/style.length)))%1;
         // Поворот и фаза шага за кадром сохраняются. Геометрия снова
         // строится до входа игрока или его тени в видимую часть поля.
@@ -234,9 +239,9 @@ const Footballers = (() => {
         const scale=1.008+(seed%7)*.012+(gk ? .035:0);
         const cosY=cos(yaw),sinY=sin(yaw),cosT=cos(tilt),sinT=sin(tilt);
         const right=[cosY*cosT,sinT,-sinY*cosT],front=[sinY,0,cosY];
-        const stride=run*(1-max(slide,jump,Math.abs(dive),kick*.92,spread,leap?.reach||0,joined,fall?.brace||0,air?.weight||0));
+        const stride=run*(1-.21*s.compact)*(1-max(slide,jump,Math.abs(dive),kick*.92,spread,leap?.reach||0,joined,fall?.brace||0,air?.weight||0));
         const beat=2*PI*s.phase;
-        const ready=.11*s.ready*(1-.68*run);
+        const ready=.11*s.ready*(1-.68*run)+s.compact*.047*(1-down);
         const drop=.75*slide+.31*low+.27*spread+.15*stumble+ready+.70*down+(fall?.tuck||0)+.058*brake+
             (.1*press+.075*shock+.12*(duel?.stretch||0))*(1-max(slide,down));
         const hop=party&&joined>.6&&party.index!==1&&party.index!==2?

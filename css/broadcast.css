@@ -362,6 +362,13 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 }
 .broadcast-replay-head, .broadcast-replay-caption, .broadcast-replay-description, .broadcast-replay-controls { display: flex; align-items: center; gap: 6px; }
 .broadcast-replay-head > div { flex: 1 1 auto; }
+.broadcast-replay-head .broadcast-brand > div { flex: 0 0 auto; }
+.broadcast-replay-head .broadcast-replay-competition { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+    .broadcast-replay-head .broadcast-brand { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; }
+    .broadcast-replay-head .competition-mark { grid-row: span 2; }
+    .broadcast-replay-head .broadcast-replay-competition { margin: 0; text-align: start; }
+}
 .broadcast-replay-competition { margin-inline-start: auto; color: var(--broadcast-muted); text-align: end; font: 650 .74rem/1.2 var(--font-body); }
 .broadcast-replay-head p { margin: 0; }
 #broadcast-replay-title { font: 700 1.2rem/1.12 var(--font-display); color: var(--broadcast-lime); }
@@ -622,8 +629,8 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     padding:5px 10px; gap:6px; margin:0; border-top-width:2px; min-width:0;
 }
 .broadcast.fs-on .broadcast-meta { gap:8px; padding:0; margin:0; border:0; }
-.broadcast.fs-on .broadcast-brand > div { max-width:15vw; }
-.broadcast.fs-on .broadcast-brand > div > * { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.broadcast.fs-on .broadcast-meta .broadcast-brand > div { max-width:15vw; }
+.broadcast.fs-on .broadcast-meta .broadcast-brand > div > * { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .broadcast.fs-on .broadcast-scoreline { display:flex; align-items:stretch; gap:0; min-width:0; }
 .broadcast.fs-on .broadcast-score { display:contents; }
 .broadcast.fs-on .broadcast-digits {
