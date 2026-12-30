@@ -304,7 +304,9 @@ function passWindow(from, to, block, speed, lofted = false) {
         const reaction = fieldSense(p).reaction;
         const time = Math.max(0, length * k / speed - reaction);
         const reach = .85 + Math.min(5, time * (4.8 + skillEdge(p, 'pac') * .09));
-        const margin = reach - Math.hypot(x - k * dx, y - k * dy);
+        // До осознанной смены направления защитник продолжает начатый шаг.
+        const inertia=Math.min(reaction,length*k/speed,.24);
+        const margin = reach - Math.hypot(x + (q.vr||0)*inertia - k*dx, y + (q.vy||0)*inertia - k*dy);
         if (margin <= 0 || (best && margin <= best.margin)) continue;
         best = { player:p, margin, at:{r:from.r + k * (to.r - from.r), y:from.y + k * (to.y - from.y)} };
     }
@@ -897,7 +899,7 @@ class MatchSimulation {
     // В трансляции оцениваем реальных соседей, включая игроков без мяча.
     // Один снимок на всех: порядок обхода не меняет решения партнёров.
     // При открывании важны и свободная точка приёма, и весь коридор до мяча.
-    supportRun(p,ball,dir,attackers,defenders,sense,previous){
+    supportRun(p,ball,dir,attackers,defenders,sense,previous,reserved=[]){
         const flank=p.y>50?1:-1;
         const forward=p.position==='FWD'?5:p.position==='MID'?3:1;
         const maxY=Math.min(94,p.baseY+23),minY=Math.max(6,p.baseY-23);
@@ -914,6 +916,8 @@ class MatchSimulation {
                 room=Math.min(room,Math.hypot(u-vx,v-vy));
             }
             for(const q of attackers)if(q!==p)spacing=Math.min(spacing,Math.hypot(q.x-x,(q.y-y)*.66));
+            for(const q of reserved)spacing=Math.min(spacing,Math.hypot(q.x-x,(q.y-y)*.66));
+            if(spacing<3)continue;
             const width=Math.abs(y-p.baseY);
             const settled=previous && Math.hypot(previous.x-x,(previous.y-y)*.66)<3;
             const score=(1+sense.focus)*lane+room*.56+spacing*.91+dx*.42-
@@ -921,6 +925,50 @@ class MatchSimulation {
             if(score>value){best={x,y,lane,room};value=score;}
         }
         return best;
+    }
+
+    // Первый встречает игрока с мячом, второй закрывает путь к воротам.
+    // Остальные делят опасных соперников, не бросая дальнюю штангу.
+    organizeDefense(read,attackers,defenders,previous) {
+        const {players,chase,side,x,y,holder}=read;
+        const dir=side==='team1'?1:-1;
+        const team=this.sides[otherSide(side)];
+        const same=previous?.side===side;
+        const free=defenders.filter(p=>p.position!=='GK');
+        const distance=(p,q)=>Math.hypot(p.x-q.x,(p.y-q.y)*.66);
+        const choose=(target,cost)=>{
+            let best,score=Infinity;
+            for(const p of free){
+                const value=distance(p,target)+cost(p);
+                if(value<score){score=value;best=p;}
+            }
+            return best;
+        };
+        const chasing=chase && players.get(chase).d < (team.style==='pressing'?19:team.style==='defense'?10:14)
+            + (same&&previous.press===chase?2:0);
+        if(chasing){
+            read.press=chase;
+            free.splice(free.indexOf(chase),1);
+            const gate={x:clamp(x+dir*6,4,96),y:y+(50-y)*.34};
+            const cover=choose(gate,p=> (p.position==='FWD'?6:0)+
+                Math.max(0,(x-p.x)*dir)*.5-(same&&previous.cover===p?3:0));
+            if(cover && distance(cover,gate)<17 && free.length>1){
+                read.cover=cover;
+                free.splice(free.indexOf(cover),1);
+            }
+        }
+        const danger=p=>(p.x-x)*dir*.65-players.get(p).d*.38-Math.abs(50-p.y)*.22;
+        const runners=attackers.filter(p=>p!==holder && p.position!=='GK' &&
+            players.get(p).d<37 && (p.x-x)*dir>-14).sort((a,b)=>danger(b)-danger(a));
+        for(const target of runners){
+            if(!free.length)break;
+            const marker=choose(target,p=>Math.abs(p.baseY-target.y)*.11+
+                Math.max(0,(target.x-p.x)*dir)*.32-
+                (same&&previous.players.get(p)?.mark===target?3.5:0));
+            if(distance(marker,target)>14)continue;
+            players.get(marker).mark=target;
+            free.splice(free.indexOf(marker),1);
+        }
     }
 
     readField(ball,side,holder,tick=(this.fieldRead?.tick??-6)+6) {
@@ -955,6 +1003,7 @@ class MatchSimulation {
             }
             return {gap,rival};
         };
+        const reserved=[];
         for(const p of attackers) {
             const {gap,rival}=closest(p,defenders);
             const d=distance(p,ball);
@@ -963,21 +1012,32 @@ class MatchSimulation {
             const offer={x:clamp(p.x+dir*advance,4,96),y:clamp(p.y+escape,5,95)};
             const sense=observe(p,gap), last=previous?.players.get(p);
             const near=p!==holder&&p.position!=='GK'&&d<30;
-            const held=last?.sense===sense&&last.offer;
-            const option=near&&!held?this.supportRun(p,ball,dir,attackers,defenders,sense,last?.offer):null;
-            players.set(p,{gap,d,sense,offer:held||option||offer});
+            // Дать закончить рывок. Отменить, если зону заняли или мяч ушёл.
+            const prior=previous?.side===side && last?.offer;
+            const keep=near && prior && prior.until>tick && distance(prior,p)>1.1 &&
+                distance(prior,ball)>5 && distance(prior,ball)<34 &&
+                !reserved.some(q=>distance(q,prior)<4) &&
+                !defenders.some(q=>distance(q,prior)<2.6);
+            const option=keep?prior:near?this.supportRun(p,ball,dir,attackers,defenders,sense,prior,reserved):null;
+            if(option){
+                if(!keep)option.until=tick+Math.round(35+sense.reaction*55);
+                reserved.push(option);
+            }
+            players.set(p,{gap,d,sense,offer:option||offer});
         }
         let chase, best=Infinity;
         for (const p of defenders) {
-            const {gap,rival}=closest(p,attackers);
+            const {gap}=closest(p,attackers);
             const d=distance(p,ball);
-            const sense=observe(p,gap), last=previous?.players.get(p);
+            const sense=observe(p,gap);
+            const closing=((p.vx||0)*(ball.x-p.x)+(p.vy||0)*(ball.y-p.y)*.66)/Math.max(1,d);
             const eta=d/(7+skillEdge(p,'pac')*.12)+Math.max(0,(ball.x-p.x)*dir)*.04+
-                sense.reaction+(p===previous?.chase?-.12:0);
+                sense.reaction-clamp(closing*.009,-.15,.15)-(previous?.side===side&&p===previous.chase?.38:0);
             if(p.position!=='GK' && eta<best){best=eta;chase=p;}
-            players.set(p,{gap,d,sense,rival:last?.sense===sense && attackers.includes(last.rival)?last.rival:rival});
+            players.set(p,{gap,d,sense});
         }
         this.fieldRead={side,holder,x:ball.x,y:ball.y,players,chase,tick};
+        this.organizeDefense(this.fieldRead,attackers,defenders,previous);
     }
 
     // Прогноз блока нужен для дальних комбинаций. Вблизи мяча приоритет
@@ -994,6 +1054,8 @@ class MatchSimulation {
             if (!read.players.has(p)) continue;
             q.r+=(relative(p.x)-q.r)*weight;
             q.y+=(p.y-q.y)*weight;
+            q.vr=clamp((p.vx||0)*.4,-8,8)*weight*(side==='team1'?1:-1);
+            q.vy=clamp((p.vy||0)*.4,-8,8)*weight;
         }
         return defense;
     }
@@ -1511,10 +1573,19 @@ class MatchSimulation {
             const runner=this.fieldRead?.side===side && this.fieldRead.players.get(p);
             const offer=runner?.offer;
             const optionsY=offer?.lane>2&&offer.room>3?[-1,1,0]:[-1,1];
+            // При прессинге нужен и пас в ноги или на ближайший шаг.
+            const current=runner&&{r:side==='team1'?p.x:100-p.x,y:p.y};
+            if(current && dist(current,from)<35)optionsY.push(2);
             for (const offset of optionsY) {
                 const depthTarget=offset?r+(offset<0?-3:1):side==='team1'?offer.x:100-offer.x;
                 const to={n:p.number,r:clamp(depthTarget,6,Math.max(49,line-1,from.r)),
                     y:offset?clamp(width+offset*8,5,95):offer.y};
+                if(offset===2){
+                    const lead=clamp(dist(current,from)*.014,.09,.26);
+                    to.r=clamp(current.r+(p.vx||0)*lead*(side==='team1'?1:-1),5,96);
+                    to.y=clamp(current.y+(p.vy||0)*lead/.66,4,96);
+                    if(!this.format.rolling && current.r>Math.max(50,line,from.r))continue;
+                }
                 const distance = dist(from,to);
                 const change = Math.abs(to.y - from.y) > 44 && (from.y - 50) * (to.y - 50) < 0;
                 if (distance < 7 || distance > (change && crowded ? 54 : pressed ? 42 : 38)) continue;
@@ -1528,7 +1599,10 @@ class MatchSimulation {
                     : crowded && pressed && space>7 ? clamp((space-7)*.55+skill*.14,0,4) : -4;
                 const direct = team.style === 'counter' || team.style === 'attack';
                 const run=runner?.offer ? Math.hypot((side==='team1'?runner.offer.x:100-runner.offer.x)-to.r,(runner.offer.y-to.y)*.66) : 0;
-                const availability=runner ? Math.min(9,runner.gap)*.38 - Math.max(0,run-distance*.44)*.42 : 0;
+                const pace=clamp(6.7+skillEdge(p,'pac')*.12-(100-(p.fitness??100))*.02,4,9);
+                const late=current?Math.max(0,dist(current,to)/pace - distance/clamp(10+distance*.25+skill*.09,10,25)):0;
+                const availability=runner ? Math.min(9,runner.gap)*.38 - Math.max(0,run-distance*.44)*.42
+                    -late*(pressed?6:3.5) + (pressed&&offset===2?1.8:0) : 0;
                 const view=passingView(sense,from,to);
                 const score = availability + (offset===0?1.4*sense.focus:0) + space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (forward ? .8 : direct ? .46 : .31)
                     - (1-view)*(5+5*sense.pressure) - sense.pressure*Math.max(0,distance-18)*.13
@@ -1559,7 +1633,10 @@ class MatchSimulation {
             if (!safe.length) return {from,carry:true};
             shortlist.splice(0,shortlist.length,...safe.slice(0,4));
         }
-        if (!shortlist.length) return null;
+        if (!shortlist.length) return this.fieldRead?{from,carry:true}:null;
+        // Нет безопасного продолжения, но впереди достаточно места для ведения.
+        if (!closed && this.fieldRead?.side===side && gap>5 && from.r<76 &&
+            shortlist.every(o=>o.cut || o.to.r<from.r-4 || o.space<1.6))return {from,carry:true};
         const choice = weightedPick(shortlist, opt => Math.exp(opt.score / clamp(3.3 - skill * .09+1.6*sense.fatigue,1.5,6)));
         const error=clamp((1-choice.view)*.08+sense.fatigue*.035+sense.pressure*(1-sense.focus)*.055,0,.13);
         const risk = choice.cut ? clamp(.15 + choice.cut.margin * .06 + (pressed ? .1 : 0) - skill * .009,.04,.62) : 0;
@@ -1582,6 +1659,27 @@ class MatchSimulation {
             interception:interception && {n:interception.player.number,...interception.at}};
     }
 
+    escapeRoute(from,block,holder){
+        const skill=playerTraits(holder).dribble;
+        const stride=clamp(4.5+(skill-70)*.055-(100-(holder.fitness??100))*.018,3,6);
+        let best;
+        for(const [dx,dy] of [[1,0],[.78,1],[.78,-1],[.1,1.4],[.1,-1.4],[-.44,1],[-.44,-1]]){
+            const to={r:clamp(from.r+dx*stride,2,96),y:clamp(from.y+dy*stride,3,97)};
+            const x=to.r-from.r,y=(to.y-from.y)*.66,len2=x*x+y*y;
+            if(len2<2)continue;
+            let space=9,lane=6;
+            for(const q of block.values()){
+                const u=q.r-from.r,v=(q.y-from.y)*.66;
+                const t=clamp((x*u+y*v)/len2,.2,1);
+                lane=Math.min(lane,Math.hypot(u-x*t,v-y*t));
+                space=Math.min(space,Math.hypot(u-x,v-y));
+            }
+            const value=1.6*lane+space+x*.72-Math.max(0,Math.abs(to.y-50)-39)*.58;
+            if(!best||value>best.value)best={from,to,space,sign:y>=0?1:-1,value};
+        }
+        return best;
+    }
+
     positionalPlay(side,continuation=null,forward=false) {
         const team = this.sides[side], field = team.onPitch.filter(p => p.position !== 'GK');
         const prior = this.possessionStart(side);
@@ -1598,12 +1696,7 @@ class MatchSimulation {
             if (leg.carry) {
                 // Нет свободной линии. Укрыть мяч и уйти в сторону от опеки.
                 const from=leg.from, {block}=this.blockAtContact(side,from);
-                const escapes=[-1,1].map(sign=>{
-                    const to={r:clamp(from.r-1,2,97),y:clamp(from.y+sign*4,3,97)};
-                    const space=Math.min(...[...block.values()].map(q=>Math.hypot(q.r-to.r,(q.y-to.y)*.66)));
-                    return {from,to,space,sign};
-                });
-                const escape=escapes.sort((a,b)=>b.space-a.space)[0];
+                const escape=this.escapeRoute(from,block,start);
                 const play=this.startPlay(side,'keep',[start],escape.to);
                 play.escape=escape;
                 this.nextPossession=side;

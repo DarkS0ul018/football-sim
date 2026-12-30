@@ -199,10 +199,11 @@ function unpackReplayFrames(data) {
     if(Array.isArray(data[5])){
         for(const entry of data[5].slice(0,length)){
             if(!Array.isArray(entry))continue;
-            const [i,j,kind,sign,amount,control]=entry;
+            const [i,j,kind,sign,amount,control,pressure]=entry;
             if(!Number.isInteger(i)||!Number.isInteger(j)||!frames[i]?.players[j]||
                 !['drive','chest','fall'].includes(kind)||!Number.isFinite(amount)||!Number.isFinite(control))continue;
             frames[i].contact=[j,kind,sign===-1?-1:1,kind==='drive'?clamp(Math.round(amount),1,48):clamp(amount,0,1),clamp(control,0,1)];
+            if(kind==='drive'&&Number.isFinite(pressure))frames[i].contact.push(clamp(pressure,0,1));
         }
     }
     if(Array.isArray(data[6]))for(const entry of data[6].slice(0,length)){

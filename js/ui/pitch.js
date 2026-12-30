@@ -177,6 +177,8 @@ function computeTargets() {
     if (!sim) return;
     // На смене владения команда реагирует на мяч и на ближнюю часть
     // траектории, а не мгновенно разворачивается к её дальней точке.
+    const read=sim.fieldRead;
+    const liveRead=read && read.side===pitch.possession && !pitch.kickoff && !pitch.setupWalk && !pitch.restart;
     const ball = pitch.ball, ahead = pitch.focus;
     const f = { x:ball.x + clampv((ahead.x - ball.x) * .35, -8, 8),
         y:ball.y + clampv((ahead.y - ball.y) * .35, -10, 10) };
@@ -227,6 +229,7 @@ function computeTargets() {
                 p.tx = abs(side, 100 - q.r);
                 p.ty = q.y;
             }
+            if(liveRead)return;
             // Полузащитник встречает мяч, второй страхует передачу внутрь.
             // Центральные защитники держат створ, пока мяч перед блоком.
             const distance = p => Math.hypot(p.tx - f.x, (p.ty - f.y) * 0.66);
@@ -244,28 +247,34 @@ function computeTargets() {
             }
         }
     });
-    const read=sim.fieldRead;
-    if (read && read.side===pitch.possession && !pitch.kickoff && !pitch.setupWalk && !pitch.restart) {
+    if(liveRead) {
         const dir=read.side==='team1'?1:-1;
-        const pressing=sim.sides[otherSide(read.side)].style==='pressing';
         for (const [p,q] of read.players) {
             if (p===pitch.holder || p.position==='GK' || pitch.overrides?.has(p)) continue;
             if (q.offer) {
                 // Сбросить опеку, сохранив позицию в схеме и линию офсайда.
                 if (q.d<34 && (q.gap<9||q.offer.lane!=null)) {
-                    const weight=q.offer.lane!=null?(q.gap<6?.68:.43):.52;
+                    const weight=q.offer.lane!=null?(q.gap<6?.79:.61):.52;
                     p.ty=clampv(p.ty+(q.offer.y-p.ty)*weight,4,96);
                     const limit=sim.format?.rolling?96:Math.max(50,defense.line-1,rel(read.side,ball.x));
                     const x=Math.min(limit,rel(read.side,q.offer.x));
-                    p.tx=abs(read.side,Math.min(limit,rel(read.side,p.tx)*.6+x*.4));
+                    p.tx=abs(read.side,Math.min(limit,rel(read.side,p.tx)*(1-weight)+x*weight));
                 }
-            } else if (p===read.chase && q.d<(pressing?18:10)) {
-                p.tx=clampv(f.x+dir*1.6,3,97);
-                p.ty=f.y;
-            } else if (q.rival && q.gap<11 && q.d<32 && p.position!=='FWD') {
-                // Держать подопечного со стороны своих ворот.
-                p.tx=clampv(p.tx*.45+(q.rival.x+dir*2.1)*.55,3,97);
-                p.ty=clampv(p.ty*.45+q.rival.y*.55,4,96);
+            } else if(p===read.press) {
+                // На сближении не перелетать мимо ведущего. Блокируем путь внутрь.
+                const gap=q.d<4?1.55:2;
+                p.tx=clampv(ball.x+dir*gap+clampv((f.x-ball.x)*.44,-1.3,1.3),2,98);
+                p.ty=clampv(ball.y+(50-ball.y)*.04+clampv((f.y-ball.y)*.35,-2,2),2,98);
+            } else if(p===read.cover){
+                p.tx=clampv(ball.x+dir*6,3,97);
+                p.ty=clampv(ball.y+(50-ball.y)*.34,4,96);
+            } else if(q.mark){
+                const m=q.mark;
+                const tight=clampv(1-q.d/60,.5,.92);
+                const x=m.x+dir*1.95+clampv((m.vx||0)*.06,-.8,.8);
+                const y=m.y+(50-m.y)*.05+clampv((m.vy||0)*.09,-1.4,1.4);
+                p.tx=clampv(p.tx+(x-p.tx)*tight,3,97);
+                p.ty=clampv(p.ty+(y-p.ty)*tight,4,96);
             }
         }
     }
@@ -545,7 +554,8 @@ function speedScale() {
 
 // Скорости по обеим осям в продольных единицах поля. Игрок сначала
 // гасит инерцию, затем отталкивается в направлении новой цели.
-function advanceRunner(p, dt, scale, sprint) {
+function advanceRunner(p, dt, scale, sprint, target=p) {
+    const tx=target===p?p.tx:target.x,ty=target===p?p.ty:target.y;
     const fit = .72 + .28 * clampv((p.fitness ?? 100) / 100, 0, 1);
     const pace = p._pace || (p._pace = 1 + clampv(skillEdge(p, 'pac'), -9, 9) * .02);
     const tempo = Math.min(3, Math.sqrt(scale));
@@ -556,16 +566,16 @@ function advanceRunner(p, dt, scale, sprint) {
     const steps = Math.max(1, Math.ceil(dt * 60)), h = dt / steps;
     let vx = p.vx || 0, vy = p.vy || 0;
     for (let i = 0; i < steps; i++) {
-        const dx = p.tx - p.x, dy = (p.ty - p.y) * .66;
+        const dx = tx - p.x, dy = (ty - p.y) * .66;
         const d = Math.hypot(dx, dy);
-        if (d < .045) { p.x = p.tx; p.y = p.ty; vx = vy = 0; break; }
+        if (d < .045) { p.x = tx; p.y = ty; vx = vy = 0; break; }
         const speed = Math.hypot(vx, vy);
         const facing = speed < .1 ? 1 : clampv((vx * dx + vy * dy) / (speed * d), -1, 1);
         // Сначала тормозим вдоль текущего бега. Поперечный импульс для
         // поворота ограничен сцеплением, особенно на мокром газоне.
         const brake=drive*(1.3+.18*fit);
         const turning=clampv((1-facing)*speed/Math.max(1,top),0,1);
-        const desired = Math.min(top * (1-.58*turning), Math.sqrt(2*brake*d), d*6*tempo);
+        const desired = Math.min(top * (1-.58*turning), Math.sqrt(2*brake*d), d*(target===p?6:11)*tempo);
         const ax = desired * dx / d - vx, ay = desired * dy / d - vy;
         const forward=speed>.1 ? (ax*vx+ay*vy)/speed : Math.hypot(ax,ay);
         const sideways=speed>.1 ? (ax*vy-ay*vx)/speed : 0;
@@ -575,7 +585,7 @@ function advanceRunner(p, dt, scale, sprint) {
         vx += ax * fraction;
         vy += ay * fraction;
         if ((vx * dx + vy * dy) * h >= d * d && Math.abs(vx * dy - vy * dx) * h < .2 * d) {
-            p.x = p.tx; p.y = p.ty; vx = vy = 0; break;
+            p.x = tx; p.y = ty; vx = vy = 0; break;
         }
         p.x = clampv(p.x + vx * h, 0, 100);
         p.y = clampv(p.y + vy * h / .66, 0, 100);
@@ -593,7 +603,7 @@ function shoulderContact(a,b,dt,scale) {
     const d = Math.hypot(dx,dy);
     if (d>=1.65) return;
     const free = p => p!==pitch.holder && !pitch.overrides?.has(p) && p.position!=='GK';
-    const resistance=p=>free(p) ? clampv(1.2-(p.fitness??100)*.004-skillEdge(p,'hea')*.024,.55,1.35) : 0;
+    const resistance=p=>free(p)?clampv(1.2-(p.fitness??100)*.004-skillEdge(p,'hea')*.024,.55,1.35):0;
     const wa=resistance(a), wb=resistance(b);
     if (!wa && !wb) return;
     const nx = d ? dx/d : 0, ny = d ? dy/d : 1;
@@ -615,12 +625,78 @@ function shoulderContact(a,b,dt,scale) {
     const push = (p,w) => {
         p.vx = (p.vx||0) + (impulse*nx-friction*ny)*w;
         p.vy = (p.vy||0) + (impulse*ny+friction*nx)*w;
-        const nudge = Math.min(.5,(1.65-d)*dt*10)*w/(wa+wb);
+        // Контакт в момент разворота чаще вынуждает уступить позицию.
+        // Импульс при равных параметрах остаётся симметричным.
+        const turning=(p.tx-p.x)*p.vx+(p.ty-p.y)*.66*p.vy<0;
+        const nudge = Math.min(.5,(1.65-d)*dt*(turning?12:10))*w/(wa+wb);
         p.x = clampv(p.x + nudge*nx,0,100);
         p.y = clampv(p.y + nudge*ny/.66,0,100);
     };
     if (wa) push(a,wa);
     if (wb) push(b,-wb);
+}
+
+// Отдельная цель ближайшего шага. Тактическое задание остаётся на месте:
+// партнёры не отталкивают его всё дальше каждый тик. Выбранную сторону
+// обхода держим до расхождения, даже если плечи на миг поменялись местами.
+const runningLines=new WeakMap();
+function runningTarget(p,dt,scale){
+    const dx=p.tx-p.x,dy=(p.ty-p.y)*.66,d=Math.hypot(dx,dy);
+    let line=runningLines.get(p);
+    if(!line){
+        line={x:p.tx,y:p.ty,hold:0,side:pitch.possession};
+        runningLines.set(p,line);
+    }
+    const elapsed=dt*scale;
+    // Смена владения и прессинг требуют немедленной реакции.
+    const read=pitch.sim.fieldRead;
+    const urgent=line.side!==pitch.possession || read?.press===p;
+    const alpha=urgent?1:1-Math.exp(-elapsed*(d>6?42:25));
+    line.x+=(p.tx-line.x)*alpha;
+    line.y+=(p.ty-line.y)*alpha;
+    line.side=pitch.possession;
+    const x=line.x-p.x,y=(line.y-p.y)*.66;
+    const length=Math.hypot(x,y);
+    line.hold-=elapsed;
+    if(length<.18 && d<.32 && Math.hypot(p.vx||0,p.vy||0)<1.2)return {x:p.x,y:p.y};
+    if(length<.7)return line;
+    const ux=x/length,uy=y/length;
+    let nearest=4,obstacle,offset;
+    for(const side of ['team1','team2']){
+        for(const q of pitch.sim.sides[side].onPitch){
+            if(q===p || Math.abs(q.x-p.x)>5 || Math.abs(q.y-p.y)>7)continue;
+            const rx=q.x-p.x,ry=(q.y-p.y)*.66;
+            const along=rx*ux+ry*uy;
+            if(along<.05 || along>length+.2 || along>nearest)continue;
+            const t=clampv((along-1)/18,0,.1)/scale;
+            const cross=(ry+(q.vy||0)*t)*ux-(rx+(q.vx||0)*t)*uy;
+            if(Math.abs(cross)>1.9)continue;
+            nearest=along;obstacle=q;offset=cross;
+        }
+    }
+    if(!obstacle){
+        // На скорости разворачиваемся через плечо по дуге. При внезапной
+        // смене цели футболист не повторяет свой путь задним ходом.
+        const vx=p.vx||0,vy=p.vy||0,speed=Math.hypot(vx,vy);
+        if(speed>2.8*scale && vx*ux+vy*uy<-.48*speed && length>1.1){
+            const cross=vx*uy-vy*ux;
+            if(!line.pivot)line.pivot=Math.sign(cross)||Math.sign(p.baseY-p.y)||1;
+            const arc=line.pivot*Math.min(2.4,length*.7);
+            return {x:p.x-vy/speed*arc+ux*.7,y:p.y+(vx/speed*arc+uy*.7)/.66};
+        }
+        line.pivot=0;
+        return line;
+    }
+    if(line.blocker!==obstacle || line.hold<=0){
+        line.blocker=obstacle;
+        line.hold=.2;
+        line.sign=Math.abs(offset)>.3?-Math.sign(offset):1;
+        if(p.y+ux*line.sign*3<1||p.y+ux*line.sign*3>99||
+            p.x-uy*line.sign*2<1||p.x-uy*line.sign*2>99)line.sign*=-1;
+    }
+    const slide=line.sign*Math.min(2.25,1.98+offset*line.sign)*clampv((4-nearest)/1.9,0,1);
+    const reach=Math.min(length,Math.max(.5,nearest-.6));
+    return {x:p.x+ux*reach-uy*slide,y:p.y+(uy*reach+ux*slide)/.66};
 }
 
 function stepPlayers(dt,scale=speedScale() ** .72) {
@@ -630,24 +706,9 @@ function stepPlayers(dt,scale=speedScale() ** .72) {
         for (const a of sim.sides.team1.onPitch) {
             for (const b of sim.sides.team2.onPitch) shoulderContact(a,b,dt,scale);
         }
-        // Партнёры разминаются до контакта, сохраняя траекторию игрока с мячом.
-        for (const side of ['team1','team2']) {
+        for(const side of ['team1','team2']){
             const team=sim.sides[side].onPitch;
-            for(let i=0;i<team.length;i++) for(let j=0;j<i;j++) {
-                const a=team[i],b=team[j];
-                const x=a.x-b.x,y=(a.y-b.y)*.66;
-                if(Math.abs(x)>5 || Math.abs(y)>5) continue;
-                const dx=x+((a.vx||0)-(b.vx||0))*.13/scale;
-                const dy=y+((a.vy||0)-(b.vy||0))*.13/scale;
-                if(dx*dx+dy*dy>=4 && x*x+y*y>=2.72) continue;
-                if(x*x+y*y<2.72) shoulderContact(a,b,dt,scale);
-                else {
-                    // Одна и та же сторона обхода до расхождения игроков, без смены знака в каждом кадре.
-                    const sign=(Math.abs(y)>.35?y:a.baseY-b.baseY||a.number-b.number)>0?1:-1;
-                    if(a!==pitch.holder && !pitch.overrides?.has(a)) a.ty=clampv(a.ty+sign*1.6,2,98);
-                    if(b!==pitch.holder && !pitch.overrides?.has(b)) b.ty=clampv(b.ty-sign*1.6,2,98);
-                }
-            }
+            for(let i=0;i<team.length;i++)for(let j=0;j<i;j++)shoulderContact(team[i],team[j],dt,scale);
         }
     }
     ['team1', 'team2'].forEach(side => sim.sides[side].onPitch.forEach(p => {
@@ -658,7 +719,12 @@ function stepPlayers(dt,scale=speedScale() ** .72) {
             // После гола игроки добегают до своих мест с ограниченной скоростью.
             const role=group.members.get(p);
             advanceRunner(p, dt, role?.lead ? .37 : role ? .59 : .32, 1);
-        }else advanceRunner(p, dt, scale, ov ? (ov.follow ? 2.3 : 2.1) : 1);
+        }else{
+            const free=pitch.stepping && !pitch.kickoff && !pitch.setupWalk && !pitch.restart &&
+                !ov && p!==pitch.holder && p.position!=='GK';
+            if(!free)runningLines.delete(p);
+            advanceRunner(p,dt,scale,ov?(ov.follow?2.3:2.1):1,free?runningTarget(p,dt,scale):p);
+        }
     }));
     if (!pitch.stepping) drawPlayers(sim,dt);
 }
@@ -701,6 +767,66 @@ function drawPlayers(sim,dt) {
     }));
 }
 
+// Оцениваем линию ведения в момент первого касания. Изгиб задаётся
+// только для совместного движения игрока и мяча, без изменения точки паса.
+function carryProfile(seg,d){
+    const p=seg.carrier,sim=pitch.sim;
+    const dx=(seg.x-seg.fromX)/d,dy=(seg.y-seg.fromY)*.66/d;
+    const scale=(sim?.format?.len||105)/105;
+    let pressure=0,side=0;
+    if(seg.freeCarry && seg.arrivals?.some(a=>a.player===p)){
+        for(const q of sim.sides[otherSide(p.side)].onPitch){
+            const rx=q.x-seg.fromX,ry=(q.y-seg.fromY)*.66;
+            const along=rx*dx+ry*dy,cross=ry*dx-rx*dy;
+            if(along< -1.5 || along>d+1)continue;
+            const risk=clampv(1-(Math.abs(cross)+.33*Math.abs(along))*.18*Math.sqrt(scale),0,1);
+            if(risk<=pressure)continue;
+            pressure=risk;
+            side=Math.abs(cross)<.25?(playerTraits(p).foot==='left'?-1:1):-Math.sign(cross);
+        }
+    }
+    const wet=sim?.weather==='rain'||sim?.weather==='storm';
+    const drive=FootballMotion.dribble(p,d,{scale,pressure,wet,side});
+    if(pressure>0){
+        const room=Math.min(seg.x,seg.fromX,100-seg.x,100-seg.fromX,
+            .66*Math.min(seg.y,seg.fromY,100-seg.y,100-seg.fromY));
+        const arc=side*Math.min(d*.21,Math.max(0,room-.4),pressure*(.85+1.55*drive.control));
+        drive.offsetX=-dy*arc;
+        drive.offsetY=dx*arc/.66;
+    }
+    return drive;
+}
+
+// За время открывания партнёра сместиться на свободную ногу. Сравниваем
+// не только расстояние до опекуна, но и его проекцию на путь ведущего.
+function preparePassStep(seg,holder,flight) {
+    const {fromX:x,fromY:y,distance:d,leadMs}=seg;
+    const dx=(seg.x-x)/d,dy=(seg.y-y)*.66/d;
+    const limit=Math.min(seg.openPlay?4:2.1,d*.28,leadMs*.004);
+    const rivals=pitch.sim.sides[otherSide(holder.side)].onPitch;
+    let best;
+    for(const angle of [0,.9,-.9,1.62,-1.62]){
+        const u=(dx*Math.cos(angle)-dy*Math.sin(angle))*limit;
+        const v=(dy*Math.cos(angle)+dx*Math.sin(angle))*limit;
+        if(x+u<1 || x+u>99 || y+v/.66<1 || y+v/.66>99)continue;
+        let space=6,lane=4;
+        for(const q of rivals){
+            const rx=q.x-x,ry=(q.y-y)*.66;
+            const t=clampv((rx*u+ry*v)/(limit*limit),0,1);
+            lane=Math.min(lane,Math.hypot(rx-u*t,ry-v*t));
+            space=Math.min(space,Math.hypot(rx-u,ry-v));
+        }
+        const score=space+lane*1.6+Math.cos(angle)*1.2;
+        if(!best||score>best.score)best={score,u,v,space};
+    }
+    if(!best||best.space<1.1)return;
+    const drive=FootballMotion.dribble(holder,limit,{pressure:clampv(1-best.space/6,0,1)});
+    seg.drift={holder,x,y,drive,yaw:Math.atan2(best.u,best.v)};
+    seg.fromX+=best.u;seg.fromY+=best.v/.66;
+    seg.distance=Math.hypot(seg.x-seg.fromX,(seg.y-seg.fromY)*.66);
+    seg.dur=leadMs+flight*seg.distance/d;
+}
+
 // Точка приёма фиксируется в момент паса. Игрок открывается на ход,
 // мяч не меняет направление вслед за движением получателя.
 function releaseBall(seg) {
@@ -721,8 +847,8 @@ function releaseBall(seg) {
     const d = seg.distance = Math.hypot(seg.x - seg.fromX, (seg.y - seg.fromY) * .66);
     if(seg.carrier && d>.45 && typeof FootballMotion!=='undefined' &&
         Math.hypot(seg.carrier.x-seg.fromX,(seg.carrier.y-seg.fromY)*.66)<2.2){
-        seg.drive=FootballMotion.dribble(seg.carrier,d);
-        recordContact(seg.carrier,'drive',seg.drive.left?-1:1,seg.drive.count,seg.drive.control);
+        seg.drive=carryProfile(seg,d);
+        recordContact(seg.carrier,'drive',seg.drive.left?-1:1,seg.drive.count,seg.drive.control,seg.drive.pressure);
     }
     if(seg.chest)seg.chestYaw=Math.atan2(seg.fromX-seg.x,(seg.fromY-seg.y)*.648);
     // При передаче на ход точка приёма уточняется только здесь.
@@ -738,21 +864,13 @@ function releaseBall(seg) {
         }
     }
     seg.leadMs = seg.canWait ? Math.max(0,seg.dur-flight) : 0;
-    // Пока партнёр открывается, игрок ведёт мяч в свободное пространство.
-    // На стандартах и под плотной опекой исходную точку не меняем.
     const holder=pitch.holder;
-    if(seg.pass&&seg.leadMs&&holder&&holder!==seg.groundReceiver)seg.waitingPasser=holder;
-    if (seg.openPlay && seg.leadMs>140 && holder && holder.position!=='GK' && d>5 &&
-        !seg.arrivals?.some(q=>q.player===holder)) {
-        const space=pitch.sim.fieldRead.players.get(holder)?.gap || 0;
-        const travel=Math.min(d*.24,seg.leadMs*.009,Math.max(0,space-2),4);
-        if (travel>.3 && Math.hypot(holder.x-seg.fromX,(holder.y-seg.fromY)*.66)<1) {
-            seg.drift={holder,x:seg.fromX,y:seg.fromY};
-            seg.fromX+=(seg.x-seg.fromX)*travel/d;
-            seg.fromY+=(seg.y-seg.fromY)*travel/d;
-            seg.distance-=travel;
-            seg.dur-=flight*travel/d;
-        }
+    if(seg.pass&&seg.leadMs&&holder&&holder!==seg.groundReceiver){
+        seg.waitingPasser=holder;
+        if(seg.allowStep && seg.leadMs>180 && holder.position!=='GK' && d>4 &&
+            !seg.arrivals?.some(q=>q.player===holder) &&
+            Math.hypot(holder.x-seg.fromX,(holder.y-seg.fromY)*.66)<1 &&
+            typeof FootballMotion!=='undefined')preparePassStep(seg,holder,flight);
     }
     if (!seg.leadMs) seg.onStart?.();
     if (seg.kick?.player?.el) {
@@ -795,8 +913,8 @@ function stepBall(dtMs) {
         if (seg.drift && seg.t-used<lead) {
             const {holder,x,y}=seg.drift;
             const f=strideProgress(Math.min(1,seg.t/lead));
-            holder.x=x+(seg.fromX-x)*f;
-            holder.y=y+(seg.fromY-y)*f;
+            holder.tx=holder.x=x+(seg.fromX-x)*f;
+            holder.ty=holder.y=y+(seg.fromY-y)*f;
             holder.vx=holder.vy=0;
             pitch.overrides.set(holder,{x:holder.x,y:holder.y});
             placeBall(holder.x,holder.y);
@@ -821,8 +939,18 @@ function stepBall(dtMs) {
         const normal = bend / Math.max(.01, seg.distance);
         // Во время финта мяч остаётся рядом с опорной ногой.
         const shift = (seg.shift || 0) * arc;
-        placeBall(seg.fromX + dx * progress - dy * .66 * normal,
-            seg.fromY + dy * progress + dx * normal + shift, 0, height);
+        let ox=0,oy=0;
+        if(seg.drive?.pressure){
+            const {carrier,drive}=seg;
+            const weight=4*e*(1-e),slope=4-8*e;
+            ox=drive.offsetX*weight;oy=drive.offsetY*weight;
+            drive.yaw=Math.atan2(dx+slope*drive.offsetX,(dy+slope*drive.offsetY)*.648);
+            carrier.x=carrier.tx=clampv(carrier.x+ox,0,100);
+            carrier.y=carrier.ty=clampv(carrier.y+oy,0,100);
+            pitch.overrides.set(carrier,{x:carrier.x,y:carrier.y});
+        }
+        placeBall(seg.fromX + dx * progress - dy * .66 * normal + ox,
+            seg.fromY + dy * progress + dx * normal + shift + oy, 0, height);
         if (seg.net) pitch.ball.net = true;
         if (seg.post) pitch.ball.post = true;
         if (seg.sample && k >= .38 && k < .82) {
@@ -965,11 +1093,14 @@ function meetBall(player, target, delay = 0) {
     };
 }
 
-function recordContact(p,action,sign,amount=1,control=0){
+function recordContact(p,action,sign,amount=1,control=0,pressure=0){
     const frame=pitch.recording?.at(-1);
     if(!frame||!p)return;
     const index=frame.players.findIndex(q=>q.s===p.side&&q.n===p.number);
-    if(index>=0)frame.contact=[index,action,sign,amount,control];
+    if(index>=0){
+        frame.contact=[index,action,sign,amount,control];
+        if(pressure)frame.contact.push(pressure);
+    }
 }
 
 // Поза относится к отрезку после касания. Повтор хранит её даже при
@@ -1195,7 +1326,9 @@ function animateMinute(sim, events, ms) {
                 if (p) assignments.push([p,spot(q.r,q.y)]);
             }
             w.run = () => {
-                for (const [p,target] of assignments) pitch.overrides.set(p,target);
+                for (const [p,target] of assignments) {
+                    if(!pitch.overrides.has(p)){target.support=true;pitch.overrides.set(p,target);}
+                }
                 if (leg.cancelled && !fast) showBallTag('Смена решения',480);
                 else if (leg.marker && !fast && !called) {
                     called = true;
@@ -1718,6 +1851,7 @@ function animateMinute(sim, events, ms) {
         spin: i === strike && end?.foot && !end.header && play.kind !== 'penalty'
             ? (end.foot === 'left' ? -1 : 1) * (end.flight?.spin ?? 1) : 0,
         net:w.goal, post:w.post,
+        freeCarry:liveTime && !play.restart && !w.shift && !w.aerial && !w.beaten && !w.victim && !w.wait,
         carrier:w.carry&&!w.recovery&&!w.duel&&!w.collect?(w.player||w.receiver):null,
         groundReceiver:!w.chest&&!w.toHeight&&!w.carry&&!w.wait&&!w.out&&!w.save&&!w.shot&&!w.foul&&
             !w.tackle&&!w.duel&&!w.interception&&!w.recovery&&!w.restartSetup&&!w.aerial&&
@@ -1734,6 +1868,7 @@ function animateMinute(sim, events, ms) {
         dur: durations[i], liveTime, canWait:w.canWait, arrivals:w.arrivals, shift:w.shift,
         pass:!!(w.player||w.receiver) && !w.wait && !w.restartSetup && !w.carry && !w.save &&
             !w.shot && !w.collect && !w.recovery && !w.tackle && !w.foul,
+        allowStep:liveTime && !play.restart && !w.distribution && !w.quick && !w.detach && !w.interception && !w.thrown,
         openPlay:liveTime && !play.restart && !play.move && !play.overload && !play.choice && !w.distribution,
         onComplete: i===wps.length-1 ? () => cues.complete?.() : null,
         sample: !!w.shift || (i === strike && !end?.fk && ['curl','chip','volley'].includes(end?.flight?.style)),
@@ -1755,6 +1890,10 @@ function animateMinute(sim, events, ms) {
                 pitch.overrides.set(p,{x:p.x,y:p.y});
             }
             if (w.distribution) pitch.overrides.clear();
+            // Когда мяч покинул ногу, участники прессинга уже реагируют на новый пас.
+            if(play.build && pitch.path[0]?.pass){
+                for(const [p,target] of pitch.overrides)if(target?.support)pitch.overrides.delete(p);
+            }
             // Закончив обычный пас, игрок снова может открыться. Будущие точки
             // приёма, стенка и исполнитель стандарта остаются под управлением эпизода.
             const released=pitch.holder;

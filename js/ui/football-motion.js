@@ -76,11 +76,17 @@ const FootballMotion=(()=>{
             contact:smooth((t-.8)/.2)*(1-smooth(land/.14))};
     }
     // Частота касаний зависит от техники, длины шага и оставшихся сил.
-    function dribble(p,distance){
+    function dribble(p,distance,context={}){
         const traits=playerTraits(p);
-        const control=clamp(.19+.008*traits.dribble-.0028*(100-(p.fitness??100)));
-        const spacing=(4.3-1.94*control)*styles[gait(p)].length;
-        return {count:min(48,max(1,Math.round(distance/spacing))),left:traits.foot==='left',control};
+        const {pressure=0,wet=false,side=0,scale=1}=context;
+        const control=clamp(.19+.008*traits.dribble-.0028*(100-(p.fitness??100))-(wet?.07:0));
+        const spacing=(4.3-1.94*control)*styles[gait(p)].length*
+            (1-.36*pressure)*(wet?.9:1)*(pressure<.15&&distance>8?1.14:1);
+        // В тесноте мяч ведут дальней от соперника ногой. На малом поле
+        // физическая дистанция короче, но и шаг при ведении меньше.
+        const count=min(48,max(1,Math.round(distance*Math.sqrt(scale)/spacing)));
+        const left=pressure>.48 && side!==0 ? side<0 : traits.foot==='left';
+        return {count,left,control,pressure};
     }
     function driving(profile,e,yaw){
         const cycle=clamp(e)*profile.count;
@@ -88,7 +94,7 @@ const FootballMotion=(()=>{
         const tap=1-smooth(Math.abs(phase-.22)/.22);
         const weight=smooth(cycle*5)*(1-smooth((cycle-profile.count+.44)/.44));
         return {yaw,tap:tap*weight,weight,control:profile.control,
-            left:step%3===2?!profile.left:profile.left};
+            left:profile.pressure>.48?profile.left:step%3===2?!profile.left:profile.left};
     }
     function aerial(kind,time,yaw){
         const weight=1-smooth(Math.abs(time));
@@ -178,9 +184,13 @@ const FootballMotion=(()=>{
             if(progress<1)return {fall:tumble(progress,fall.impact,fall.sign),duel};
         }
         if(duel)return {duel};
+        if(seg?.drift?.holder===player && elapsed<seg.leadMs-170){
+            const {drive,yaw}=seg.drift;
+            return {drive:driving(drive,elapsed/seg.leadMs,yaw)};
+        }
         if(seg?.drive&&seg.carrier===player){
             const e=seg.prevProgress==null?seg.progress||0:seg.progress+(seg.prevProgress-seg.progress)*clamp(lag*.06);
-            return {drive:driving(seg.drive,e,Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648))};
+            return {drive:driving(seg.drive,e,seg.drive.yaw??Math.atan2(seg.x-seg.fromX,(seg.y-seg.fromY)*.648))};
         }
         if(seg?.chest===player&&seg.dur-seg.t<245){
             return {air:aerial('chest',(elapsed-seg.dur)/245,seg.chestYaw)};
@@ -221,10 +231,10 @@ const FootballMotion=(()=>{
             const end=min(frames.length-1,start+(frames[start+1]?.midFlight?2:1));
             const a=frames[start].ball,b=frames[end].ball;
             if(frames[i].contact){
-                const [index,action,sign,amount,control]=frames[i].contact;
+                const [index,action,sign,amount,control,pressure]=frames[i].contact;
                 const p=frames[i].players[index];
                 const origin=action==='chest'?frames[max(0,i-1)].ball:b;
-                if(p)actions.push({id:p.id,start:i,end:i+1,action,sign,amount,control,
+                if(p)actions.push({id:p.id,start:i,end:i+1,action,sign,amount,control,pressure,
                     yaw:Math.atan2(origin.x-a.x,(origin.y-a.y)*.648)});
             }
             for(const pose of [frames[i].pose,frames[i].rivalPose]){
@@ -263,7 +273,7 @@ const FootballMotion=(()=>{
         for(const a of actions){
             const t=pos-a.start;
             if(a.action==='drive'&&t>=0&&t<1){
-                moves.set(a.id,{drive:driving({left:a.sign<0,count:a.amount,control:a.control},t,a.yaw)});
+                moves.set(a.id,{drive:driving({left:a.sign<0,count:a.amount,control:a.control,pressure:a.pressure},t,a.yaw)});
             }else if(a.action==='fall'&&t>=0&&t<1.6){
                 moves.set(a.id,{fall:tumble(t/1.6,a.amount,a.sign)});
             }else if((a.action==='header'||a.action==='chest')&&t>=-.65&&t<=1){
