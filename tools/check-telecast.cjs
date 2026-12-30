@@ -38,7 +38,7 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                     const gpu=create(canvas),render=gpu.render;
                     gpu.render=options=>{
                         const project=render(options);
-                        scene48.frames++;
+                        scene48.frames++;scene48.wide=!!options.wide;scene48.vertices=gpu.players.n;scene48.shot=options.shot;scene48.weather=options.weather;scene48.drops=gpu.particles.n;
                         scene48.last=scene48.players;scene48.players=0;
                         if(![...options.eye,...options.aim,options.lens].every(Number.isFinite))scene48.invalid++;
                         if(scene48.frames%20===1&&!gpu.players.vertices.subarray(0,gpu.players.n*9).every(Number.isFinite))scene48.invalid++;
@@ -64,29 +64,35 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
             const stamp=()=>check(()=>JSON.stringify([currentSim.minute,currentSim.score,pitch.ball,pitch.ticks]));
             const before=await stamp();
             await snap('live');
+            const weather=await check(()=>{
+                const old=currentSim.weather;
+                const types=['storm','snow','clear'].map(type=>{
+                    currentSim.weather=type;Telecast.invalidate();Telecast.frame(performance.now());
+                    return [scene48.weather,scene48.drops>0];
+                });
+                currentSim.weather=old;
+                return types;
+            });
+            assert.deepEqual(weather,[['storm',true],['snow',true],['clear',false]]);
             await tap('#btn-camera');
             await page.waitForTimeout(170);
-            await wait(()=>!!document.querySelector('#field-viewport > .air-guide'));
-            const guideReady=()=>check(()=>{
-                const guide=document.querySelector('#field-viewport > .air-guide');
-                if(!guide||guide.width<guide.clientWidth||guide.height<guide.clientHeight)return false;
-                const pixels=guide.getContext('2d').getImageData(0,0,guide.width,guide.height).data;
-                let opaque=0;
-                for(let i=3;i<pixels.length;i+=4)if(pixels[i]>200)opaque++;
-                return opaque>2400&&opaque<pixels.length/10;
+            const wideReady=()=>wait(()=>{
+                const canvas=document.querySelector('#field-viewport.wide-air > .air-3d');
+                return canvas&&scene48.wide&&scene48.last>=22&&scene48.vertices>1000&&
+                    !document.querySelector('.air-guide')&&Math.abs(canvas.width/canvas.height-canvas.clientWidth/canvas.clientHeight)<.02;
             });
-            assert.ok(await guideReady());
+            await wideReady();
             await snap('wide');
             if(mobile){
                 await page.setViewportSize({width:height,height:width});
-                await wait(()=>document.querySelector('.air-guide')?.clientWidth>550);
-                await page.waitForTimeout(300);
-                assert.ok(await guideReady());
+                await wait(()=>document.querySelector('.air-3d')?.clientWidth>550);
+                await wideReady();
                 await page.setViewportSize({width,height});
-                await wait(()=>document.querySelector('.air-guide')?.clientWidth<410);
+                await wait(()=>document.querySelector('.air-3d')?.clientWidth<410);
+                await wideReady();
             }
             await tap('#btn-camera');
-            await wait(()=>!document.querySelector('.air-guide'));
+            await wait(()=>!scene48.wide);
             await tap('#btn-dimension');
             assert.equal(await check(()=>!!document.querySelector('.air-3d')||prefs.view3d),false);
             await tap('#btn-dimension');
@@ -104,8 +110,17 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                 setReplayPlaying(false);
             });
             await wait(()=>document.querySelector('.broadcast-replay .in-3d canvas'));
+            await tap('button[data-angle="director"]');
+            const cuts=await check(()=>[.08,.94,.08].map(t=>{
+                matchReplay.elapsed=t*matchReplay.duration;
+                drawReplay(matchReplay,t);
+                return scene48.shot;
+            }));
+            assert.equal(cuts[0],cuts[2]);
+            assert.notEqual(cuts[0],cuts[1]);
+            assert.equal(cuts[1],'goal');
             for(const angle of ['top','behind','tv']){
-                await tap('[data-angle="'+angle+'"]');
+                await tap('button[data-angle="'+angle+'"]');
                 assert.equal(await check(()=>matchReplay.angle),angle);
                 await check(()=>{matchReplay.elapsed=matchReplay.duration*.846;drawReplay(matchReplay,.846);});
                 if(angle==='behind')await snap('goal');

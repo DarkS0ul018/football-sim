@@ -58,6 +58,13 @@ for(const fps of [30,60,120,144]){
         assert.ok(state.get(1).speed<.01);
     }
 }
+// При дрожании позиции на сантиметр в каждую сторону человек не идёт.
+state.clear();
+draw({x:0});
+const idle=state.get(1).phase;
+for(let i=0;i<120;i++)draw({x:i%2?.01:-.01});
+assert.ok(state.get(1).speed<.02);
+assert.ok(Math.abs(idle-state.get(1).phase)<.02);
 for(const direction of [1,-1])for(const sign of [-1,1])for(const action of ['shoulder','intercept','tackle','poke']){
     const event={action,direction,sign,impact:.8,stumble:true};
     for(const defender of [true,false]){

@@ -515,6 +515,18 @@ function playLive(fps,ms,change=false) {
     assert.equal(sim.fieldRead.holder,p);
     assert.ok(sim.fieldRead.players.get(p).sense.next>before.next+1);
 }
+// Партнёр предлагает пас за пределами перекрытого защитником коридора.
+for(const side of ['team1','team2']){
+    const sim=fixture(false),sign=side==='team1'?1:-1;
+    const ball={x:50,y:50};
+    const runner={position:'MID',baseY:50,x:50+sign*13,y:50};
+    const marker={x:50+sign*9,y:50};
+    const offer=sim.supportRun(runner,ball,sign,[runner,ball],[marker],{focus:.9});
+    assert.ok(offer.lane>2.2&&Math.abs(offer.y-50)>5,'blocked support lane');
+    const blocked={...offer};
+    const next=sim.supportRun(runner,ball,sign,[runner,ball,blocked],[marker],{focus:.9},offer);
+    assert.ok(Math.abs(next.y-blocked.y)>5,'two runners in same space');
+}
 // Тот же коридор сначала свободен, затем его закрывает защитник.
 for (const side of ['team1','team2']) {
     const sim=fixture(false), opp=otherSide(side);

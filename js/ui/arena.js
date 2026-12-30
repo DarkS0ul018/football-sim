@@ -226,17 +226,35 @@ const Stadium = (() => {
                 const face=faces[Math.floor(random()*3)];
                 const color=palette[random()<.52?0:1+Math.floor(random()*3)];
                 const at=(u,h,back=0)=>point(t+u/length,y+h,d+back);
-                // Передние ряды имеют собственные тела, головы, руки и шарфы.
-                fanQuad(at(-.24,.64),at(.24,.64),at(.18,0),at(-.18,0),color,phase,340);
-                fanQuad(at(-.126,.91),at(.126,.91),at(.113,.62),at(-.113,.62),face,phase,340,340);
-                fanQuad(at(-.12,.96,-.01),at(.12,.96,-.01),at(.13,.86,-.01),at(-.13,.86,-.01),dark,phase,340,340);
+                // Силуэт сохраняет объём при взгляде сбоку и сверху. Кольца одной
+                // фигуры получают общую фазу, поэтому голова остаётся на плечах.
+                const size=.92+.15*random(),hair=random()<.25?rgb('#63402e'):dark;
+                const band=(h,w,b,col,lift,prev)=>{
+                    const first=fans.n;
+                    for(let k=0;k<6;k++){
+                        const a=k*Math.PI/3,normal=Math.cos(a);
+                        fans.vertex(at(w*Math.sin(a),h*size,-b*normal),col,.86+.13*normal+.07*Math.sin(a),phase,lift);
+                    }
+                    if(prev!=null)for(let k=0;k<6;k++){
+                        const j=(k+1)%6;
+                        fans.face(prev+k,prev+j,first+j,first+k);
+                    }
+                    return first;
+                };
+                const belt=band(0,.19,.12,color,0);
+                const shoulders=band(.58,.27,.15,color,340,belt);
+                band(.65,.12,.095,color,340,shoulders);
+                const jaw=band(.641,.087,.09,face,340);
+                const crown=band(.852,.135,.137,face,340,jaw);
+                const fringe=band(.879,.141,.138,hair,340,crown);
+                band(.974,.004,.004,hair,340,fringe);
                 const scarf=random()<.36;
-                const hand=scarf ? .85:.29+.37*(Math.sin(phase)+1)/2;
+                const hand=size*(scarf ? .86:.29+.37*(Math.sin(phase)+1)/2);
                 for(const sign of [-1,1]){
                     const x=sign*.29;
-                    fanQuad(at(x-.045,hand,-.07),at(x+.045,hand,-.07),at(sign*.18+.05,.53),at(sign*.18-.05,.53),face,phase,2048,340);
+                    fanQuad(at(x-.045,hand,-.13),at(x+.045,hand,-.13),at(sign*.18+.05,.53),at(sign*.18-.05,.53),face,phase,2048,340);
                 }
-                if(scarf)fanQuad(at(-.37,.91,-.085),at(.37,.91,-.085),at(.37,.8,-.085),at(-.37,.8,-.085),palette[1],phase,2048,2048);
+                if(scarf)fanQuad(at(-.37,hand+.05,-.2),at(.37,hand+.05,-.2),at(.37,hand-.06,-.2),at(-.37,hand-.06,-.2),palette[1],phase,2048,2048);
                 else if(time!=='day')fanQuad(at(.25,hand+.06,-.12),at(.32,hand+.06,-.12),at(.32,hand-.08,-.12),at(.25,hand-.08,-.12),rail,phase,-2048,-2048);
             }
             if(length<9&&!fmt?.rolling)return;

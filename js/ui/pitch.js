@@ -36,6 +36,7 @@ function playerElId(p) {
 function renderPlayers(sim) {
     if(sim.format){
         $('football-field').dataset.size=sim.format.size;
+        $('stadium').style.setProperty('--pitch-ratio',sim.format.len/sim.format.wid);
         $('football-field').style.setProperty('--pen-mark',(100-sim.format.penalty)+'%');
     }
     pitch.sim = sim; // покадровый цикл двигает игроков именно этой игры
@@ -45,6 +46,8 @@ function renderPlayers(sim) {
     ['team1', 'team2'].forEach(side => {
         sim.sides[side].onPitch.forEach((p, i) => {
             const el = document.createElement('div');
+            p._run=false;
+            p._strideX=p.x;p._strideY=p.y;p._strideSpeed=p._strideVX=p._strideVY=0;
             el.className = `player ${side} ${p.position === "GK" ? "goalkeeper" : ""} ${sim.sides[side].captain === p.number ? "captain" : ""}`;
             el.style.cssText = `left:${p.x}%;top:${p.y}%;z-index:${10 + i};transition:none;--face:${side === 'team2' ? -1 : 1}`;
             el.innerHTML = playerInnerHtml(p.number, p.name.split(' ').slice(-1)[0]);
@@ -64,7 +67,7 @@ function renderField(sim) {
     clearPitchTimers();
     field.querySelector('.ball')?.remove();
     hideGoalTicker();
-    Object.assign(pitch.cam, { x: 50, y: 50, z: 1, boost: 0, shot: null, tilt: CAM_TILT, rz: 0 });
+    resetFlatCamera();
     applyMatchKits(sim.match);
     applyVenue(sim);
     renderPlayers(sim);
@@ -249,11 +252,12 @@ function computeTargets() {
             if (p===pitch.holder || p.position==='GK' || pitch.overrides?.has(p)) continue;
             if (q.offer) {
                 // Сбросить опеку, сохранив позицию в схеме и линию офсайда.
-                if (q.d<34 && q.gap<9) {
-                    p.ty=clampv(p.ty*.48+q.offer.y*.52,4,96);
-                    const limit=Math.max(defense.line-1,rel(read.side,ball.x));
+                if (q.d<34 && (q.gap<9||q.offer.lane!=null)) {
+                    const weight=q.offer.lane!=null?(q.gap<6?.68:.43):.52;
+                    p.ty=clampv(p.ty+(q.offer.y-p.ty)*weight,4,96);
+                    const limit=sim.format?.rolling?96:Math.max(50,defense.line-1,rel(read.side,ball.x));
                     const x=Math.min(limit,rel(read.side,q.offer.x));
-                    p.tx=p.tx*.68+abs(read.side,x)*.32;
+                    p.tx=abs(read.side,Math.min(limit,rel(read.side,p.tx)*.6+x*.4));
                 }
             } else if (p===read.chase && q.d<(pressing?18:10)) {
                 p.tx=clampv(f.x+dir*1.6,3,97);
@@ -576,7 +580,8 @@ function advanceRunner(p, dt, scale, sprint) {
         p.x = clampv(p.x + vx * h, 0, 100);
         p.y = clampv(p.y + vy * h / .66, 0, 100);
     }
-    p.vx = vx; p.vy = vy;
+    p.vx = p.x<=0&&vx<0||p.x>=100&&vx>0?0:vx;
+    p.vy = p.y<=0&&vy<0||p.y>=100&&vy>0?0:vy;
 }
 
 // Контакт вне сценария отбора. Гасим сближение по нормали, оставляя
@@ -637,7 +642,8 @@ function stepPlayers(dt,scale=speedScale() ** .72) {
                 if(dx*dx+dy*dy>=4 && x*x+y*y>=2.72) continue;
                 if(x*x+y*y<2.72) shoulderContact(a,b,dt,scale);
                 else {
-                    const sign=(dy||y||1)>0?1:-1;
+                    // Одна и та же сторона обхода до расхождения игроков, без смены знака в каждом кадре.
+                    const sign=(Math.abs(y)>.35?y:a.baseY-b.baseY||a.number-b.number)>0?1:-1;
                     if(a!==pitch.holder && !pitch.overrides?.has(a)) a.ty=clampv(a.ty+sign*1.6,2,98);
                     if(b!==pitch.holder && !pitch.overrides?.has(b)) b.ty=clampv(b.ty-sign*1.6,2,98);
                 }
@@ -667,7 +673,17 @@ function drawPlayers(sim,dt) {
                 el.style.left = `${p.x.toFixed(2)}%`; el.style.top = `${p.y.toFixed(2)}%`;
             }
             const speed = Math.hypot(p.vx, p.vy);
-            const run = p._approach || (p._run ? speed > 5.5 : speed > 9); // гистерезис на пороге бега
+            // Заданная скорость может остаться большой при упоре в соперника или боковую.
+            // Анимацию ног запускает фактическое смещение, включая движение к пасу.
+            const stepX=p.x-(p._strideX??p.x),stepY=(p.y-(p._strideY??p.y))*.66;
+            p._strideX=p.x;p._strideY=p.y;
+            if(dt>0){
+                const smooth=1-Math.exp(-dt*18);
+                p._strideVX=(p._strideVX||0)*(1-smooth)+clampv(stepX/dt,-14,14)*smooth;
+                p._strideVY=(p._strideVY||0)*(1-smooth)+clampv(stepY/dt,-14,14)*smooth;
+                p._strideSpeed=Math.hypot(p._strideVX,p._strideVY);
+            }
+            const run=(p._strideSpeed||0)>(p._run ? .86 : 1.55);
             if (run !== p._run) { p._run = run; el.classList.toggle('running', run); }
             // Разворот по направлению бега — только если направление держится ~0.3 с
             // (иначе у цели фигурка дёргалась туда-сюда); стоя долго — лицом к воротам соперника
@@ -1739,6 +1755,16 @@ function animateMinute(sim, events, ms) {
                 pitch.overrides.set(p,{x:p.x,y:p.y});
             }
             if (w.distribution) pitch.overrides.clear();
+            // Закончив обычный пас, игрок снова может открыться. Будущие точки
+            // приёма, стенка и исполнитель стандарта остаются под управлением эпизода.
+            const released=pitch.holder;
+            const lock=pitch.overrides?.get(released);
+            if(released&&lock&&!lock.follow&&pitch.path[0]?.pass&&!play.restart&&!w.detach&&
+                released!==(w.receiver||w.player)&&Math.hypot(lock.x-released.x,lock.y-released.y)<.2&&
+                !pitch.path.some(seg=>seg.arrivals?.some(dest=>dest.player===released))){
+                pitch.overrides.delete(released);
+                released._approach=false;
+            }
             w.run?.();
             const passer=w.quick||w.keeperPass||w.deadBallPass||pitch.holder;
             const seg=pitch.path[0];
@@ -2047,12 +2073,15 @@ function pitchKickoff(instant, side) {
     // смену скорости. Новый матч начинает со своей настройки.
     if (pitch.clockSim!==pitch.sim) {
         pitch.rate=0;
+        pitch.budget=0;
         pitch.hotPlay=false;
         pitch.requestedMs=null;
         pitch.poseTime=0;
         pitch.clockSim=pitch.sim;
     }
-    pitch.budget=0;
+    // Если свисток пришёл внутри фиксированного шага, остаток времени этого кадра
+    // принадлежит следующей атаке. Его потеря зависела от FPS и скорости просмотра.
+    if(!pitch.stepping)pitch.budget=0;
     pitch.ticks=0;
     pitch.lastSegment=null;
     pitch.sim.fieldRead=null;
@@ -2387,7 +2416,7 @@ function addMoment(sim, end, side, frames) {
     const shooter = sim.sides[side].onPitch.concat(sim.sides[side].subbedOff || []).find(p => p.number === (end.shooter ?? end.taker));
     const kind = end.type === 'save' ? 'Сейв' : (String(end.type) === 'penalty-miss' ? 'Нереализованный пенальти' : 'Опасный момент');
     const minute = sim.minuteLabel ? sim.minuteLabel() : sim.minute;
-    const clip = { frames, side, team, label: kind, minute: `${minute}′`, player: shooter?.name, leg: sim.leg, min: sim.minute, plus: sim.plus };
+    const clip = { frames, weather:sim.weather, side, team, label: kind, minute: `${minute}′`, player: shooter?.name, leg: sim.leg, min: sim.minute, plus: sim.plus };
     highlights.moments.push(clip);
     if (highlights.moments.length > SAVED_REPLAY_MOMENTS) highlights.moments.shift();
     const detail = `${kind}${shooter ? ' · ' + shooter.name : ''}${end.xg ? ' · xG ' + end.xg.toFixed(2) : ''}`;
@@ -2436,6 +2465,13 @@ function broadcastFrame(c,ball,seg,dt,mobile,fast) {
     return {x,y,z:1+(near-1)*(1-c.wide),tilt:CAM_TILT-8*c.wide};
 }
 
+function resetFlatCamera(){
+    const rig=$('stadium');
+    rig?.style.removeProperty('transform');
+    rig?.style.removeProperty('--cam-rz');
+    Object.assign(pitch.cam,{x:50,y:50,z:1,wide:0,boost:0,shot:null,tilt:0,rz:0,_rzStr:undefined});
+}
+
 function stepCamera(dt) {
     const field = $('football-field');
     const rig = $('stadium') || field; // камера двигает стадион целиком: поле вместе с трибунами
@@ -2455,37 +2491,19 @@ function stepCamera(dt) {
     const replay = field.classList.contains('replaying');
     if (c.boost > 0) c.boost -= dt;
 
-    // Цель камеры: ракурс момента или обычное ведение мяча
-    let tx0, ty0, zT, rzT = 0, tilt = CAM_TILT;
-    if (shot && shot.kind === 'goal-view') {
-        // Из-за спины бьющего: ворота сверху, поле повёрнуто и сильно наклонено
-        if (shot.followBall && pitch.ball) { tx0 = pitch.ball.x + (shot.goalX - pitch.ball.x) * 0.3; ty0 = 50 + (pitch.ball.y - 50) * 0.7; zT = mobile ? 1.7 : 1.85; }
-        else { tx0 = shot.cx; ty0 = shot.cy; zT = mobile ? 2.1 : 2.35; }
-        rzT = shot.rz; tilt = 26;
-    } else if (shot && shot.kind === 'follow' && shot.target) {
-        // Крупный план игрока (празднование гола)
-        tx0 = shot.target.x; ty0 = shot.target.y; zT = mobile ? 1.9 : 2.1; tilt = 18;
-    } else {
-        const view=broadcastFrame(c,pitch.ball,replay?null:pitch.path[0],dt,mobile,pitch.msPerMinute<250);
-        tx0=view.x; ty0=view.y; zT=view.z; tilt=view.tilt;
-        if (replay) { zT = mobile ? 1.15 : 1.25; tilt = 0; }
-    }
+    // В проекции сверху сохраняем пропорции поля и оставляем место для ворот.
+    const view=broadcastFrame(c,pitch.ball,replay?null:pitch.path[0],dt,mobile,pitch.msPerMinute<250);
+    const target=shot?.kind==='follow'?shot.target:null;
+    const tx0=target?.x??view.x,ty0=target?.y??view.y;
+    const zT=shot?(mobile?1.12:1.18):Math.min(view.z,mobile?1.065:1.105);
     const k = 1 - Math.exp(-dt * (shot ? 3 : pitch.path[0]?.shot ? 4.2 : 2.4));
     const zoomRate=!shot && c.wide>.18 && zT<c.z ? 7 : 2.5;
     c.z += (zT - c.z) * (1 - Math.exp(-dt * zoomRate));
     c.x += (tx0 - c.x) * k;
     c.y += (ty0 - c.y) * k;
-    c.rz += (rzT - c.rz) * Math.min(1, dt * 3.2);
-    c.tilt = (c.tilt ?? CAM_TILT) + (tilt - (c.tilt ?? CAM_TILT)) * Math.min(1, dt * 3);
-    let tx = 50 - c.x, ty = 50 - c.y;
-    if (Math.abs(c.rz) < 1) {
-        const lim = (1 - 1 / c.z) * 50; // край поля не выходит за кадр
-        tx = Math.max(-lim, Math.min(lim, tx));
-        ty = Math.max(-lim, Math.min(lim, ty * 0.8));
-    }
-    const rzStr = Math.abs(c.rz) < 0.05 ? "0deg" : `${c.rz.toFixed(1)}deg`;
-    if (rzStr !== c._rzStr) { c._rzStr = rzStr; rig.style.setProperty("--cam-rz", rzStr); } // меняем, только если повернулась камера
-    rig.style.transform = `perspective(1300px) rotateX(${c.tilt.toFixed(2)}deg) scale(${c.z.toFixed(3)}) rotate(${c.rz.toFixed(2)}deg) translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%)`;
+    const limit=(1-1/c.z)*50;
+    const tx=clampv(50-c.x,-limit,limit),ty=clampv(50-c.y,-limit,limit);
+    rig.style.transform=`scale(${c.z.toFixed(4)}) translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%)`;
 }
 
 // Наезд камеры на момент (гол, пенальти)
@@ -2527,8 +2545,7 @@ function renderCameraToggle() {
 function toggleCamera() {
     setPref('camera', !cameraOn());
     Telecast.invalidate();
-    pitch.cam.boost = 0;
-    pitch.cam.shot = null;
+    resetFlatCamera();
     renderCameraToggle();
 }
 

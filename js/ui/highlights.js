@@ -39,7 +39,7 @@ function addGoalClip(sim, ev, frames, score, synthetic = false) {
     const minute = ev.plus ? `${ev.minute}+${ev.plus}′` : `${ev.minute}′`;
     const label = replayGoalLabel(ev.shotType,ev.style);
     const clip = {
-        ev, frames, score, synthetic, leg: sim.leg, side: ev.side, team: ev.team, minute,
+        ev, frames, score, synthetic, weather:sim.weather, leg: sim.leg, side: ev.side, team: ev.team, minute,
         label, player: ev.player?.name, assist: ev.assister ? `${assistLabel(ev.setPiece)} · ${ev.assister.name}` : ''
     };
     highlights.goals.push(clip);
@@ -220,12 +220,15 @@ function archiveMatchHighlights(match) {
     for (const clip of highlights.goals) {
         if (clip.synthetic || !clip.ev.protocolGoal) continue;
         const frames = packReplayFrames(clip.frames);
-        if (frames) clip.ev.protocolGoal.replay = frames;
+        if (frames) {
+            clip.ev.protocolGoal.replay = frames;
+            clip.ev.protocolGoal.weather=clip.weather;
+        }
     }
     match.replayMoments = highlights.moments.flatMap(clip => {
         const replay = packReplayFrames(clip.frames);
         return replay ? [{ leg: clip.leg, min: clip.min, plus: clip.plus, s: clip.side === 'team1' ? 1 : 2,
-            p: clip.player, label: clip.label, replay }] : [];
+            p: clip.player, label: clip.label, weather:clip.weather, replay }] : [];
     });
 }
 
@@ -251,7 +254,7 @@ function protocolReplay(match, entry, score) {
     }
     return {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
-        score, synthetic: !frames, leg: entry.leg, side, team: match[side],
+        score, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[side],
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
         label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type,entry.style), player: entry.p,
         assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''
@@ -297,6 +300,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
                 <button type="button" data-replay="next" aria-label="Следующий эпизод">›</button>
             </div>
             <div role="group" aria-label="Ракурс повтора">
+                <button type="button" data-angle="director" aria-pressed="false" hidden title="Автоматическая смена камер">Кино</button>
                 <button type="button" data-angle="tv" aria-pressed="false" hidden>ТВ</button>
                 <button type="button" data-angle="player" aria-pressed="false" hidden>Игрок</button>
                 <button type="button" data-angle="top" aria-pressed="true">Сверху</button>
@@ -308,6 +312,10 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
     const resume = !report && pauseForReplay();
     setMatchKitColors(overlay, match);
     const field = overlay.querySelector('.broadcast-replay-pitch');
+    const format=MATCH_FORMATS[match?.formatSize]||MATCH_FORMATS[11];
+    field.dataset.size=format.size;
+    field.style.setProperty('--pen-mark',(100-format.penalty)+'%');
+    field.parentElement.style.aspectRatio=format.len+' / '+format.wid;
     for (const mark of $('football-field').querySelectorAll('.field-markings, .pitch-line, .pitch-spot, .goal')) {
         const copy = mark.cloneNode(false);
         copy.classList.remove('net-shake');
@@ -316,7 +324,7 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
     const ball = document.createElement('div');
     ball.className = 'ball';
     field.append(ball);
-    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, covered, resume, match, angle: Telecast.available ? 'tv' : 'top', raf: null, playing: false };
+    matchReplay = { overlay, field, ball, clips: playable, index: 0, trigger, covered, resume, match, angle: Telecast.available ? (matchMedia('(prefers-reduced-motion: reduce)').matches?'top':'director') : 'top', raf: null, playing: false };
     covered.inert = true;
     host.append(overlay);
     if (!report) {
@@ -410,8 +418,8 @@ function showReplayClip(index) {
 }
 
 function renderReplayAngle(run) {
-    if(!Telecast.available&&['tv','player'].includes(run.angle))run.angle='top';
-    for(const angle of ['tv','player'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
+    if(!Telecast.available&&['director','tv','player'].includes(run.angle))run.angle='top';
+    for(const angle of ['director','tv','player'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
     run.overlay.dataset.angle = run.angle;
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
     const right = run.clip.side === 'team1';
@@ -452,7 +460,7 @@ function drawReplay(run, fraction) {
             delete el.dataset.foot;
         }
     });
-    run.sample = {from,to,progress,ball:{x:from.ball.x+(to.ball.x-from.ball.x)*progress,y:from.ball.y+(to.ball.y-from.ball.y)*progress,height}};
+    run.sample = {from,to,progress,fraction,ball:{x:from.ball.x+(to.ball.x-from.ball.x)*progress,y:from.ball.y+(to.ball.y-from.ball.y)*progress,height}};
     Telecast.repaintReplay(run);
     run.overlay.querySelector('progress').value = fraction;
 }

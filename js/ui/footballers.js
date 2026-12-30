@@ -6,10 +6,13 @@ const Footballers = (() => {
     const ink=rgb('#151a27'),ice=rgb('#c1f9ff'),gold=rgb('#ffcf35');
     const skin=['#a46042','#f5bd92','#d5946c','#713e30','#eab089','#c37c52'].map(rgb);
     const hair=['#201914','#322019','#17141a','#5a3927','#241e18','#aa7645'].map(rgb);
+    const iris=['#65452e','#313745','#43626e','#49382b','#363f29'].map(rgb);
+    const jaws=[.92,.98,1.04,1.1];
     const boots=[ink,white,rgb('#ff562c'),gold,ice];
     const shirt=[[0,.18,.124,.72],[.08,.184,.131],[.16,.172,.12,.87],[.31,.164,.114],[.59,.188,.128],[.76,.219,.146],[.9,.231,.132],[.95,.208,.115],[1,.113,.083,1.05]];
     const shorts=[[0,.179,.119,.7],[.57,.196,.137],[1,.172,.12]];
     const head=[[0,.04,.063,.76],[.082,.071,.091],[.26,.084,.109],[.49,.104,.124],[.76,.104,.121],[.96,.081,.099],[1,.045,.086]];
+    const faces=jaws.map((jaw,i)=>head.map(([t,x,z,k])=>[t,x*(1+(jaw-1)*Math.max(0,1-t*2)),z*(1+(i-1)*.008),k]));
     const cap=[[0,.11,.122],[.43,.107,.127],[.74,.092,.102],[.96,.052,.059],[1,0,0]];
     const physiques=[.926,.974,1.015,1.07].map(width=>({
         width,torso:shirt.map(([t,x,z,k])=>[t,x*width,z*(.5+.5*width),k]),
@@ -158,7 +161,15 @@ const Footballers = (() => {
             states.set(id,s);
         }
         const dx=x-s.x,dz=z-s.z,travel=hypot(dx,dz);
-        const speed=dt?min(10,travel/dt):s.speed;
+        // Оцениваем направленное смещение за короткий интервал. Мелкие
+        // встречные толчки корпуса не должны превращаться в бег на месте.
+        if(dt>0){
+            const k=1-Math.exp(-dt*17);
+            s.vx=(s.vx||0)*(1-k)+dx/dt*k;
+            s.vz=(s.vz||0)*(1-k)+dz/dt*k;
+        }
+        const coherent=clampv((hypot(s.vx||0,s.vz||0)-.24)/.44,0,1);
+        const speed=dt?min(10,travel/dt)*coherent:s.speed;
         const smooth=1-Math.exp(-dt*13);
         const change=(speed-s.speed)*(1-Math.exp(-dt*(speed>s.speed?10:14)));
         s.accel+=(clampv(change/max(dt,.001)/8,-1,1)-s.accel)*(1-Math.exp(-dt*11));
@@ -190,7 +201,7 @@ const Footballers = (() => {
         s.forward+=((moving?cos(direction-s.yaw):1)-s.forward)*smooth;
         s.lateral+=((moving?sin(direction-s.yaw):0)-s.lateral)*smooth;
         s.cycle=style.length*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
-        s.phase=(s.phase+min(travel/s.cycle,dt*(2.95/style.length)))%1;
+        s.phase=(s.phase+min(travel*coherent/s.cycle,dt*(2.95/style.length)))%1;
         // Поворот и фаза шага за кадром сохраняются. Геометрия снова
         // строится до входа игрока или его тени в видимую часть поля.
         if(p.culled){
@@ -268,10 +279,13 @@ const Footballers = (() => {
         m.body(body(0,.593,0),body(0,.634,0),[[0,.121,.092],[1,.083,.073]],kit.trim,lateral,10);
         const hue=skin[seed%skin.length];
         m.rod(chest,body(0,.726,.012),.076,hue);
-        const gaze=watch&&!air?clampv(atan2(sin(faceBall-yaw),cos(faceBall-yaw)),-.75,.75)*.68:0;
+        // Без мяча футболист время от времени проверяет плечо, не перебирая ногами.
+        const scan=watch&&!keeper&&!strike&&!drive&&near>5&&run<.35?
+            .48*sin(s.clock*2.3)*max(0,sin(s.clock*.94))**4:0;
+        const gaze=watch&&!air?clampv(atan2(sin(faceBall-yaw),cos(faceBall-yaw)),-.75,.75)*.68+scan:0;
         const face=(u,h,v)=>body(u*cos(gaze)+v*sin(gaze),h,.027+v*cos(gaze)-u*sin(gaze));
         const headRight=add(face(1,.77,0),face(0,.77,0),-1);
-        m.body(face(0,.654,0),face(0,.894,0),head,hue,headRight,11);
+        m.body(face(0,.654,0),face(0,.894,0),faces[seed%4],hue,headRight,p.portrait?18:11);
         const cut=(seed*7+Math.floor(seed/4))%4;
         const hairColor=hair[(seed*7+3)%hair.length];
         m.body(face(0,.817,-.011),face(0,.902+.011*cut,-.013),cap,hairColor,headRight,11);
@@ -284,20 +298,35 @@ const Footballers = (() => {
                 m.body(face(.038*i,.842,.037),face(.037*i+.018,y,.056),curls,hairColor,headRight,6);
             }
             for(const sign of [-1,1]){
-                const u=sign*.042;
+                const u=sign*(.04+seed%3*.002);
                 if(p.portrait){
                     const eye=(a,b,h,v)=>face(u+sign*a,b,h-a*v);
-                    m.quad(eye(-.018,.791,.112,.44),eye(.017,.79,.112,.44),
-                        eye(.015,.78,.112,.44),eye(-.016,.78,.112,.44),white);
-                    m.rod(face(u,.791,.114),face(u,.779,.114),.0068,ink);
-                    m.rod(eye(-.022,.8,.115,.4),eye(.022,.806,.115,.4),.0045,hairColor);
+                    const blink=max(0,1-Math.abs((s.clock%3.8)-1.4)*14);
+                    const top=.791-.01*blink,look=clampv(gaze*.007,-.004,.004);
+                    m.quad(eye(-.017,top,.118,.41),eye(.017,top,.118,.41),
+                        eye(.015,.78,.118,.41),eye(-.016,.78,.118,.41),white);
+                    if(blink<.7){
+                        m.rod(face(u+look,top,.12),face(u+look,.78,.12),.006,iris[seed%iris.length],8);
+                        m.rod(face(u+look,.789,.125),face(u+look,.783,.125),.0035,ink);
+                    }
+                    m.rod(eye(-.018,top,.12,.4),eye(.017,top,.12,.4),.0018,hairColor);
+                    const brow=.803+.004*max(cheer,ready);
+                    m.rod(eye(-.019,brow,.115,.42),eye(.01,brow+.006,.115,.42),.0043,hairColor);
+                    m.rod(eye(.01,brow+.006,.115,.42),eye(.026,brow+.001,.115,.42),.0035,hairColor);
                 }else m.quad(face(u-.018,.797,.119),face(u+.018,.797,.119),
                     face(u+.018,.785,.119),face(u-.018,.785,.119),ink);
                 m.rod(face(sign*.096,.797,.007),face(sign*.096,.748,.007),.021,hue);
                 m.rod(face(sign*.091,.835,-.03),face(sign*.091,.788,-.035),.019,hairColor);
             }
             m.body(face(0,.791,.107),face(0,.746,.131),[[0,.009],[.76,.016],[1,.013]],hue,headRight);
-            m.rod(face(-.026,.717,.12),face(.026,.717,.12),.005,ink);
+            if(p.portrait){
+                const lip=hue.map((v,i)=>v*(i===0?.81:.59));
+                for(const sign of [-1,1]){
+                    m.rod(face(0,.718,.119),face(sign*.027,.716+.009*cheer,.111),.0048,lip);
+                    m.rod(face(.007*sign,.747,.129),face(.014*sign,.746,.127),.0026,ink);
+                }
+                m.rod(face(-.015,.711,.115),face(.015,.711,.115),.004,lip);
+            }else m.rod(face(-.026,.717,.12),face(.026,.717,.12),.005,ink);
             if(p.portrait&&cheer>.3){
                 m.quad(face(-.025,.718,.113),face(.025,.718,.113),
                     face(.014,.696,.099),face(-.014,.696,.099),ink);

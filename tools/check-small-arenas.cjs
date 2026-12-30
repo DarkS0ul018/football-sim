@@ -79,6 +79,26 @@ const {pathToFileURL}=require('node:url');
                     prefs.camera=true;pitch.ball.net=false;Telecast.invalidate();Telecast.frame(performance.now());
                     return {size,stadium:mesh.stadium.n,players:mesh.players.n};
                 },size);
+                await page.click('#btn-fullscreen');
+                await page.waitForFunction(()=>isFieldFullscreen());
+                await page.evaluate(()=>{
+                    Telecast.enable(false);
+                    const field=$('football-field'),box=$('field-viewport');
+                    const f=pitch.sim.format;
+                    pitch.cam.z=2;
+                    $('stadium').style.transform='scale(2)';
+                    toggleCamera();
+                    const rect=field.getBoundingClientRect(),outer=box.getBoundingClientRect();
+                    if(Math.abs(rect.width/rect.height-f.len/f.wid)>.01||
+                        rect.x<outer.x-1||rect.y<outer.y-1||rect.right>outer.right+1||rect.bottom>outer.bottom+1)
+                        throw Error('2D dimensions '+JSON.stringify([f.size,rect.toJSON(),outer.toJSON()]));
+                    Telecast.enable(true);
+                    Telecast.invalidate();Telecast.frame(performance.now());
+                    if(!probe.wide||box.querySelector('.air-guide'))throw Error('wide mode masks models');
+                    toggleCamera();
+                });
+                await page.click('#btn-fullscreen');
+                await page.waitForFunction(()=>!isFieldFullscreen());
                 if(process.env.WORLD_SHOTS)await page.screenshot({path:path.join(process.env.WORLD_SHOTS,'arena-'+width+'-'+size+'.png')});
                 console.log('PASS',width,result);
             }

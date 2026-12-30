@@ -22,7 +22,14 @@ const ArenaGL = (() => {
                 this.vertices=new Float32Array(data.length*2);
                 this.vertices.set(data);data=this.vertices;
             }
-            data[i++]=p[0];data[i++]=p[1];data[i++]=p[2];
+            const a=this.anchor;
+            if(a){
+                data[i++]=a.x+(p[0]-a.x)*a.visualScale;
+                data[i++]=p[1]*a.visualScale;
+                data[i++]=a.z+(p[2]-a.z)*a.visualScale;
+            }else{
+                data[i++]=p[0];data[i++]=p[1];data[i++]=p[2];
+            }
             data[i++]=c[0]*light;data[i++]=c[1]*light;data[i++]=c[2]*light;
             data[i++]=c[3]??1;data[i++]=u/2048;data[i]=v/2048;
             this.n++;
@@ -126,9 +133,11 @@ const ArenaGL = (() => {
             varying lowp vec4 color;
             varying mediump vec2 tex;
             varying mediump vec2 nearRim;
+            varying mediump vec4 surface;
             uniform vec3 eye, right, up, forward;
             uniform bool architecture;
             uniform vec4 bounds;
+            uniform float windSpeed;
             uniform vec4 impact, support;
             uniform vec3 shadowRay, grade;
             uniform bool crowd;
@@ -138,6 +147,7 @@ const ArenaGL = (() => {
                 nearRim=architecture ? vec2(abs(eye.x)>bounds.x?sign(eye.x)*pos.x-bounds.x:-1.,
                     abs(eye.z)>bounds.y?sign(eye.z)*pos.z-bounds.y:-1.) : vec2(-1.);
                 if(architecture && eye.y>bounds.w && pos.y>bounds.w)nearRim=vec2(1.);
+                surface=vec4(pos.xz/bounds.xy,pos.y,architecture&&abs(pos.y)<.005&&uv.x>=0.?1.:0.);
                 color=tint;
                 tex=uv;
                 if(crowd){
@@ -160,9 +170,9 @@ const ArenaGL = (() => {
                         float row=step(3.5,uv.y);
                         float tip=uv.y-2.-row*2.;
                         tex=vec2(1202.+step(0.,uv.x)*144.+132.*tip,2002.+44.*row)/2048.;
-                        float wind=sin(clock*(3.+cheer*2.)+phase-tip*4.);
+                        float wind=sin(clock*(3.+cheer*2.+windSpeed)+phase-tip*4.);
                         p.y+=tip*(.16+.19*cheer)*wind;
-                        p.xz+=normalize(pos.xz)*tip*.46*wind;
+                        p.xz+=normalize(pos.xz)*tip*(.46+.085*windSpeed)*wind;
                     }else{
                         p.y+=jump+wave*.4+.025*sin(phase+clock*2.7)+min(0.,energy)*.21;
                         p.y+=abs(uv.y)*(cheer*(.52+.16*bob)+wave*.31+min(0.,energy)*.12);
@@ -188,12 +198,27 @@ const ArenaGL = (() => {
             varying lowp vec4 color;
             varying mediump vec2 tex;
             varying mediump vec2 nearRim;
+            varying mediump vec4 surface;
             uniform sampler2D atlas, shirts;
+            uniform vec4 flood;
             void main(){
                 if(max(nearRim.x,nearRim.y)>0.)discard;
                 if(tex.x<0.) gl_FragColor=color;
                 else if(tex.y<0.) gl_FragColor=texture2D(shirts,vec2(tex.x,-tex.y-1.))*color;
                 else gl_FragColor=texture2D(atlas,tex)*color;
+                // Четыре перекрывающихся световых пятна. Мяч и игроки проходят
+                // через те же зоны освещения, что и покрытие под ними.
+                if(surface.z<7. && (flood.x>0. || flood.z>0. || flood.w>0.)){
+                    vec2 offset=abs(surface.xy)-vec2(.61,.67);
+                    float pool=max(0.,1.-dot(offset,offset)*1.44);
+                    float energy=pool*pool*(.16*flood.x+flood.y);
+                    gl_FragColor.rgb*=1.-.058*flood.x+energy;
+                    if(surface.w>.5){
+                        float gleam=max(0.,1.-abs(offset.x)*5.)*pool;
+                        gl_FragColor.rgb+=vec3(.69,.85,.96)*flood.z*(.04+gleam*.13);
+                        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.86,.95,1.),flood.w);
+                    }
+                }
             }`);
         gl.linkProgram(program);
         if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -204,6 +229,7 @@ const ArenaGL = (() => {
         const impact=gl.getUniformLocation(program,'impact');
         const crowd=gl.getUniformLocation(program,'crowd'),support=gl.getUniformLocation(program,'support');
         const bounds=gl.getUniformLocation(program,'bounds');
+        const flood=gl.getUniformLocation(program,'flood'),wind=gl.getUniformLocation(program,'windSpeed');
         const shadowRay=gl.getUniformLocation(program,'shadowRay'),grade=gl.getUniformLocation(program,'grade');
         const stencil=gl.getContextAttributes().stencil;
         const cloth=gl.createTexture();
@@ -220,7 +246,7 @@ const ArenaGL = (() => {
         gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(.049,.103,.188,1);
         const architecture=gl.getUniformLocation(program,'architecture');
-        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl);
+        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl),particles=new Mesh(gl);
         let lighting;
         function bind(m){
             gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
@@ -259,12 +285,14 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction,axes,lightShadows}){
+        function render({eye,aim,lens,hit,reaction,axes,lightShadows,lights,exposure,shadowStrength=1,weather}){
             const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
             [eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward].forEach((v,i)=>gl.uniform3fv(uniforms[i],v));
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-            gl.uniform3fv(grade,lighting.grade);
+            gl.uniform3fv(grade,exposure?lighting.grade.map((v,i)=>v*exposure[i]):lighting.grade);
+            gl.uniform4fv(flood,lights||[0,0,0,0]);
+            gl.uniform1f(wind,weather==='wind'?3.3:weather==='storm'?2.4:0);
             gl.uniform1i(architecture,1);paint(stadium);
             gl.uniform1i(crowd,1);gl.uniform4fv(support,reaction);
             paint(fans);
@@ -279,7 +307,7 @@ const ArenaGL = (() => {
                 gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
                 for(const direction of lighting.shadows){
                     gl.clear(gl.STENCIL_BUFFER_BIT);
-                    gl.uniform3fv(shadowRay,direction);
+                    gl.uniform3f(shadowRay,direction[0],direction[1],direction[2]*shadowStrength);
                     paint(players);
                 }
                 gl.disable(gl.STENCIL_TEST);
@@ -289,13 +317,14 @@ const ArenaGL = (() => {
             gl.uniform4fv(impact,hit||[0,0,0,0]);
             gl.depthMask(false);paint(net);
             gl.uniform4f(impact,0,0,0,0);
+            paint(particles,true);
             gl.depthMask(true);
             return point=>{
                 const delta=add(point,eye,-1),z=dot(delta,forward);
                 return [(1+dot(delta,right)*fx/z)*50,(1-dot(delta,vertical)*lens/z)*50];
             };
         }
-        return {stadium,net,players,shadows,fans,setup,render};
+        return {stadium,net,players,shadows,fans,particles,setup,render};
     }
     return {add,unit,cross,dot,rgb,white,create,cameraAxes};
 })();

@@ -896,6 +896,33 @@ class MatchSimulation {
 
     // В трансляции оцениваем реальных соседей, включая игроков без мяча.
     // Один снимок на всех: порядок обхода не меняет решения партнёров.
+    // При открывании важны и свободная точка приёма, и весь коридор до мяча.
+    supportRun(p,ball,dir,attackers,defenders,sense,previous){
+        const flank=p.y>50?1:-1;
+        const forward=p.position==='FWD'?5:p.position==='MID'?3:1;
+        const maxY=Math.min(94,p.baseY+23),minY=Math.max(6,p.baseY-23);
+        let best=null,value=-Infinity;
+        for(const [dx,dy] of [[forward,0],[forward,7],[forward,-7],[-2,9],[-2,-9],[1,flank*12]]){
+            const x=clamp(p.x+dx*dir,5,95),y=clamp(p.y+dy,minY,maxY);
+            const vx=x-ball.x,vy=(y-ball.y)*.66,len2=vx*vx+vy*vy;
+            if(len2<36||len2>40*40)continue;
+            let lane=6,room=11,spacing=9;
+            for(const q of defenders){
+                const u=q.x-ball.x,v=(q.y-ball.y)*.66;
+                const t=clamp((u*vx+v*vy)/len2,.18,1);
+                lane=Math.min(lane,Math.hypot(u-t*vx,v-t*vy));
+                room=Math.min(room,Math.hypot(u-vx,v-vy));
+            }
+            for(const q of attackers)if(q!==p)spacing=Math.min(spacing,Math.hypot(q.x-x,(q.y-y)*.66));
+            const width=Math.abs(y-p.baseY);
+            const settled=previous && Math.hypot(previous.x-x,(previous.y-y)*.66)<3;
+            const score=(1+sense.focus)*lane+room*.56+spacing*.91+dx*.42-
+                width*.115-Math.abs(Math.sqrt(len2)-14)*.23+(settled?1.7:0);
+            if(score>value){best={x,y,lane,room};value=score;}
+        }
+        return best;
+    }
+
     readField(ball,side,holder,tick=(this.fieldRead?.tick??-6)+6) {
         const opp=otherSide(side), dir=side==='team1'?1:-1;
         const attackers=this.sides[side].onPitch, defenders=this.sides[opp].onPitch;
@@ -935,7 +962,10 @@ class MatchSimulation {
             const advance=p.position==='FWD'?6:p.position==='MID'?3:1;
             const offer={x:clamp(p.x+dir*advance,4,96),y:clamp(p.y+escape,5,95)};
             const sense=observe(p,gap), last=previous?.players.get(p);
-            players.set(p,{gap,d,sense,offer:last?.sense===sense?last.offer:offer});
+            const near=p!==holder&&p.position!=='GK'&&d<30;
+            const held=last?.sense===sense&&last.offer;
+            const option=near&&!held?this.supportRun(p,ball,dir,attackers,defenders,sense,last?.offer):null;
+            players.set(p,{gap,d,sense,offer:held||option||offer});
         }
         let chase, best=Infinity;
         for (const p of defenders) {
@@ -1477,10 +1507,14 @@ class MatchSimulation {
             const advance = deep ? (wide ? 8 : 2) : p.position === 'MID' ? 12 : 20;
             const r = clamp(depth, Math.max(9, from.r - 18), Math.min(78, Math.max(line - 1,from.r), from.r + advance + 7));
             const width = 50 + (p.baseY - 50) * (wide ? 1.17 : .95);
-            // Открывание в полуфланг либо в ширину, с возможностью сыграть назад.
-            for (const offset of [-1,1]) {
-                const to = { n:p.number, r:clamp(r + (offset < 0 ? -3 : 1), 6, Math.max(49, line - 1, from.r)),
-                    y:clamp(width + offset * 8, 5, 95) };
+            // Живое открывание добавляется к позиционным вариантам, если игрок успел освободиться.
+            const runner=this.fieldRead?.side===side && this.fieldRead.players.get(p);
+            const offer=runner?.offer;
+            const optionsY=offer?.lane>2&&offer.room>3?[-1,1,0]:[-1,1];
+            for (const offset of optionsY) {
+                const depthTarget=offset?r+(offset<0?-3:1):side==='team1'?offer.x:100-offer.x;
+                const to={n:p.number,r:clamp(depthTarget,6,Math.max(49,line-1,from.r)),
+                    y:offset?clamp(width+offset*8,5,95):offer.y};
                 const distance = dist(from,to);
                 const change = Math.abs(to.y - from.y) > 44 && (from.y - 50) * (to.y - 50) < 0;
                 if (distance < 7 || distance > (change && crowded ? 54 : pressed ? 42 : 38)) continue;
@@ -1493,11 +1527,10 @@ class MatchSimulation {
                 const diagonal = !change ? 0 : incoming && Math.abs(incoming.y-from.y)>44 ? -9
                     : crowded && pressed && space>7 ? clamp((space-7)*.55+skill*.14,0,4) : -4;
                 const direct = team.style === 'counter' || team.style === 'attack';
-                const runner=this.fieldRead?.side===side && this.fieldRead.players.get(p);
-                const run=runner ? Math.hypot((side==='team1'?runner.offer.x:100-runner.offer.x)-to.r,(runner.offer.y-to.y)*.66) : 0;
+                const run=runner?.offer ? Math.hypot((side==='team1'?runner.offer.x:100-runner.offer.x)-to.r,(runner.offer.y-to.y)*.66) : 0;
                 const availability=runner ? Math.min(9,runner.gap)*.38 - Math.max(0,run-distance*.44)*.42 : 0;
                 const view=passingView(sense,from,to);
-                const score = availability + space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (forward ? .8 : direct ? .46 : .31)
+                const score = availability + (offset===0?1.4*sense.focus:0) + space * (pressed ? .85 : .55) + clamp(progress,-12,20) * (forward ? .8 : direct ? .46 : .31)
                     - (1-view)*(5+5*sense.pressure) - sense.pressure*Math.max(0,distance-18)*.13
                     - Math.abs(distance - (team.style === 'possession' ? 13 : 19)) * .24
                     - Math.max(0,distance - 22) * (direct ? .12 : .27)

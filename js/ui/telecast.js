@@ -62,9 +62,8 @@ const Telecast = (() => {
     }
     function detach(){
         observer.disconnect();
-        host?.classList.remove('in-3d');
+        host?.classList.remove('in-3d','wide-air');
         canvas.remove();marker.remove();
-        FieldGuide.hide();
         host=null;scene=null;view=null;
         states.clear();last=0;lastPose=tickStart=null;
     }
@@ -78,7 +77,7 @@ const Telecast = (() => {
         note.textContent='3D недоступно на этом устройстве. Игра продолжится в 2D.';
         box.append(note);setTimeout(()=>note.remove(),4500);
         if(matchReplay){
-            if(matchReplay.angle==='tv')matchReplay.angle='top';
+            if(['director','tv','player'].includes(matchReplay.angle))matchReplay.angle='top';
             renderReplayAngle(matchReplay);
         }
     }
@@ -93,6 +92,7 @@ const Telecast = (() => {
     function enable(on){
         failed=false;setPref('view3d',on);controls();
         if(!on)detach();
+        if(!matchReplay)resetFlatCamera();
         if(matchReplay)repaintReplay(matchReplay);
         else if(pitch.sim)frame(performance.now());
     }
@@ -120,7 +120,6 @@ const Telecast = (() => {
         if(w<2||h<2)return false;
         mobile=w<540;
         compact=mobile||coarse.matches;
-        FieldGuide.hide();
         const pixels=compact?650000:w<840?720000:1760000;
         const d=min(window.devicePixelRatio||1,2,Math.sqrt(pixels/(w*h)))*ratio;
         const width=Math.round(w*d),height=Math.round(h*d);
@@ -139,17 +138,13 @@ const Telecast = (() => {
         const cut=run?run.angle:!cameraOn()||reduced.matches?'wide':pitch.walkout?'entry':
             group?pitch.restart.elapsed<280?'tv':'celebration':
             shot?.until>now?shot.kind:'tv';
-        if(cut==='wide'||cut==='top'){
+        if(cut==='director'&&!reduced.matches){
             view=null;
-            // Запас учитывает ближайшие угловые флаги, в том числе в портретной ориентации.
-            const overview=FieldGuide.camera(aspect,cut==='top');
-            if(small){
-                const k=max(scale,depth)*1.035;
-                overview.eye=overview.eye.map(v=>v*k);
-                overview.aim=overview.aim.map(v=>v*k);
-                if(format.futsal)overview.lens=overview.portrait?min(3.14,aspect*5.96):min(5.5,aspect*2.96);
-            }
-            return overview;
+            return BroadcastEffects.director(run,ball,format,aspect);
+        }
+        if(cut==='wide'||cut==='top'||cut==='director'){
+            view=null;
+            return FieldGuide.camera(aspect,cut==='top',format);
         }
         if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
             // Перед выходом команд даём общий план чаши со стороны углового флага.
@@ -357,10 +352,15 @@ const Telecast = (() => {
         const [eyeX,eyeY,eyeZ]=cameraFrame.eye;
         const range=hypot(eyeX-ball.x,eyeY-ball.h,eyeZ-ball.z);
         ball.radius=.113+.08*clampv((range-7)/24,0,1);
+        if(cameraFrame.wide)ball.radius=clampv(6.7*range/(host.clientHeight*cameraFrame.lens),.18,.59);
         cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
         cameraFrame.lightShadows=compact&&ratio<.86&&!run;
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
+        const weather=run?run.clip.weather??(pitch.sim?.match===run.match?pitch.sim.weather:'clear'):pitch.sim.weather;
+        const clock=run?run.sample.fraction*run.duration/1000:matchClock;
+        BroadcastEffects.conditions(cameraFrame,weather,venue.time,format,clock,reduced.matches);
+        BroadcastEffects.particles(gpu.particles,cameraFrame,clock,compact,reduced.matches,format);
         gpu.players.reset();gpu.shadows.reset();
         let head,caption='';
         for(const p of players){
@@ -369,10 +369,13 @@ const Telecast = (() => {
             p.close=distance<(compact?16:24);
             p.portrait=distance<8;
             gpu.players.distant=compact&&distance>(format.rolling?18:29)&&!p.focus&&!p.duel&&p.id!==pitch.holder;
+            p.visualScale=cameraFrame.wide?FieldGuide.scale(cameraFrame,p,host.clientHeight):1;
+            gpu.players.anchor=gpu.shadows.anchor=p.visualScale>1?p:null;
             const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
+            gpu.players.anchor=gpu.shadows.anchor=null;
             // Привязка только на короткой фазе контакта. Не двигаем мяч
             // симуляции и не притягиваем к игроку уже улетевший пас.
-            if(pose?.contact){
+            if(pose?.contact&&!cameraFrame.wide){
                 const {point:[x,y,z],weight}=pose.contact;
                 const dx=x-ball.x,dy=Math.max(0,y-ball.radius)-ball.h,dz=z-ball.z;
                 const limit=(pose.contact.boot||pose.contact.glove) ? .36 : 1.12;
@@ -382,7 +385,7 @@ const Telecast = (() => {
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
                 if(!p.drive&&!p.air&&!p.strike&&!p.save&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
-                    const carry=.42*(1-(p.boot?.weight||0));
+                    const carry=.42*p.visualScale*(1-(p.boot?.weight||0));
                     ball.x+=Math.sin(pose.yaw)*carry;ball.z+=Math.cos(pose.yaw)*carry;
                 }
             }
@@ -390,10 +393,18 @@ const Telecast = (() => {
         gpu.players.distant=false;
         Footballers.football(gpu,ball,spin);
         const project=gpu.render(cameraFrame);
-        if(cameraFrame.wide&&!pitch.walkout){
-            for(const p of players)p.possession=!!p.drive||(!run&&p.id===pitch.holder);
-            FieldGuide.draw(host,project,players,kits,ball);
-        }else FieldGuide.hide();
+        // На общем плане видны сами модели. Короткий указатель не закрывает футболиста.
+        host.classList.toggle('wide-air',!!cameraFrame.wide);
+        if(cameraFrame.wide){
+            const focus=players.find(p=>p.possession||p.focus||p.drive||!run&&p.id===pitch.holder);
+            marker.hidden=!focus||!!pitch.walkout;
+            if(!marker.hidden){
+                const [u,v]=project([focus.x,2.12*focus.visualScale,focus.z]);
+                marker.style.left=u+'%';marker.style.top=v+'%';
+                marker.textContent='';
+            }
+            return;
+        }
         const tag=!run&&$('football-field').querySelector('.ball-tag')?.textContent;
         marker.hidden=cameraFrame.wide||!(tag||caption);
         if(!marker.hidden){

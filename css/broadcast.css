@@ -112,7 +112,8 @@
 .broadcast-aggregate b { color: var(--broadcast-text); }
 .broadcast .fan-band { height: 30px; border-radius: 5px; }
 .broadcast .fan-banner .crest { --size: 15px; }
-.broadcast .stadium { padding: clamp(7px, 1.2vw, 12px); }
+.broadcast .stadium { padding:clamp(7px,1.2vw,12px); }
+.broadcast .stadium > .football-field { aspect-ratio:var(--pitch-ratio,1.54412); }
 .broadcast .field-viewport { width: 100%; margin: 0; border-radius: 7px; }
 .broadcast-toolbar {
     display: flex;
@@ -398,7 +399,12 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 .broadcast-replay-pitch .player-name:empty { display: none; }
 .broadcast-replay-progress { display: block; width: 100%; height: 6px; margin: 7px 0; accent-color: var(--broadcast-lime); }
 .broadcast-replay-controls { justify-content: space-between; flex-wrap: wrap; }
-.broadcast-replay-controls > div { display: flex; gap: 4px; }
+.broadcast-replay-controls > div { display:flex; flex-wrap:wrap; gap:4px; max-width:100%; }
+.broadcast-replay-controls [data-angle] {padding-inline:9px}
+@media (max-width:510px) {
+    .broadcast-replay-controls > div {width:100%;justify-content:center}
+    .broadcast-replay-controls [data-angle] {flex:1 0 auto;padding-inline:5px;font-size:.73rem}
+}
 
 @media (max-width: 850px) {
     #screen-match .match-layout { grid-template-columns: 1fr; }
@@ -640,7 +646,12 @@ body.fs-lock .mobile-nav { visibility: hidden; }
     grid-area:pitch; height:100%; width:100%; min-width:0; min-height:0;
     aspect-ratio:auto; container-type:size; background:transparent;
 }
-.broadcast.fs-on .stadium { width:min(100cqw,154.41cqh); height:auto; max-height:100%; padding:clamp(4px,1vmin,11px); }
+.broadcast.fs-on .stadium {
+    --pad:clamp(4px,1vmin,11px);
+    width:min(100cqw,calc((100cqh - 2 * var(--pad)) * var(--pitch-ratio,1.54412) + 2 * var(--pad)));
+    height:auto; max-height:100%; aspect-ratio:auto; padding:var(--pad);
+}
+.broadcast.fs-on .stadium > .football-field {height:auto}
 .broadcast.fs-on .broadcast-moments { grid-area:moments; position:static; width:clamp(192px,23vw,324px); min-height:0; max-height:100%; align-self:stretch; overflow:auto; }
 .broadcast.fs-on .broadcast-toolbar {
     grid-area:controls; min-width:0; justify-content:center; padding:0; gap:5px;
@@ -714,10 +725,14 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 .broadcast #btn-dimension { min-width:44px; font-weight:850; letter-spacing:.03em; }
 .broadcast #btn-dimension[aria-pressed=true] { background:#90ecff; color:#051d31; border-color:#90ecff; }
 .air-3d { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
-#field-viewport:has(> .air-guide) .pitch-banner {
+#field-viewport.wide-air .pitch-banner {
     top: 3px; padding: 3px 9px; font-size: clamp(10px, 1.5vw, 14px);
 }
-.air-guide { position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; }
+.wide-air > .air-marker:not([hidden]) {
+    background:#fff678; padding:0; width:10px; height:7px; transform:translate(-50%,-125%);
+    clip-path:polygon(0 0,100% 0,50% 100%); pointer-events:none;
+}
+.wide-air > .air-marker::after {display:none}
 .in-3d > :is(.stadium,.broadcast-replay-pitch) { visibility:hidden; }
 .in-3d > .stadium *, .in-3d > .stadium::before, .in-3d > .stadium::after { animation-play-state:paused!important; }
 .in-3d :is(.player,.ball,.ball-shadow) { display:none!important; }
