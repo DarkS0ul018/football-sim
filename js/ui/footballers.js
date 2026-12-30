@@ -13,7 +13,7 @@ const Footballers = (() => {
     const shorts=[[0,.179,.119,.7],[.57,.196,.137],[1,.172,.12]];
     const head=[[0,.04,.063,.76],[.082,.071,.091],[.26,.084,.109],[.49,.104,.124],[.76,.104,.121],[.96,.081,.099],[1,.045,.086]];
     const faces=jaws.map((jaw,i)=>head.map(([t,x,z,k])=>[t,x*(1+(jaw-1)*Math.max(0,1-t*2)),z*(1+(i-1)*.008),k]));
-    const cap=[[0,.11,.122],[.43,.107,.127],[.74,.092,.102],[.96,.052,.059],[1,0,0]];
+    const cap=[[0,.105,.122],[.22,.11,.129],[.58,.102,.119],[.82,.082,.09],[.96,.046,.054],[1,0,0]];
     const physiques=[.926,.974,1.015,1.07].map(width=>({
         width,torso:shirt.map(([t,x,z,k])=>[t,x*width,z*(.5+.5*width),k]),
         hips:shorts.map(([t,x,z,k])=>[t,x*(.5+.5*width),z,k])
@@ -22,9 +22,18 @@ const Footballers = (() => {
     const curls=[[0,.037,.04],[.48,.044,.047],[1,0,0]];
     const thigh=[[0,.091],[.57,.097,.092],[.82,.081,.076],[1,.064,.071]];
     const sock=[[0,.069],[.23,.075,.081],[.51,.063,.071],[.84,.045],[1,.049,.05,.78]];
-    const shoe=[[0,.04,.057],[.15,.048,.071],[.56,.061,.063],[.85,.068,.045],[1,.033,.026]];
-    const arm=[[0,.058],[.36,.055],[1,.035]];
-    const stretch=[[0,.073],[.54,.069],[.86,.052],[1,.057]];
+    const shoe=[[0,.04,.057],[.15,.048,.071],[.56,.061,.063],[.85,.068,.045],[.96,.048,.033],[1,0,0]];
+    const finger=[[0,.011],[.72,.012],[1,0]];
+    const sclera=rgb('#e1dbcf');
+    const arm=[[0,.047,.05],[.21,.055,.057],[.47,.049,.048],[.83,.034,.036],[1,.033,.031]];
+    const sleeve=[[0,.036,.039],[.16,.077,.075],[.35,.091,.088],[.69,.084,.085],[1,.077,.079,.88]];
+    const neck=[[0,.105,.087,.76],[.32,.069,.061,.9],[.75,.066,.062],[1,.076,.067]];
+    const elbowCap=[[0,0],[.28,.049],[.56,.055],[.84,.041],[1,0]];
+    const collar=[[0,.126,.089,.78],[.45,.115,.084],[1,.083,.073]];
+    const thighHem=[[0,.107],[.63,.118],[1,.109,.106,.76]];
+    const skinDetail=skin.map(c=>({lip:c.map((v,i)=>v*(i===0?.81:.59)),shade:c.map(v=>v*.76)}));
+    const anklet=[[0,.048],[.32,.054,.062],[1,.048,.045]];
+    const stretch=[[0,.071],[.39,.075,.078],[.66,.067,.066],[1,.049,.052]];
     const glove=[[0,.048],[.64,.072],[1,.039]];
     const palm=[[0,.033],[.32,.046,.039],[.72,.044,.036],[.94,.027],[1,0]];
     const jointCap=[[0,0],[.22,.06],[.5,.073],[.78,.06],[1,0]];
@@ -264,7 +273,8 @@ const Footballers = (() => {
         }
         const root=hip*scale;
         const build=physiques[(seed*3+(gk?2:0))%4];
-        const twist=stride*.255*style.turn*cos(beat+.35)+.25*feint+(left?-1:1)*(blow?.rotation??(.32*kick))+(duel?.twist||0);
+        const pelvis=.11*stride*cos(beat+.46);
+        const twist=stride*.23*style.turn*cos(beat+.35)+.25*feint+(left?-1:1)*(blow?.rotation??(.32*kick))+(duel?.twist||0);
         function joint(u,h,v){
             const r=(u*cosT-(h-hip)*sinT)*scale;
             return [baseX+r*cosY+v*scale*sinY, max(.035,root+(u*sinT+(h-hip)*cosT)*scale), baseZ-r*sinY+v*scale*cosY];
@@ -273,49 +283,71 @@ const Footballers = (() => {
         const lean=(leap?.push||0)*.24+(leap?.brace||0)*.27+s.lean*(1-(leap?.reach||0))*(1-slide)+(blow?.load||0)*.14-.07*cheer+low*.28+stumble*.29+(air?air.lean:jump*.13)-sin(slideAngle)+ready*.8+.06*tap+(fall?.tuck||0);
         const breath=.009*sin(s.clock*2.55)*(1-stride);
         const body=(u,h,v)=>{
-            const a=twist*min(1,h/.46);
+            const a=-pelvis+(twist+pelvis)*clampv(h/.46,0,1);
             return joint(u*cos(a)+v*sin(a),hip+h*(cos(slideAngle)+breath),v*cos(a)-u*sin(a)+lean*h);
         };
         const lateral=add(body(1,.54,0),body(0,.54,0),-1);
         const chest=body(0,.613,0);
         g.shadows.shadow(baseX,baseZ,.51,.34+Math.abs(dive),.66-.41*jump-.29*(leap?.legs||0)-hop);
-        m.body(body(0,-.076,0),body(0,.115,0),build.hips,kit.shorts,right,10);
-        m.body(body(0,.065,0),chest,build.torso,kit.row==null?kit.jersey:white,lateral,14,kit.row);
-        m.body(body(0,.593,0),body(0,.634,0),[[0,.121,.092],[1,.083,.073]],kit.trim,lateral,10);
-        const hue=skin[seed%skin.length];
-        m.rod(chest,body(0,.726,.012),.076,hue);
+        m.body(body(0,-.076,0),body(0,.115,0),build.hips,kit.shorts,add(body(1,0,0),body(0,0,0),-1),10);
+        m.body(body(0,.065,0),chest,build.torso,kit.row==null?kit.jersey:white,lateral,p.close?18:14,kit.row);
+        m.body(body(0,.593,0),body(0,.634,0),collar,kit.trim,lateral,10);
+        // Независимые варианты волос, оттенка кожи и черт лица у соседних номеров.
+        const variation=Math.imul(seed+31,0x9e3779b1)>>>0;
+        const tone=(variation>>>11)%skin.length;
+        const hue=skin[tone];
+        if(m.distant)m.rod(chest,body(0,.726,.012),.068,hue);
+        else m.body(body(0,.58,0),body(0,.718,.006),neck,hue,lateral,9);
+        if(p.close){
+            // Швы и складка на поясе следуют скручиванию корпуса.
+            for(const d of [-1,1]){
+                m.rod(body(.094*d,.604,.064),body(.213*d*build.width,.544,.047),.008,kit.trim,5);
+                m.rod(body(.174*d*build.width,.124,.015),body(.164*d*build.width,.211,.024),.006,kit.trim,4);
+            }
+            m.rod(body(-.069,.604,.079),body(0,.558,.119),.009,kit.trim,5);
+            m.rod(body(.069,.604,.079),body(0,.558,.119),.009,kit.trim,5);
+        }
         // Без мяча футболист время от времени проверяет плечо, не перебирая ногами.
         const scan=watch&&!keeper&&!strike&&!drive&&near>5&&run<.35?
             .48*sin(s.clock*2.3)*max(0,sin(s.clock*.94))**4:0;
-        const gaze=watch&&!air?clampv(atan2(sin(faceBall-yaw),cos(faceBall-yaw)),-.75,.75)*.68+scan:0;
-        const face=(u,h,v)=>body(u*cos(gaze)+v*sin(gaze),h,.027+v*cos(gaze)-u*sin(gaze));
+        const lookAt=watch&&!air?clampv(atan2(sin(faceBall-yaw),cos(faceBall-yaw)),-.9,.9)*.69+scan:0;
+        // Шея компенсирует поворот плеч, взгляд движется плавнее корпуса.
+        const targetGaze=lookAt-twist*.66;
+        s.gaze=air?0:(s.gaze??targetGaze)+(targetGaze-(s.gaze??targetGaze))*(1-Math.exp(-dt*12));
+        const gaze=s.gaze,cg=cos(gaze),sg=sin(gaze);
+        const nod=air?0:clampv(.13*(drive?.weight||0)+.057*brake-.36*lean+.03*stride*cos(2*beat),-.18,.16);
+        const cn=cos(nod),sn=sin(nod);
+        const face=(u,h,v)=>{
+            const depth=v*cn+(h-.68)*sn;
+            return body(u*cg+depth*sg,.68+(h-.68)*cn-v*sn,.027+depth*cg-u*sg);
+        };
         const headRight=add(face(1,.77,0),face(0,.77,0),-1);
         m.body(face(0,.654,0),face(0,.894,0),faces[seed%4],hue,headRight,p.portrait?18:11);
-        const cut=(seed*7+Math.floor(seed/4))%4;
-        const hairColor=hair[(seed*7+3)%hair.length];
-        m.body(face(0,.817,-.011),face(0,.902+.011*cut,-.013),cap,hairColor,headRight,11);
+        const cut=(variation>>>7)%4;
+        const hairColor=hair[(variation>>>17)%hair.length];
+        m.body(face(0,.817,-.005),face(0,.902+.011*cut,-.013),cap,hairColor,headRight,p.close?16:10);
         if(p.entering||cheer||p.close){
             // Контур затылка, виски, щетина и отдельные пряди видны на крупных планах.
             m.body(face(0,.75,-.076),face(0,.846,-.063),[[0,.062,.032],[1,.103,.071]],hairColor,headRight,9);
-            if(seed%3===1)m.body(face(0,.645,.017),face(0,.724,.008),beard,hairColor,headRight,9);
+            if((variation>>>21)%5===1)m.body(face(0,.647,.009),face(0,.712,.003),beard,hairColor,headRight,13);
             if(p.portrait&&cut>=2)for(let i=-2;i<=2;i++){
                 const y=.93+.016*sin(seed+i*2)-.009*i*i;
                 m.body(face(.038*i,.842,.037),face(.037*i+.018,y,.056),curls,hairColor,headRight,6);
             }
             for(const sign of [-1,1]){
-                const u=sign*(.04+seed%3*.002);
+                const u=sign*(.036+(variation>>>15)%3*.002);
                 if(p.portrait){
                     const eye=(a,b,h,v)=>face(u+sign*a,b,h-a*v);
                     const blink=max(0,1-Math.abs((s.clock%3.8)-1.4)*14);
-                    const top=.791-.01*blink,look=clampv(gaze*.007,-.004,.004);
+                    const top=.79-.009*blink-.002*cheer,look=clampv(gaze*.007,-.004,.004);
                     m.quad(eye(-.017,top,.118,.41),eye(.017,top,.118,.41),
-                        eye(.015,.78,.118,.41),eye(-.016,.78,.118,.41),white);
+                        eye(.015,.78,.118,.41),eye(-.016,.78,.118,.41),sclera);
                     if(blink<.7){
                         m.rod(face(u+look,top,.12),face(u+look,.78,.12),.006,iris[seed%iris.length],8);
                         m.rod(face(u+look,.789,.125),face(u+look,.783,.125),.0035,ink);
                     }
                     m.rod(eye(-.018,top,.12,.4),eye(.017,top,.12,.4),.0018,hairColor);
-                    const brow=.803+.004*max(cheer,ready);
+                    const brow=.801+.004*max(cheer,ready)+.002*(seed%3);
                     m.rod(eye(-.019,brow,.115,.42),eye(.01,brow+.006,.115,.42),.0043,hairColor);
                     m.rod(eye(.01,brow+.006,.115,.42),eye(.026,brow+.001,.115,.42),.0035,hairColor);
                 }else m.quad(face(u-.018,.797,.119),face(u+.018,.797,.119),
@@ -325,9 +357,10 @@ const Footballers = (() => {
             }
             m.body(face(0,.791,.107),face(0,.746,.131),[[0,.009],[.76,.016],[1,.013]],hue,headRight);
             if(p.portrait){
-                const lip=hue.map((v,i)=>v*(i===0?.81:.59));
+                const {lip,shade}=skinDetail[tone];
                 for(const sign of [-1,1]){
-                    m.rod(face(0,.718,.119),face(sign*.027,.716+.009*cheer,.111),.0048,lip);
+                    m.rod(face(0,.718,.115),face(sign*.027,.716+.008*cheer,.109),.0037,lip);
+                    m.rod(face(.109*sign,.784,.013),face(.109*sign,.761,.01),.009,shade);
                     m.rod(face(.007*sign,.747,.129),face(.014*sign,.746,.127),.0026,ink);
                 }
                 m.rod(face(-.015,.711,.115),face(.015,.711,.115),.004,lip);
@@ -335,7 +368,7 @@ const Footballers = (() => {
             if(p.portrait&&cheer>.3){
                 m.quad(face(-.025,.718,.113),face(.025,.718,.113),
                     face(.014,.696,.099),face(-.014,.696,.099),ink);
-                m.rod(face(-.019,.716,.115),face(.019,.716,.115),.003,white);
+                m.rod(face(-.019,.716,.117),face(.019,.716,.117),.003,sclera);
             }
         }
         // Центр мяча находится на радиус перед точкой касания, а не внутри сетки тела.
@@ -355,7 +388,7 @@ const Footballers = (() => {
             const foot=active?kick:0;
             const kickHeight=action==='volley' ? .88:/^(pass|trap|quick|poke)$/.test(action) ? .16:.47;
             const hit=action==='fakeShot'?-.38:action==='trap' ? .29:.77;
-            const leg=joint(d*.10,hip,.07*swing);
+            const leg=joint(d*.10*cos(pelvis),hip,.07*swing+.1*d*sin(pelvis));
             const step=steps[d===1?1:0];
             const stretchLeg=active&&duel?duel.stretch:0;
             const ground=1-max(slide,jump,Math.abs(dive),blow||boot?kick:foot,spread,leap?.reach||0,stretchLeg);
@@ -440,7 +473,7 @@ const Footballers = (() => {
             m.body(leg,knee,thigh,hue,right);
             if(p.portrait)m.body(add(knee,[0,-.074,0]),add(knee,[0,.074,0]),jointCap,hue,right);
             const hem=add(leg,add(knee,leg,-1),.59);
-            m.body(leg,hem,[[0,.107],[.63,.118],[1,.109,.106,.76]],kit.shorts,right,9);
+            m.body(leg,hem,thighHem,kit.shorts,right,9);
             const offset=(v,r)=>add(v,right,d*r);
             m.rod(offset(leg,.106),offset(hem,.112),.012,kit.trim);
             if(d===1&&digits&&(p.entering||p.close)){
@@ -451,12 +484,12 @@ const Footballers = (() => {
             }
             const top=add(knee,add(ankle,knee,-1),.084);
             m.rod(knee,top,.062,hue);
-            m.body(top,ankle,sock,kit.socks,right);
-            m.rod(top,add(top,add(ankle,top,-1),.091),.071,kit.trim);
+            const calfPoint=t=>add(top,add(ankle,top,-1),t);
+            m.body(top,ankle,sock,kit.socks,right,p.close?12:7);
+            m.body(top,calfPoint(.092),[[0,.072,.073],[1,.076,.079]],kit.trim,right,p.close?12:7);
             if(p.close){
-                const calf=t=>add(top,add(ankle,top,-1),t);
-                m.rod(calf(.14),calf(.175),.079,kit.trim);
-                m.rod(calf(.73),calf(.79),.055,white);
+                m.body(calfPoint(.14),calfPoint(.175),[[0,.077,.081],[1,.079,.084]],kit.trim,right,12);
+                m.body(calfPoint(.73),calfPoint(.79),[[0,.057,.061],[1,.054,.058]],white,right,12);
             }
             const roll=step.toe*ground*(1-(active?tap:0));
             const heel=joint(u,lift+roll*.32,reach-.066);
@@ -468,7 +501,7 @@ const Footballers = (() => {
                 contact={point:add(toe,front,radius),weight:leap.contact,boot:true};
             }
             m.body(heel,toe,shoe,boots[seed%5],right);
-            m.rod(add(heel,[0,-.038,0]),add(toe,[0,-.022,0]),.031,ink);
+            m.rod(add(heel,[0,-.038,0]),add(add(toe,add(heel,toe,-1),.10),[0,-.024,0]),.026,ink);
             if(p.close){
                 // Отделка бутсы вращается вместе со стопой, включая опорную ногу.
                 const shoeAt=(t,u,y)=>add(add(add(heel,add(toe,heel,-1),t),right,u),[0,y,0]);
@@ -480,10 +513,10 @@ const Footballers = (() => {
             const raise=max(cheer,Math.abs(dive),action==='throwIn'?pulse:0);
             const catchBall=/^(catch|parry|rollOut)$/.test(action)?pulse:0;
             const out=.044+.155*jump+.24*cheer+.19*spread+.17*kick+.18*Math.abs(feint)+ready;
-            const shoulder=body(d*.206*build.width,.512,0);
+            const shoulder=body(d*.19*build.width,.509-.014*swing,-.019*swing);
             // Противофаза рук и ног. Плечо и предплечье вращаются, длины сегментов фиксированы.
             const upper=-.13-.79*swing+.46*catchBall+raise*2.43+ready*1.6;
-            const fore=upper+.36+.98*stride+.95*catchBall+.48*low+ready*5.4;
+            const fore=upper+.31+(.93-.16*cos(a+.68))*stride+.95*catchBall+.48*low+ready*5.4;
             const vertical=[-cosY*sinT,cosT,sinY*sinT];
             const along=(at,angle,w,length)=>add(at,unit(add(add(add([0,0,0],vertical,-cos(angle)),right,d*w),front,sin(angle))),length*scale);
             let elbow=along(shoulder,upper,out+.14,.318);
@@ -555,9 +588,14 @@ const Footballers = (() => {
             const cuff=add(shoulder,add(elbow,shoulder,-1),.64);
             const wrist=add(elbow,add(hand,elbow,-1),.88);
             m.body(shoulder,elbow,stretch,gk?kit.jersey:hue,right);
-            m.body(add(shoulder,add(shoulder,elbow,-1),.13),cuff,[[0,.054],[.19,.093],[.61,.088],[1,.08]],kit.sleeve,right,9);
-            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.22),.082,p.captain&&d===1?gold:kit.trim);
+            m.body(add(shoulder,add(shoulder,elbow,-1),.13),cuff,sleeve,kit.sleeve,right,9);
+            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.22),.078,p.captain&&d===1?gold:kit.trim);
             m.body(elbow,hand,arm,gk?kit.jersey:hue,right);
+            if(p.close){
+                const axis=unit(add(hand,shoulder,-1));
+                m.body(add(elbow,axis,-.054),add(elbow,axis,.054),elbowCap,gk?kit.jersey:hue,right);
+                m.body(add(ankle,[0,.04,0]),heel,anklet,kit.socks,right);
+            }
             if(gk){
                 m.rod(wrist,hand,.055,ink);
                 if(p.close)m.rod(wrist,add(wrist,add(hand,wrist,-1),.43),.057,ice);
@@ -565,11 +603,21 @@ const Footballers = (() => {
             const wristDir=unit(add(hand,elbow,-1));
             const palmDir=leap&&leap.contact&&!spread?
                 unit(add(wristDir,add(front,wristDir,-1),leap.contact*.78)):wristDir;
-            m.body(hand,add(hand,palmDir,gk ? .153:.12),gk?glove:palm,gk?white:hue,right);
+            m.body(hand,add(hand,palmDir,gk ? .153:p.portrait?.094:.12),gk?glove:palm,gk?white:hue,right);
             if(p.portrait){
                 if(gk)for(let i=-1.5;i<2;i++){
                     const knuckle=add(add(hand,palmDir,.085),right,i*.031);
                     m.rod(knuckle,add(knuckle,palmDir,.085-.012*Math.abs(i)),.018,ice);
+                }
+                if(!gk){
+                    // Согнутые пальцы в беге и сжатая кисть при праздновании.
+                    const across=unit(cross(palmDir,front));
+                    const fold=.012+.019*stride+.031*cheer;
+                    for(let i=-1.5;i<2;i++){
+                        const base=add(add(hand,palmDir,.06),across,i*.019);
+                        const tip=add(add(base,palmDir,.066-.009*Math.abs(i)-.48*fold),front,fold);
+                        m.body(base,tip,finger,hue,across,5);
+                    }
                 }
                 const thumb=add(hand,palmDir,.055);
                 m.rod(add(thumb,right,-d*.03),add(add(thumb,right,-d*.045),front,.046),.022,gk?white:hue);

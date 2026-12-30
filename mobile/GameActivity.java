@@ -117,9 +117,10 @@ public final class GameActivity extends Activity {
     private final class LocalGame extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
-            if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority())
-                    && "/index.html".equals(url.getPath())) return false;
-            if (request.hasGesture() && "https".equals(url.getScheme()) && "github.com".equals(url.getHost())) {
+            if (!request.isForMainFrame() || !"GET".equals(request.getMethod()) || request.isRedirect()) return true;
+            if ("https".equals(url.getScheme()) && HOST.equals(url.getEncodedAuthority())
+                    && "/index.html".equals(url.getEncodedPath())) return false;
+            if (request.hasGesture() && "https".equals(url.getScheme()) && "github.com".equals(url.getEncodedAuthority())) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, url)); }
                 catch (RuntimeException ex) { message("Не удалось открыть ссылку."); }
             }
@@ -128,12 +129,14 @@ public final class GameActivity extends Activity {
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
-            if ("https".equals(url.getScheme()) && !request.isForMainFrame()
-                    && ("api.github.com".equals(url.getAuthority()) ||
-                       ("darks0ul018.github.io".equals(url.getAuthority())
-                        && "/football-sim/downloads/release.json".equals(url.getPath())))) return null;
             String path = url.getPath();
-            if ("https".equals(url.getScheme()) && HOST.equals(url.getAuthority()) && path != null
+            boolean read = "GET".equals(request.getMethod());
+            if ("https".equals(url.getScheme()) && !request.isForMainFrame() && !request.isRedirect() && path != null
+                    && (("api.github.com".equals(url.getEncodedAuthority()) && path.startsWith("/repos/")) ||
+                       (read && "darks0ul018.github.io".equals(url.getEncodedAuthority())
+                        && "/football-sim/downloads/release.json".equals(url.getPath())))) return null;
+            if (read && "https".equals(url.getScheme()) && HOST.equals(url.getEncodedAuthority()) && path != null
+                    && (!request.isForMainFrame() || "/index.html".equals(url.getEncodedPath()))
                     && path.startsWith("/") && !path.contains("..") && !path.contains("\\")) {
                 try {
                     String type = mime(path);
@@ -206,7 +209,7 @@ public final class GameActivity extends Activity {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
-            if (conn.getResponseCode() != 200) throw new IOException();
+            if (conn.getResponseCode() != 200 || conn.getContentLengthLong() > 32*1024*1024) throw new IOException();
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream stream = conn.getInputStream()) {

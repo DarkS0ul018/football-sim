@@ -8,9 +8,11 @@ const ArenaGL = (() => {
     const white=[1,1,1],up=[0,1,0];
     const rgb=hex=>hexToRgb(hex).map(x=>x/255);
     const circles={};
+    const sideAxis=[1,0,0],fixedLight=[-.12,.18,.064];
     class Mesh {
         constructor(gl){
             this.vbo=gl.createBuffer();this.ibo=gl.createBuffer();
+            this.point=[0,0,0];this.rodProfile=[[0,0],[1,0]];
             this.vertices=new Float32Array(4096*9);this.indices=new Uint16Array(24576);
             this.reset();
         }
@@ -53,7 +55,7 @@ const ArenaGL = (() => {
             this.face(i,i+1,i+2,i+3);
         }
         // Сечения [доля длины, радиус поперёк, радиус в глубину, освещённость].
-        body(a,b,rings,color,axis=[1,0,0],steps=7,shirt=null){
+        body(a,b,rings,color,axis=sideAxis,steps=7,shirt=null){
             // На общем плане силуэт важнее промежуточных колец мышц.
             if(this.distant)steps=Math.max(4,Math.ceil(steps*.56));
             const length=add(b,a,-1);
@@ -62,25 +64,29 @@ const ArenaGL = (() => {
             z=unit(z);
             const x=unit(cross(length,z));
             const circle=circles[steps]??=Array.from({length:steps},(_,i)=>[Math.cos(i*2*Math.PI/steps),Math.sin(i*2*Math.PI/steps)]);
-            const light=this.light||[-.12,.18,.064];
+            const light=this.light||fixedLight;
             const dx=dot(light,x),dz=dot(light,z);
-            const along=unit(length),axial=dot(light,along),len=Math.hypot(...length)||1;
+            const len=Math.sqrt(dot(length,length))||1,axial=dot(light,length)/len;
             const wrap=shirt!==null;
             const count=steps+Number(wrap);
             let j=0;
-            const point=[0,0,0];
+            const point=this.point;
             for(let index=0;index<rings.length;index++){
                 if(this.distant&&rings.length>=5&&index%2&&index!==rings.length-1)continue;
                 const [t,rx,rz=rx,shade=1]=rings[index];
-                const center=add(a,length,t),first=this.n;
+                const cx=a[0]+length[0]*t,cy=a[1]+length[1]*t,cz=a[2]+length[2]*t;
+                const first=this.n;
                 const lo=rings[index-1]||rings[index],hi=rings[index+1]||rings[index];
                 const slope=(lo[1]-hi[1])/Math.max(.001,(hi[0]-lo[0])*len);
                 const norm=1/Math.sqrt(1+slope*slope);
                 for(let l=0;l<count;l++){
-                    const [co,si]=circle[l%steps];
+                    const pair=circle[l%steps],co=pair[0],si=pair[1];
                     const direct=(co*dx+si*dz+slope*axial)*norm;
                     const lum=(.877+direct+(direct<0?-.16*direct:0))*shade;
-                    for(let k=0;k<3;k++)point[k]=center[k]+x[k]*rx*co+z[k]*rz*si;
+                    const u=rx*co,v=rz*si;
+                    point[0]=cx+x[0]*u+z[0]*v;
+                    point[1]=cy+x[1]*u+z[1]*v;
+                    point[2]=cz+x[2]*u+z[2]*v;
                     this.vertex(point,color,lum,
                         wrap?2044-2040*l/steps:-2048,wrap?-2048-shirt*512-8-(1-t)*496:0);
                     if(l===steps)continue;
@@ -93,7 +99,8 @@ const ArenaGL = (() => {
             }
         }
         rod(a,b,r,c,steps=6){
-            this.body(a,b,[[0,r],[1,r]],c,Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?up:[1,0,0],steps);
+            this.rodProfile[0][1]=this.rodProfile[1][1]=r;
+            this.body(a,b,this.rodProfile,c,Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?up:sideAxis,steps);
         }
         shadow(x,z,rx,rz,opacity){
             this.quad([x-rx,.012,z-rz],[x+rx,.012,z-rz],[x+rx,.012,z+rz],[x-rx,.012,z+rz],

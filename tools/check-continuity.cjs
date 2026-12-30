@@ -148,10 +148,11 @@ console.log('PASS Messi both directions, all shapes, goal kicks', {kicks,longs,m
 // Мяч уже у форварда перед воротами. Первая точка следующего
 // эпизода должна оставаться у него, даже на максимальной скорости.
 const close = {shots:0,tackles:0,passes:0};
-for (const side of ['team1','team2']) for (let i=0;i<36;i++) {
+// К выходам по центру добавляем острый угол с открытым партнёром.
+for (const side of ['team1','team2']) for (let i=0;i<48;i++) {
     const game=fixture(false), ms=[100,500,1000][i%3];
     const player=game.sides[side].onPitch.find(p=>p.position==='FWD');
-    const at={r:87,y:45+i%11};
+    const at={r:87,y:i<36?45+i%11:67};
     const defense=game.sides[otherSide(side)];
     defense.coach.base.line=defense.line=['high','low','mid'][i%3];
     if(i%3===1) defense.onPitch.find(p=>p.position==='DEF').baseY=at.y;
@@ -165,6 +166,7 @@ for (const side of ['team1','team2']) for (let i=0;i<36;i++) {
     const {choice,end}=game.play;
     assert.notEqual(game.play.out?.type,'throw-in');
     if(choice?.action==='pass'){
+        if(i<36)assert.equal(defense.line,'low','no layoff when clean through');
         assert.deepEqual(choice.at,at);
         assert.notEqual(choice.receiver,player.number);
         if(!end.intercepted){
@@ -208,7 +210,7 @@ for(const side of ['team1','team2']) for(const outcome of ['save','post','off','
 console.log('PASS live penalty transitions on both sides');
 
 let worst=0, jumps=0, longest=0, mins=0, duration=0;
-const matches = 48;
+const matches = 80;
 const restarts = {},duels = {};
 const flow={links:0,outlets:0,turnovers:0,sweeps:0,layoffs:0,twoVsOne:0,threeVsTwo:0};
 for(let g=0;g<matches;g++){

@@ -147,24 +147,40 @@ internal sealed class GameWindow : Form {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 if (!String.Equals(Path.GetExtension(dialog.FileName), ".msi", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Выберите расширение .msi");
-                using (var client = new System.Net.WebClient()) {
-                    System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
-                    byte[] data = await client.DownloadDataTaskAsync("https://darks0ul018.github.io/football-sim/downloads/FootballSimPro-Setup.msi?update=" + DateTime.UtcNow.Ticks);
+                const int limit = 64 * 1024 * 1024;
+                System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+                var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(
+                    "https://darks0ul018.github.io/football-sim/downloads/FootballSimPro-Setup.msi?update=" + DateTime.UtcNow.Ticks);
+                request.AllowAutoRedirect = false;
+                string temp = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".part";
+                try {
+                    using (var deadline = new System.Threading.CancellationTokenSource(120000))
+                    using (deadline.Token.Register(request.Abort))
+                    using (var response = (System.Net.HttpWebResponse)await request.GetResponseAsync())
                     using (var sha = SHA256.Create()) {
-                        var hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                        if (response.StatusCode != System.Net.HttpStatusCode.OK || response.ContentLength > limit)
+                            throw new InvalidDataException("Сервер не вернул допустимый установщик.");
+                        using (var input = response.GetResponseStream())
+                        using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true)) {
+                            byte[] buffer = new byte[65536];
+                            int total = 0, count;
+                            while ((count = await input.ReadAsync(buffer, 0, buffer.Length, deadline.Token)) > 0) {
+                                total += count;
+                                if (total > limit) throw new InvalidDataException("Превышен размер обновления.");
+                                sha.TransformBlock(buffer, 0, count, buffer, 0);
+                                await output.WriteAsync(buffer, 0, count, deadline.Token);
+                            }
+                        }
+                        sha.TransformFinalBlock(new byte[0], 0, 0);
+                        var hash = BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
                         if (hash != expected) throw new InvalidDataException("Файл не прошёл проверку.");
                     }
-                    // Never leave an incomplete MSI at the destination if a write fails.
-                    string temp = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".part";
-                    try {
-                        File.WriteAllBytes(temp, data);
-                        if (File.Exists(dialog.FileName)) File.Replace(temp, dialog.FileName, null);
-                        else File.Move(temp, dialog.FileName);
-                    } finally {
-                        if (File.Exists(temp)) File.Delete(temp);
-                    }
-                    MessageBox.Show("Закройте игру и запустите скачанный установщик.", Text);
+                    if (File.Exists(dialog.FileName)) File.Replace(temp, dialog.FileName, null);
+                    else File.Move(temp, dialog.FileName);
+                } finally {
+                    if (File.Exists(temp)) File.Delete(temp);
                 }
+                MessageBox.Show("Закройте игру и запустите скачанный установщик.", Text);
             }
         } catch (Exception ex) { MessageBox.Show("Не удалось скачать обновление.\n" + ex.Message, Text); }
         finally { downloading = false; }

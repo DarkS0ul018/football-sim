@@ -474,7 +474,7 @@ function renderLineups(sim) {
         const cards = p.yellow ? ' 🟨' : '';
         const mr = cls === 'bench' ? undefined : marks.get(`${side}:${p.number}`);
         const badge = mr !== undefined ? `<span class="lp-mr ${ratingClass(mr)}" title="Оценка за матч">${mr.toFixed(1)}</span>` : '';
-        return `<div class="lineup-player ${cls}"><span class="lp-num">${p.number}</span><span class="lp-pos">${p.position}</span><span class="lp-name" title="${p.name}">${p.name}${cards}</span>${lineupForm(p)}<span class="lp-rating">${p.rating}</span>${badge}</div>`;
+        return `<div class="lineup-player ${cls}"><span class="lp-num">${p.number}</span><span class="lp-pos">${p.position}</span><span class="lp-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}${cards}</span>${lineupForm(p)}<span class="lp-rating">${p.rating}</span>${badge}</div>`;
     };
     $('lineups').innerHTML = ['team1', 'team2'].map(sd => {
         side = sd;
@@ -490,7 +490,7 @@ function renderLineups(sim) {
             ${off.length ? `<div class="lineup-subtitle">Ушли с поля</div>${off.join('')}` : ''}
             <div class="lineup-subtitle">Запасные (замен ${s.subsUsed}/${gameFormat().rolling?'∞':MAX_SUBS})</div>
             ${s.bench.map(p => row(p, 'bench')).join('')}
-            ${(s.absent || []).length ? `<div class="lineup-subtitle">Не сыграют</div>${s.absent.map(a => `<div class="lineup-player absent" title="${a.reason}"><span class="lp-num">${a.number}</span><span class="lp-pos">${a.injured ? '🚑' : '🚫'}</span><span class="lp-name">${a.name}</span><span class="lp-why">${a.reason}</span></div>`).join('')}` : ''}
+            ${(s.absent || []).length ? `<div class="lineup-subtitle">Не сыграют</div>${s.absent.map(a => `<div class="lineup-player absent" title="${escapeHtml(a.reason)}"><span class="lp-num">${a.number}</span><span class="lp-pos">${a.injured ? '🚑' : '🚫'}</span><span class="lp-name">${escapeHtml(a.name)}</span><span class="lp-why">${escapeHtml(a.reason)}</span></div>`).join('')}` : ''}
         </div>`;
     }).join('');
 }
@@ -500,9 +500,12 @@ function updateStatsDisplay(sim) {
     const s = sim.stats;
     const p1 = Math.max(0, Math.min(100, s.possession.team1));
     const air = $('air-stats');
+    const accumulated=sim.format?.futsal && sim.halfFouls;
+    setText('offside-stat-label',accumulated?'Фолы за тайм':'Офсайды');
     if (air) {
         const metrics = [['Владение', p1 + '%', (100 - p1) + '%'], ['Удары', s.shots.team1, s.shots.team2],
             ['В створ', s.shotsOnTarget.team1, s.shotsOnTarget.team2], ['Угловые', s.corners.team1, s.corners.team2]];
+        if(accumulated)metrics[0]=['Фолы за тайм',accumulated.team1,accumulated.team2];
         if (!air.childElementCount) {
             for (const [label] of metrics) {
                 const item = document.createElement('span');
@@ -510,8 +513,13 @@ function updateStatsDisplay(sim) {
                 air.append(item);
             }
         }
-        metrics.forEach(([,left,right],i) => {
+        metrics.forEach(([label,left,right],i) => {
             const item = air.children[i];
+            if(item.childNodes[1].nodeValue!==label)item.childNodes[1].nodeValue=label;
+            if(!i){
+                item.firstChild.classList.toggle('foul-limit',!!accumulated&&left>=5);
+                item.lastChild.classList.toggle('foul-limit',!!accumulated&&right>=5);
+            }
             if (item.firstChild.textContent !== String(left)) item.firstChild.textContent = left;
             if (item.lastChild.textContent !== String(right)) item.lastChild.textContent = right;
             const a = parseFloat(left), b = parseFloat(right);
@@ -524,8 +532,11 @@ function updateStatsDisplay(sim) {
     setText('possession-1', p1 + '%');
     setText('possession-2', (100 - p1) + '%');
     [['shots', 'shots'], ['shots-on-target', 'shotsOnTarget'], ['corners', 'corners'], ['fouls', 'fouls'], ['offsides', 'offsides'], ['traps', 'traps']].forEach(([id, key]) => {
-        setText(`${id}-1`, s[key].team1);
-        setText(`${id}-2`, s[key].team2);
+        const pair=key==='offsides' && accumulated || s[key];
+        setText(`${id}-1`,pair.team1);
+        setText(`${id}-2`,pair.team2);
+        if(key==='offsides')for(const [i,n] of [[1,pair.team1],[2,pair.team2]])
+            $('offsides-'+i)?.classList.toggle('foul-limit',!!accumulated&&n>=5);
     });
     for (const [id, side] of [[1, 'team1'], [2, 'team2']]) {
         setText('feints-' + id, (s.feintsWon?.[side] ?? 0) + '/' + (s.feints?.[side] ?? 0));

@@ -1313,7 +1313,8 @@ function animateMinute(sim, events, ms) {
     } else if (play.escape) {
         const {from,to,sign}=play.escape;
         wps.push({...spot(from.r,from.y),player:chain[0],carry:true,fixed:true,planned:true,
-            release:{action:play.escape.drive?'bodyFeint':'shield',sign},label:play.escape.drive?'Рывок с мячом':'Укрывает мяч'});
+            release:play.escape.clear?null:{action:play.escape.drive?'bodyFeint':'shield',sign},
+            label:play.escape.clear?'Выход к воротам':play.escape.drive?'Рывок с мячом':'Укрывает мяч'});
         wps.push({...spot(to.r,to.y),player:chain[0],carry:true,fixed:true,planned:true});
     } else if (play.kind === 'throw-in' && play.restart) {
         const [from,to] = play.points;
@@ -1354,6 +1355,30 @@ function animateMinute(sim, events, ms) {
             const r = p.position === 'DEF' ? 18 : p.position === 'MID' ? 33 : 50;
             pitch.overrides.set(p, spot(r + (long ? 6 : 0), p.baseY));
         }
+    } else if(play.restart?.mode==='routine'){
+        const [taker,partner,runner]=chain;
+        const [at,relay,box]=play.points;
+        const {start}=play.restart;
+        const corner=play.kind==='corner';
+        const origin=corner?spot(98.5,at.y===0?2.5:97.5):spot(at.r,at.y);
+        if(!corner)stageFreeKick(side,team,foes,{...at,taker:taker.number,direct:false});
+        else {
+            foes.filter(p=>p.position!=='GK').slice(0,5).forEach((p,i)=>
+                pitch.overrides.set(p,spot(87+(i%2)*2.5,34+i*8)));
+            pitch.overrides.set(taker,origin);
+        }
+        pitch.holder=null;
+        highlightPlayer(null);
+        pitch.overrides.set(partner,spot(relay.r,relay.y));
+        pitch.overrides.set(runner,spot(start.r,start.y));
+        const ready={...origin,wait:setup||Math.max(100,period*.36),whistle:true,
+            runUp:corner?null:freeKickRunUp(taker,side,origin),arrivals:[{player:taker,target:origin}]};
+        wps.push({...origin,player:corner?taker:null,fixed:true,planned:true,restartSetup:true,loft:0,
+            banner:corner?'КОРОТКИЙ УГЛОВОЙ':'РОЗЫГРЫШ ШТРАФНОГО'},ready);
+        const first={...spot(relay.r,relay.y),player:partner,fixed:true,planned:true,loft:0,deadBallPass:taker};
+        first.support=track(first,runner,spot(start.r,start.y));
+        wps.push(first,{...spot(box.r,box.y),player:runner,fixed:true,planned:true,loft:0,
+            quick:partner,label:'Под удар',run:()=>pitch.overrides.delete(runner)});
     } else if (play.kind === 'freekick' && play.restart) {
         const { location, mode } = play.restart;
         const taker = byNum(team, play.restart.taker);
@@ -1406,7 +1431,7 @@ function animateMinute(sim, events, ms) {
             const w = { ...spot(from.r,from.y), player:source, fixed:true, planned:true, release:leg.release,
                 carry:!wps.length && pitch.holder === source };
             const assignments = [];
-            for (const [q,squad] of [[leg.marker,foes],[leg.cover,foes],[leg.support,team]]) {
+            for (const [q,squad] of [[leg.marker,foes],[leg.cover,foes],[leg.support,team],[leg.runs?.follow,foes]]) {
                 if (!q) continue;
                 const p = byNum(squad,q.n);
                 if (p) assignments.push([p,spot(q.r,q.y)]);
@@ -1436,7 +1461,20 @@ function animateMinute(sim, events, ms) {
             const w = wps[i+1];
             w.loft = Math.hypot(leg.to.r - leg.from.r,(leg.to.y - leg.from.y) * .66) > 25 ? 13 : 0;
             const patterns={wall:'Стенка',third:'Игра через третьего',switch:'Перевод на фланг',reset:'Сохранение мяча'};
-            w.label=patterns[leg.pattern] || (leg.escaped?'Выход из прессинга':null);
+            const movements={exchange:'Смена позиций',decoy:'Ложное открывание',diagonal:'Диагональный рывок'};
+            w.label=movements[leg.runs?.type] || patterns[leg.pattern] || (leg.escaped?'Выход из прессинга':null);
+            if(leg.runs?.run){
+                const next=w.run;
+                w.run=()=>{
+                    next?.();
+                    // Без ожидания мяча: темп движения задаёт обычная физика бега.
+                    for(const [q,squad] of [[leg.runs.run,team],[leg.runs.follow,foes]]){
+                        if(!q)continue;
+                        const p=byNum(squad,q.n);
+                        if(p&&!pitch.overrides.has(p))pitch.overrides.set(p,{...spot(q.r,q.y),support:true});
+                    }
+                };
+            }
         }
     } else if(play.move?.type==='rebound' && end?.finish){
         // Мяч уже пришёл к игроку на подборе. Сохраняем высоту встречи
@@ -1612,7 +1650,8 @@ function animateMinute(sim, events, ms) {
         const kick=wps.findLastIndex(w=>w.player!==runner);
         const pass=wps[kick];
         if (pass && keeper) {
-            pass.readyKeeper=track(pass,keeper,spot(race.start.r,race.start.y));
+            if(!run?.backs.some(p=>p.n===race.n))
+                pass.readyKeeper=track(pass,keeper,spot(race.start.r,race.start.y));
             const target=spot(race.at.r,race.at.y);
             if (race.won) {
                 const sweep={...target,planned:true,fixed:true,receiver:keeper,receivingSide:opp,
@@ -1620,6 +1659,18 @@ function animateMinute(sim, events, ms) {
                 sweep.challenge=track(sweep,runner,spot(race.at.r-2.7,race.at.y+(race.at.y<50?-2:2)));
                 wps.push(sweep);
             } else if (wps[kick+1]) wps[kick+1].closeDown=track(wps[kick+1],keeper,target);
+            const flight=wps[kick+1];
+            if(flight&&race.cover?.length){
+                const original=flight.run;
+                flight.run=()=>{
+                    original?.();
+                    for(const q of race.cover){
+                        const p=byNum(foes,q.n);
+                        if(p)pitch.overrides.set(p,spot(q.r,q.y));
+                    }
+                    if(!fast)showBallTag(race.won?'Вратарь на выходе':'Страховка ворот',460);
+                };
+            }
         }
     }
     // Сначала пас в точку встречи, затем касание и короткое движение за мячом.
