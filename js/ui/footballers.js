@@ -489,10 +489,13 @@ const Footballers = (() => {
                     // При ловле ладони охватывают мяч. На дальнем прыжке
                     // ведущая перчатка идёт вперёд, при подъёме вторая служит опорой.
                     const leading=d*home*sign<0;
-                    const one=action==='tip'||action==='parry';
+                    const one=action==='tip'||action==='parry'&&save.method!=='punch'||save.method==='wide';
                     const protect=one&&!leading;
                     target=spread?body(d*.59,.37,.31):protect?body(d*.36,.51,.28):
                         [x-home*.085,leap.height+d*.058,z-d*home*(one ? .025:.115)];
+                    if(save.method==='punch')target=[x+home*.18,leap.height+.06,z+d*.064];
+                    if(save.method==='scoop')target=[x+home*.14,Math.max(.15,leap.height-.1),z+d*.13];
+                    if(save.method==='wrap' && save.progress>1)target=body(d*.17,.26,.24);
                     blend=leap.arms*(protect ? .68:1);
                     if(!leading&&leap.brace>0){
                         const ground=body(d*.38,.12,.32);
@@ -577,6 +580,13 @@ const Footballers = (() => {
         const dx=b.x-state.x,dz=b.z-state.z;
         if(Number.isFinite(dx+dz))state.turn+=max(-1.6,min(1.6,(dx+dz*.6)/r));
         state.x=b.x;state.z=b.z;
+        const [rx,rz,ry]=b.turn||[0,-state.turn,0];
+        const cx=cos(rx),sx=sin(rx),cy=cos(ry),sy=sin(ry),cz=cos(rz),sz=sin(rz);
+        const rotate=(x,y,z)=>{
+            const a=y*cx-z*sx,d=y*sx+z*cx;
+            const u=x*cz-a*sz;
+            return [u*cy+d*sy,x*sz+a*cz,d*cy-u*sy];
+        };
         const rings=[];
         for(let i=0;i<=8;i++){
             const angle=PI*i/8;
@@ -585,10 +595,10 @@ const Footballers = (() => {
         m.body(add(center,[0,-r,0]),add(center,[0,r,0]),rings,white,[1,0,0],12);
         // Пять контрастных панелей в каждом из двух поясов.
         for(const sign of [-1,1])for(let i=0;i<5;i++){
-            const a=state.turn+(i+sign*.25)*PI*.4;
-            const axis=[sin(a)*.874,cos(a)*.874,.486*sign];
+            const a=(i+sign*.25)*PI*.4;
+            const axis=rotate(sin(a)*.874,cos(a)*.874,.486*sign);
             const base=add(center,axis,r*.964);
-            const vx=[cos(a),-sin(a),0],vy=cross(axis,vx);
+            const vx=rotate(cos(a),-sin(a),0),vy=cross(axis,vx);
             const point=k=>add(add(base,vx,r*.34*cos(k)),vy,r*.34*sin(k));
             const v=m.n;
             m.vertex(add(center,axis,r*1.012),ink);

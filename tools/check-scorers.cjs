@@ -19,7 +19,7 @@ state.settings = { simMode: 'realistic', gameMode: 'simulator', mode: 'league', 
 const stats = {}, types = {};
 const moves = {};
 const contacts = { controls: 0, heavy: 0, errors: 0, shields: 0, dispossessed: 0, save: 0, blocked: 0, post: 0, wall: 0, cleared: 0 };
-const saves = new Set();
+const saves = new Set(), methods=new Set(), receptions=new Set();
 const actions = { overlaps: 0, cuts: 0, left: 0, right: 0, weak: 0, distance: 0 };
 let recovered = 0, secondChances = 0, switches = 0, switchedGoals = 0;
 const step = MatchSimulation.prototype.step;
@@ -41,6 +41,10 @@ MatchSimulation.prototype.step = function () {
     const control = this.play?.control;
     if (control) {
         contacts.controls++;
+        if(control.technique){
+            assert(['left','right'].includes(control.receivingFoot));
+            receptions.add(control.technique);
+        }
         if (control.heavy) contacts.heavy++;
         if (control.duel) contacts.shields++;
         if (control.lost) {
@@ -53,6 +57,7 @@ MatchSimulation.prototype.step = function () {
     }
     if (end?.type === 'save') {
         saves.add(end.saveStyle);
+        methods.add(end.saveMethod);
         assert.equal(!!(loose || this.play.out), ['tip', 'parry', 'spread'].includes(end.saveStyle)
             || (end.saveStyle === 'dive' && !!this.play.out));
         if (end.saveStyle === 'tip') assert.equal(this.play.out.type, 'corner');
@@ -61,7 +66,11 @@ MatchSimulation.prototype.step = function () {
         assert.ok(['save', 'blocked', 'post', 'wall', 'cleared'].includes(end.type));
         contacts[end.type]++;
         if (end.type === 'cleared') {
-            assert.ok(['corner','freekick'].includes(this.play.kind));
+            assert.ok(['corner','freekick','cross'].includes(this.play.kind));
+            if(this.play.kind==='cross'){
+                assert.equal(this.play.aerial.back,end.blocker);
+                assert.equal(this.shotLog.length,before);
+            }
             assert.ok(!loose.followUp);
         }
         if (loose.rival) {
@@ -285,6 +294,8 @@ console.log('PASS first touch, distance, pressure, weather, fatigue and skill');
 assert.equal(goals, expected);
 console.log(contacts, [...saves]);
 assert.equal(saves.size, 6);
+assert.deepEqual(methods,new Set(['scoop','highCatch','foot','wrap','fingertips','wide','punch','palm']));
+for(const technique of ['chest','cushion','shield','push'])assert(receptions.has(technique),technique);
 assert.ok(Object.values(contacts).every(n => n > 0));
 assert.ok(contacts.errors < contacts.heavy && contacts.dispossessed < contacts.shields);
 for (const type of ['one-two', 'through', 'one-on-one', 'dribble', 'cutback', 'rebound']) {

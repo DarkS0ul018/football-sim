@@ -235,7 +235,7 @@ function showPenaltyMoment(m, sim, info, onDone) {
     const pace = clampv(normalMatchInterval()/1000,.4,1);
     const begin = view => later(()=>info.onStrike(shotDir,{diveDir,pace,...view}),640*pace);
     if (Telecast.available) {
-        cameraGoalView(info.side, abs(info.side,89.5), 50, 2600, true);
+        cameraGoalView(info.side, abs(info.side,sim.format?.penalty??89.5), 50, 2600, true);
         showBallTag(info.taker,650*pace);
         begin({onDone});
         return;

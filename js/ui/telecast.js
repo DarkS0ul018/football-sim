@@ -41,7 +41,7 @@ const Telecast = (() => {
     let tickStart=null;
     function beforeTick(sim){
         if(!host||scene!==sim||pitch.restart||pitch.walkout)return;
-        tickStart={time:pitch.poseTime||0,x:pitch.ball.x,y:pitch.ball.y,h:pitch.ball.height||0};
+        tickStart={time:pitch.poseTime||0,x:pitch.ball.x,y:pitch.ball.y,h:pitch.ball.height||0,turn:pitch.ball.turn};
         for(const side of ['team1','team2'])for(const p of sim.sides[side].onPitch){
             let point=previous.get(p);
             if(!point){point={};previous.set(p,point);}
@@ -131,6 +131,7 @@ const Telecast = (() => {
     }
     function camera(ball,dt,run,now,players){
         const aspect=canvas.width/canvas.height;
+        const ends=run?.ends??pitch.ends;
         const L=format.len/2,B=format.wid/2,small=format.rolling;
         const scale=format.len/105,depth=format.wid/68;
         const shot=pitch.cam.shot;
@@ -144,7 +145,9 @@ const Telecast = (() => {
         }
         if(cut==='wide'||cut==='top'||cut==='director'){
             view=null;
-            return FieldGuide.camera(aspect,cut==='top',format);
+            const frame=FieldGuide.camera(aspect,cut==='top',format);
+            frame.eye[0]*=ends;frame.eye[2]*=ends;
+            return frame;
         }
         if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
             // Перед выходом команд даём общий план чаши со стороны углового флага.
@@ -208,7 +211,7 @@ const Telecast = (() => {
         // Открываем кадр по длине паса, оставляя пространство для адресата.
         const base=small?(mobile?10+format.len*.22:13+format.len*.34):(mobile?33:47);
         const width=follow?(small?11:15):base+(zoomOut*11+spread*17+(pitch.kickoff&&!run?8:0))*scale;
-        if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
+        if(!view||view.cut!==cut||view.ends!==ends)view={cut,ends,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
         view.w+=(width-view.w)*(1-Math.exp(-dt*(width>view.w?6:2.6)));
@@ -222,9 +225,9 @@ const Telecast = (() => {
         // У ближней бровки плавно обходим игрока по дуге. Сохраняем дистанцию
         // до героя и остаёмся перед рекламными щитами даже у углового флага.
         const reach=small?8:14;
-        const arc=clampv((z-B+reach+2)*1.33/reach,0,1.48);
-        const eye=follow?[x+view.inside*reach*Math.sin(arc),3.2,min(B+3,z+reach*Math.cos(arc))]:
-            [x*.78,small?4.35+format.wid*.198:17+max(0,view.w-45)*.13,small?min(B+6,z+B+5):min(40,z+38)];
+        const arc=clampv((z*ends-B+reach+2)*1.33/reach,0,1.48);
+        const eye=follow?[x+view.inside*reach*Math.sin(arc),3.2,ends*min(B+3,ends*z+reach*Math.cos(arc))]:
+            [x*.78,small?4.35+format.wid*.198:17+max(0,view.w-45)*.13,ends*(small?min(B+6,ends*z+B+5):min(40,ends*z+38))];
         const aim=[x,follow?1.12:small?.82:1.55,z];
         const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);
         return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:small?9+format.wid*.11:20))};
@@ -280,11 +283,12 @@ const Telecast = (() => {
     function ballPoint(run,now,lag){
         const b=run?run.sample.ball:pitch.ball;
         const goal=run?run.clip.score&&run.sample.to===run.clip.frames.at(-1):b.net||pitch.restart?.returnFrom?.net;
-        const ball={x:X(b.x),z:Z(b.y),h:(b.height||0)/8};
+        const ball={x:X(b.x),z:Z(b.y),h:(b.height||0)/8,turn:b.turn};
         if(lag&&abs(b.x-tickStart.x)+abs(b.y-tickStart.y)<2){
             ball.x+=(X(tickStart.x)-ball.x)*lag;
             ball.z+=(Z(tickStart.y)-ball.z)*lag;
             ball.h+=(tickStart.h/8-ball.h)*lag;
+            if(b.turn&&tickStart.turn)ball.turn=b.turn.map((a,i)=>a+(tickStart.turn[i]-a)*lag);
         }
         const dir=Math.sign(ball.x),range=abs(ball.x);
         const L=format.len/2,r=format.goalWidth/2,approach=L*46/52.5;
@@ -355,6 +359,7 @@ const Telecast = (() => {
         if(cameraFrame.wide)ball.radius=clampv(6.7*range/(host.clientHeight*cameraFrame.lens),.18,.59);
         cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
         cameraFrame.lightShadows=compact&&ratio<.86&&!run;
+        cameraFrame.ends=run?.ends??pitch.ends;
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
         const weather=run?run.clip.weather??(pitch.sim?.match===run.match?pitch.sim.weather:'clear'):pitch.sim.weather;

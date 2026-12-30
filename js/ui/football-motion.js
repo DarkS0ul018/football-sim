@@ -134,12 +134,32 @@ const FootballMotion=(()=>{
             stumble:!defender&&stumble?recoil:0,
             slideOn:slide&&defender?recoil:0};
     }
+    // Встреча с верховым мячом привязана к времени его прилёта.
+    // Проигравший дуэль запаздывает и не тянет мяч за головой.
+    function jumpForBall(player,contest,ms){
+        const {attacker,defender,winner,duel,direction}=contest;
+        if(!duel || (player!==attacker&&player!==defender))return null;
+        const attacking=player===attacker;
+        const timing=attacking?duel.attackTime:duel.defenseTime;
+        const peak=attacking?duel.height:duel.defenderHeight;
+        const error=winner===player?0:45+85*(1-timing);
+        const t=(ms-error)/(ms<error?245+timing*90:348);
+        if(t< -1 || t>1)return null;
+        const pose=aerial('header',t,(attacking?direction:-direction)*PI/2);
+        pose.lift*=max(.5,min(1.38,(peak-1.77)/.39));
+        if(winner!==player)pose.contact=0;
+        return pose;
+    }
     function live(player,at=pitch.poseTime||0){
         const seg=pitch.path[0];
         const now=pitch.poseTime||0;
         const lag=max(0,now-at);
         const elapsed=max(0,(seg?.t||0)-lag);
         const shot=player.el?.strike3d,land=player.el?.landing3d;
+        const landing=player.el?.airLanding;
+        const jump=seg?.aerial?jumpForBall(player,seg.aerial,elapsed-seg.dur)
+            :landing && landing.at<=now && at-landing.at<500?jumpForBall(player,landing.contest,at-landing.at):null;
+        if(jump)return {air:jump};
         // Короткое касание перед ударом может занимать всего один шаг движка.
         // В таком случае замах начинается ещё при подлёте передачи.
         let remaining=seg?seg.dur-elapsed:Infinity;
@@ -204,7 +224,7 @@ const FootballMotion=(()=>{
         const receiving=seg?.groundReceiver===player&&seg.distance>.7;
         if((receiving||seg?.preparingPass===player)&&seg.dur-elapsed<170){
             const next=pitch.path[1];
-            const left=playerTraits(player).foot==='left';
+            const left=(seg.receivingFoot||playerTraits(player).foot)==='left';
             if(next?.pass&&next.groundReceiver!==player){
                 const quick=next.quick===player;
                 const gap=receiving?0:Math.hypot((player.x-seg.x)*1.05,(player.y-seg.y)*.68);
@@ -239,14 +259,14 @@ const FootballMotion=(()=>{
             }
             for(const pose of [frames[i].pose,frames[i].rivalPose]){
                 if(!pose)continue;
-                const [index,action,sign,left]=pose;
+                const [index,action,sign,left,method]=pose;
                 const p=frames[i].players[index];
-                if(!p||!(shots.test(action)||action==='header'||saves.test(action)||/^(pass|quick|trap)$/.test(action)))continue;
+                if(!p||!(shots.test(action)||action==='header'||action==='aerial'||saves.test(action)||/^(pass|quick|trap)$/.test(action)))continue;
                 const fromBall=action==='trap'?frames[max(0,start-1)].ball:b;
                 const gap=Math.hypot((p.x-a.x)*1.05,(p.y-a.y)*.68);
                 const keeper=saves.test(action)&&frames[end].players.find(q=>q.id===p.id);
                 const saved=!!keeper&&Math.hypot((b.x-keeper.x)*1.05,(b.y-keeper.y)*.68)<.8;
-                actions.push({id:p.id,start,end,action,sign,left,gap,saved,yaw:Math.atan2(fromBall.x-a.x,(fromBall.y-a.y)*.648),height:(b.height||0)/8+.19});
+                actions.push({id:p.id,start,end,action,sign,left,method,gap,saved,yaw:Math.atan2(fromBall.x-a.x,(fromBall.y-a.y)*.648),height:(b.height||0)/8+.19});
             }
         }
         // Старая реконструкция может не хранить ни позу, ни имя игрока.
@@ -276,6 +296,10 @@ const FootballMotion=(()=>{
                 moves.set(a.id,{drive:driving({left:a.sign<0,count:a.amount,control:a.control,pressure:a.pressure},t,a.yaw)});
             }else if(a.action==='fall'&&t>=0&&t<1.6){
                 moves.set(a.id,{fall:tumble(t/1.6,a.amount,a.sign)});
+            }else if(a.action==='aerial'&&pos>=a.end-.55&&pos<a.end+.55){
+                const pose=aerial('header',(pos-a.end)/.55,a.yaw);
+                pose.contact=0;
+                moves.set(a.id,{air:pose});
             }else if((a.action==='header'||a.action==='chest')&&t>=-.65&&t<=1){
                 moves.set(a.id,{air:aerial(a.action,t<0?t/.65:t,a.yaw)});
             }else if(/^(pass|quick|trap)$/.test(a.action)&&t>=-.25&&t<=.35&&!moves.has(a.id)){
@@ -299,5 +323,5 @@ const FootballMotion=(()=>{
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,swing,boot,leap,dribble,driving,aerial,tumble,contest,live,replay,shots,saves};
+    return {styles,gait,swing,boot,leap,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
 })();

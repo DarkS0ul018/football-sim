@@ -285,9 +285,13 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction,axes,lightShadows,lights,exposure,shadowStrength=1,weather}){
+        function render({eye,aim,lens,hit,reaction,axes,lightShadows,lights,exposure,shadowStrength=1,weather,ends=1}){
             const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
-            [eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward].forEach((v,i)=>gl.uniform3fv(uniforms[i],v));
+            // Трибуны остаются на своих местах при смене ворот. Фигуры,
+            // тени и мяч используют единую систему координат симуляции.
+            const basis=[eye,right.map(v=>v*fx),vertical.map(v=>v*lens),forward];
+            const orient=sign=>basis.forEach((v,i)=>gl.uniform3f(uniforms[i],v[0]*sign,v[1],v[2]*sign));
+            orient(ends);
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.uniform3fv(grade,exposure?lighting.grade.map((v,i)=>v*exposure[i]):lighting.grade);
@@ -297,6 +301,7 @@ const ArenaGL = (() => {
             gl.uniform1i(crowd,1);gl.uniform4fv(support,reaction);
             paint(fans);
             gl.uniform1i(crowd,0);gl.uniform1i(architecture,0);
+            if(ends<0)orient(1);
             gl.depthMask(false);paint(shadows,true);
             upload(players,true);
             // Силуэт строится из того же скелета. Трафарет исключает повторное

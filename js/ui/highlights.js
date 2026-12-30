@@ -136,7 +136,7 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [], flight = [], poses = [], contacts = [], contests = [];
+    const bytes = [], flight = [], poses = [], contacts = [], contests = [],turns=[];
     let midFlight=0;
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
@@ -146,6 +146,7 @@ function packReplayFrames(frames) {
         if (frame.contact) contacts.push([i,...frame.contact]);
         if (frame.contest) contests.push([i,...frame.contest]);
         if (frame.midFlight) midFlight |= 1<<i;
+        if(frame.ball.turn)turns.push([i,...frame.ball.turn.map(a=>Math.round(a*100))]);
         flight.push(Math.round(clamp(frame.ball.height || 0, 0, 32)), Math.round(clamp(frame.ball.bounce || 0, 0, 16)));
         for (const { x, y } of [frame.ball, ...frame.players]) {
             if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
@@ -158,6 +159,7 @@ function packReplayFrames(frames) {
     if (midFlight) data[4]=midFlight;
     if (contacts.length) data[5]=contacts;
     if (contests.length) data[6]=contests;
+    if(turns.length)data[7]=turns;
     return data;
 }
 
@@ -186,14 +188,21 @@ function unpackReplayFrames(data) {
         players: roster.map(([side, n, gk, gait], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk,
             gait:Number.isInteger(gait)&&gait>=0&&gait<5?gait:undefined, ...point(i * stride + (j + 1) * 2) }))
     }));
+    if(Array.isArray(data[7]))for(const t of data[7].slice(0,length)){
+        if(Array.isArray(t)&&t.length===4&&Number.isInteger(t[0])&&frames[t[0]]&&
+            t.every(n=>Number.isSafeInteger(n)&&Math.abs(n)<1e8)){
+            frames[t[0]].ball.turn=t.slice(1).map(a=>a/100);
+        }
+    }
     if (Array.isArray(data[3])) {
         for (const pose of data[3].slice(0,length*2)) {
             if (!Array.isArray(pose)) continue;
-            const [i,j,action,sign,left] = pose;
+            const [i,j,action,sign,left,method] = pose;
             if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
                 typeof action !== 'string' || (!/^(pass|strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
             const key = frames[i].pose ? 'rivalPose' : 'pose';
             frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
+            if(['foot','punch','fingertips','palm','wide','wrap','highCatch','scoop'].includes(method))frames[i][key].push(method);
         }
     }
     if(Array.isArray(data[5])){
@@ -391,6 +400,7 @@ function showReplayClip(index) {
     if (!clip) return;
     run.index = index;
     run.clip = clip;
+    run.ends=endsForMinute(clip.ev?.minute??parseInt(clip.minute,10),MATCH_FORMATS[run.match?.formatSize]);
     run.duration = Math.max(1400, Math.min(7200, (clip.frames.length - 1) * 730));
     run.elapsed = 0;
     run.lastPaint = null;
@@ -409,7 +419,7 @@ function showReplayClip(index) {
         const el = document.createElement('div');
         el.className = `player ${p.s}${p.gk ? ' goalkeeper' : ''}`;
         el.innerHTML = playerInnerHtml(p.n, p.nm || '');
-        el.style.setProperty('--face', p.s === 'team2' ? -1 : 1);
+        el.style.setProperty('--face', p.s === 'team2' ? -run.ends : run.ends);
         run.field.append(el);
         run.players.set(p.id, el);
     }
@@ -423,7 +433,7 @@ function renderReplayAngle(run) {
     for(const angle of ['director','tv','player'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
     run.overlay.dataset.angle = run.angle;
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
-    const right = run.clip.side === 'team1';
+    const right=(run.clip.side==='team1')===(run.ends>0);
     run.field.style.setProperty('--replay-turn', right ? '-90deg' : '90deg');
     run.field.style.setProperty('--cam-rz', run.angle === 'behind' ? 'var(--replay-turn)' : '0deg');
     run.field.style.setProperty('--replay-focus', right ? '85%' : '15%');
@@ -436,13 +446,17 @@ function drawReplay(run, fraction) {
     const from = frames[index], to = frames[index + 1] || from;
     const progress = position - index;
     const paint = (el, a, b) => {
-        el.style.left = `${a.x + (b.x - a.x) * progress}%`;
-        el.style.top = `${a.y + (b.y - a.y) * progress}%`;
+        el.style.left = `${stadiumCoord(a.x+(b.x-a.x)*progress,run.ends)}%`;
+        el.style.top = `${stadiumCoord(a.y+(b.y-a.y)*progress,run.ends)}%`;
     };
     paint(run.ball, from.ball, to.ball);
     const height = to.ball.bounce ? bounceHeight(progress, from.ball.height || 0, to.ball.bounce)
         : (from.ball.height || 0) * (1 - progress) + (to.ball.height || 0) * progress;
-    run.ball.style.transform = height > .5 ? `translateY(${-height}px) scale(${1 + height / 45})` : '';
+    const fmt=MATCH_FORMATS[run.match?.formatSize]||MATCH_FORMATS[11];
+    const angles=b=>b.turn||(from.ball.turn||to.ball.turn?[0,0,0]:[b.y*fmt.wid/11,-b.x*fmt.len/11,0]);
+    const a=angles(from.ball),b=angles(to.ball);
+    const turn=a.map((v,i)=>v+(b[i]-v)*progress);
+    run.ball.style.transform=ballTransform(height,turn);
     from.players.forEach((p, i) => {
         const el = run.players.get(p.id);
         if (!el) return;
@@ -453,7 +467,7 @@ function drawReplay(run, fraction) {
             const [,action,sign,left] = pose;
             el.dataset.action = action;
             el.dataset.foot = left ? 'left' : 'right';
-            el.style.setProperty('--reaction-dir',sign);
+            el.style.setProperty('--reaction-dir',sign*run.ends);
             el.style.setProperty('--action-time','1s');
             el.style.setProperty('--pose-delay',(-progress).toFixed(3) + 's');
         } else if (el.dataset.action) {
@@ -461,7 +475,7 @@ function drawReplay(run, fraction) {
             delete el.dataset.foot;
         }
     });
-    run.sample = {from,to,progress,fraction,ball:{x:from.ball.x+(to.ball.x-from.ball.x)*progress,y:from.ball.y+(to.ball.y-from.ball.y)*progress,height}};
+    run.sample = {from,to,progress,fraction,ball:{x:from.ball.x+(to.ball.x-from.ball.x)*progress,y:from.ball.y+(to.ball.y-from.ball.y)*progress,height,turn}};
     Telecast.repaintReplay(run);
     run.overlay.querySelector('progress').value = fraction;
 }

@@ -443,6 +443,12 @@ tr.qualify-third td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
 .dot.team1 { background: var(--kit1, #4fa8ff); border: 2px solid var(--kit1b, #fff); }
 .dot.team2 { background: var(--kit2, #ff3b55); border: 2px solid var(--kit2b, #fff); }
+.football-field .ball::after, .broadcast-replay-pitch .ball::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle at 54% 36%, #172338 0 15%, transparent 17%),
+        radial-gradient(circle at 12% 66%, #26344a 0 12%, transparent 14%),
+        radial-gradient(circle at 85% 85%, #26344a 0 15%, transparent 17%);
+}
 .dot.ball { position: static; margin: 0; width: 12px; height: 12px; font-size: 0; background: radial-gradient(circle at 35% 35%, #fff 0 40%, #ddd 41% 60%, #999 100%); box-shadow: 0 0 0 1px #111; }
 
 /* Статистика матча */
