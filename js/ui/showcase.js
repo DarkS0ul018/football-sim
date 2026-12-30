@@ -30,7 +30,7 @@ function renderMatchPreview(m, sim) {
     if (!box) return;
     if (!prefs.preview || !sim) { box.style.display = 'none'; return; }
     const [p1, pd, p2] = matchPrediction(sim);
-    const w = WEATHER[sim.weather];
+    const w = sim.format?.futsal?{icon:'💡',label:'В зале · паркет'}:WEATHER[sim.weather];
     const v = sim.venue || matchVenue(sim);
     const venue = v.neutral ? v.name : `${v.name}${sim.venue ? ` · ${sim.venue.crowd.toLocaleString('ru-RU')} зрителей` : ''}`;
     const h2h = teamMatches(m.team1).filter(x => x !== m && x.isFinished && x.involves(m.team2)).map(x => {

@@ -2339,6 +2339,9 @@ function showPitchBanner(text) {
 // ===== Стадион матча: узор газона и подпись =====
 function matchVenue(sim) {
     const m = sim.match;
+    const fmt=sim.format||MATCH_FORMATS[m.formatSize];
+    if(fmt?.rolling)return {name:fmt.ground,capacity:fmt.capacity,formatSize:fmt.size,
+        pattern:fmt.size===7?'checks':'wide',neutral:!sim.homeSide};
     const home = sim.homeSide ? m[sim.homeSide] : null;
     const national = home && typeof NATIONS !== 'undefined' && NATIONS[home.name];
     if (!home || national) {
@@ -2356,7 +2359,7 @@ function describeVenue(sim) {
     // Время матча: днём — солнце и тени, вечером — закат, ночью — прожекторы
     const th = hashString('time:' + sim.match.team1.name + sim.match.team2.name + sim.leg + (sim.match.roundName || ''));
     const time = th < 0.4 ? 'day' : (th < 0.7 ? 'evening' : 'night');
-    const timeLabel = { day: '☀️ дневной матч', evening: '🌇 вечерний матч', night: '🌙 под прожекторами' }[time];
+    const timeLabel = v.formatSize===5?'💡 освещение зала':{ day: '☀️ дневной матч', evening: '🌇 вечерний матч', night: '🌙 под прожекторами' }[time];
     return { ...v, crowd, time, timeLabel, homeSide:sim.homeSide, leg:sim.leg };
 }
 

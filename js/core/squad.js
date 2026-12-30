@@ -23,10 +23,10 @@ const FORMATIONS = {
 
 // Малые форматы доступны только в отдельном матче. Каталог схем турниров остаётся неизменным.
 const MATCH_FORMATS={
-    11:{size:11,label:'Классика',half:45,mark:11,len:105,wid:68,wall:9.15,penalty:89.5,shapes:FORMATIONS},
-    8:{size:8,label:'Любительский',half:30,mark:10,len:64,wid:42,wall:8,penalty:84.375,layouts:['3-3-1','2-3-2','3-2-2'],rolling:true},
-    7:{size:7,label:'Малое поле',half:25,mark:6,len:55,wid:36,wall:5,penalty:100-600/55,layouts:['2-3-1','3-2-1','2-2-2'],rolling:true,kickIn:true,bench:3},
-    5:{size:5,label:'Мини-футбол',half:20,mark:6,len:40,wid:20,wall:5,penalty:85,layouts:['1-2-1','2-1-1','1-1-2'],rolling:true,kickIn:true,futsal:true,bench:9}
+    11:{size:11,label:'Классика',half:45,mark:11,len:105,wid:68,goalWidth:7.32,goalHeight:2.44,depth:2,wall:9.15,penalty:89.5,shapes:FORMATIONS},
+    8:{size:8,label:'Любительский',half:30,mark:10,len:64,wid:42,goalWidth:5.6,goalHeight:2.35,depth:1.55,ground:'Арена «Панорама»',capacity:2400,wall:8,penalty:84.375,layouts:['3-3-1','2-3-2','3-2-2'],rolling:true},
+    7:{size:7,label:'Малое поле',half:25,mark:6,len:55,wid:36,goalWidth:4,goalHeight:2,depth:1.4,ground:'Городской парк',capacity:480,wall:5,penalty:100-600/55,layouts:['2-3-1','3-2-1','2-2-2'],rolling:true,kickIn:true,bench:3},
+    5:{size:5,label:'Мини-футбол',half:20,mark:6,len:40,wid:20,goalWidth:3,goalHeight:2,depth:1.2,ground:'Футзальный зал «Спектр»',capacity:960,wall:5,penalty:85,layouts:['1-2-1','2-1-1','1-1-2'],rolling:true,kickIn:true,futsal:true,bench:9}
 };
 for(const fmt of Object.values(MATCH_FORMATS)){
     if(!fmt.layouts)continue;

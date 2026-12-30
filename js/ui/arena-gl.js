@@ -71,7 +71,8 @@ const ArenaGL = (() => {
                 const norm=1/Math.sqrt(1+slope*slope);
                 for(let l=0;l<count;l++){
                     const [co,si]=circle[l%steps];
-                    const lum=(.86+(co*dx+si*dz+slope*axial)*norm)*shade;
+                    const direct=(co*dx+si*dz+slope*axial)*norm;
+                    const lum=(.877+direct+(direct<0?-.16*direct:0))*shade;
                     for(let k=0;k<3;k++)point[k]=center[k]+x[k]*rx*co+z[k]*rz*si;
                     this.vertex(point,color,lum,
                         wrap?2044-2040*l/steps:-2048,wrap?-2048-shirt*512-8-(1-t)*496:0);
@@ -127,14 +128,16 @@ const ArenaGL = (() => {
             varying mediump vec2 nearRim;
             uniform vec3 eye, right, up, forward;
             uniform bool architecture;
+            uniform vec4 bounds;
             uniform vec4 impact, support;
             uniform vec3 shadowRay, grade;
             uniform bool crowd;
             void main(){
                 vec3 p=pos-eye;
                 // Срез со стороны камеры только у геометрии арены. Игроки, мяч и ворота остаются целыми.
-                nearRim=architecture ? vec2(abs(eye.x)>55.4?sign(eye.x)*pos.x-55.4:-1.,
-                    abs(eye.z)>35.3?sign(eye.z)*pos.z-35.3:-1.) : vec2(-1.);
+                nearRim=architecture ? vec2(abs(eye.x)>bounds.x?sign(eye.x)*pos.x-bounds.x:-1.,
+                    abs(eye.z)>bounds.y?sign(eye.z)*pos.z-bounds.y:-1.) : vec2(-1.);
+                if(architecture && eye.y>bounds.w && pos.y>bounds.w)nearRim=vec2(1.);
                 color=tint;
                 tex=uv;
                 if(crowd){
@@ -171,7 +174,7 @@ const ArenaGL = (() => {
                     p.y=.018-eye.y;
                     tex=vec2(-1.,0.);
                     color=vec4(.014,.028,.072,shadowRay.z);
-                }else if(uv.x>.82 && uv.y>.9 && abs(pos.x)>54.4){
+                }else if(uv.x>.82 && uv.y>.9 && abs(pos.x)>bounds.z){
                     float delta=distance(pos.yz,impact.yz);
                     p.x+=impact.x*impact.w*max(0.,1.-delta*.46)*max(0.,1.-abs(pos.z)*.26)*min(1.,pos.y*3.);
                 }
@@ -200,6 +203,7 @@ const ArenaGL = (() => {
         const uniforms=['eye','right','up','forward'].map(name=>gl.getUniformLocation(program,name));
         const impact=gl.getUniformLocation(program,'impact');
         const crowd=gl.getUniformLocation(program,'crowd'),support=gl.getUniformLocation(program,'support');
+        const bounds=gl.getUniformLocation(program,'bounds');
         const shadowRay=gl.getUniformLocation(program,'shadowRay'),grade=gl.getUniformLocation(program,'grade');
         const stencil=gl.getContextAttributes().stencil;
         const cloth=gl.createTexture();
@@ -243,6 +247,7 @@ const ArenaGL = (() => {
         function setup(pixels,uniforms,lights){
             players.light=lights.key;
             lighting=lights;
+            gl.uniform4fv(bounds,lights.bounds||[55.4,35.3,54.4,250]);
             gl.clearColor(...lights.sky,1);
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D,cloth);

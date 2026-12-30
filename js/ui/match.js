@@ -587,7 +587,7 @@ function legLabel(m, leg) {
 function prepareLeg(m, leg) {
     currentSim = new MatchSimulation(m, leg);
     highlights.sims.push(currentSim);
-    setText("match-stage-info", `${legLabel(m, leg)} · ${WEATHER[currentSim.weather].icon}${currentSim.derby ? " · 🔥 " + currentSim.derby : ""}`);
+    setText("match-stage-info", `${legLabel(m, leg)} · ${currentSim.format.futsal?'В зале':WEATHER[currentSim.weather].icon}${currentSim.derby ? " · 🔥 " + currentSim.derby : ""}`);
     $('football-field').dataset.weather = currentSim.weather; // дождь, снег, ветер — поверх поля
     renderField(currentSim);
     renderLineups(currentSim);
@@ -596,7 +596,7 @@ function prepareLeg(m, leg) {
     resetShotMap();
     if ($('passmap-box')) $('passmap-box').style.display = 'none'; // сеть передач — после финального свистка
     const wx = WEATHER[currentSim.weather];
-    addMatchEvent(m, '', 'weather', `${wx.icon} Погода${m.legs === 2 ? ` (${leg}-й матч)` : ''}: ${wx.label}`, null);
+    addMatchEvent(m, '', 'weather', currentSim.format.futsal?'🏟️ '+currentSim.format.ground+' · паркет':`${wx.icon} Погода${m.legs === 2 ? ` (${leg}-й матч)` : ''}: ${wx.label}`, null);
     setText('stats-title', 'Статистика');
     return currentSim;
 }

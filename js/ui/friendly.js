@@ -56,6 +56,7 @@ function launchFriendly(){
     if(screens.match.classList.contains('active'))leaveMatchScreen();
     startNewSlot();
     createTournament(settings,[a,b],humans);
+    state.matches[0].formatSize=fmt.size;
     openMatch(state.matches[0]);
 }
 
@@ -65,6 +66,7 @@ function selectFormat(size){
     $('friendly-formats').innerHTML=[11,8,7,5].map(k=>'<button type="button" aria-pressed="'+(k===size)+'" data-size="'+k+'"><b>'+k+' × '+k+'</b><small>'+MATCH_FORMATS[k].label+'</small></button>').join('');
     const rules=['2 × '+fmt.half+' мин',size===11?'Офсайд · 5 замен':'Без офсайда · обратные замены',
         fmt.kickIn?'Аут ногой':'Аут руками','Пенальти с '+fmt.mark+' м'];
+    if(fmt.ground)rules.unshift(fmt.ground+' · '+fmt.len+' × '+fmt.wid+' м');
     if(fmt.futsal)rules.push('Ввод за 4 секунды · от ворот рукой · с 6-го фола за тайм удар без стенки · 1 тайм-аут');
     setText('format-rules',rules.join(' · '));
     setText('friendly-duration',(fmt.half*2)+' минут · Возможна ничья · Без записи в историю турниров');

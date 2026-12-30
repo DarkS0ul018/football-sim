@@ -1,4 +1,4 @@
-// Стадион и разметка в масштабе 105 × 68 м. Атлас строится локально один раз на матч.
+// Геометрия стадионов и разметка в метрах. Атлас строится локально один раз на матч.
 const Stadium = (() => {
     const {rgb,white}=ArenaGL;
     // Стилизованные профили чаши. Ярусы, крыша, удаление от поля,
@@ -58,74 +58,85 @@ const Stadium = (() => {
             c.beginPath();c.arc(x,y,r,start,end);
             if(fill){c.fillStyle=fill;c.fill();}else c.stroke();
         }
-        // Тонкая фактура газона и полосы стрижки. Детерминированный шум не затрагивает генератор матча.
-        const turf=c.createImageData(2048,1280),p=turf.data;
-        const evening=time==='evening',spacing=pattern==='wide'?7.5:5.25;
-        for(let y=0,i=0;y<1280;y++){
-            const v=(y-640)*78/1280;
-            const line=Math.floor(v/5.66)&1;
-            for(let x=0;x<2048;x++){
-                const u=(x-1024)*124/2048;
-                const band=pattern==='rings'?Math.sqrt(u*u+v*v):pattern==='diagonal'?(u+.78*v):u;
-                const stripe=(Math.floor(band/spacing)&1)^(pattern==='checks'?line:0);
-                const noise=rand()*22-11;
-                const edge=.000046*u*u+.000094*v*v;
-                const beam=day?1:evening ? .94-.0018*u:1+.05*Math.cos(.126*u)*Math.cos(.12*v);
-                const k=beam*(1-edge);
-                p[i++]=(day?50:34)*k+stripe*15+noise;
-                p[i++]=(day?148:136)*k+stripe*17+line*2+noise;
-                p[i++]=(day?73:68)*k+stripe*5+noise*.68;p[i++]=255;
+        const fmt=MATCH_FORMATS[venue.formatSize]||MATCH_FORMATS[11];
+        const w=fmt.rolling?fmt.len+6:124,h=fmt.rolling?fmt.wid+6:78;
+        const L=fmt.len/2,B=fmt.wid/2;
+        c.save();c.beginPath();c.rect(0,0,2048,1280);c.clip();
+        if(fmt.futsal)SmallArenas.parquet(c,rand);
+        else{
+            // Два масштаба фактуры: следы катка в направлении стрижки и отдельные травинки.
+            const turf=c.createImageData(2048,1280),p=turf.data;
+            const evening=time==='evening',spacing=fmt.rolling?fmt.len/12:pattern==='wide'?7.5:5.25;
+            for(let y=0,i=0;y<1280;y++){
+                const v=(y-640)*h/1280;
+                const line=Math.floor(v/(B/6))&1;
+                const lamp=.066*Math.cos(.126*v);
+                for(let x=0;x<2048;x++){
+                    const u=(x-1024)*w/2048;
+                    const band=pattern==='rings'?Math.sqrt(u*u+v*v):pattern==='diagonal'?(u+.78*v):u;
+                    const stripe=(Math.floor(band/spacing)&1)^(pattern==='checks'?line:0);
+                    const noise=rand()*25-12.5;
+                    const edge=.14*(u/L)**2+.105*(v/B)**2;
+                    const beam=day?1:evening ? .97-.1*u/L:1+lamp*Math.cos(.135*u);
+                    const k=beam*(1-edge);
+                    p[i++]=(day?50:34)*k+stripe*14+noise;
+                    p[i++]=(day?148:136)*k+stripe*16+line*3+noise;
+                    p[i++]=(day?73:68)*k+stripe*6+noise*.68;p[i++]=255;
+                }
+            }
+            c.putImageData(turf,0,0);
+            for(let i=0;i<16000;i++){
+                const x=rand()*2048,y=rand()*1280;
+                rect(x,y,.6+rand(),1+rand()*3,i&1?'#e4ffb229':'#00391e33');
+            }
+            for(const sign of [-1,1]){
+                const x=1024+sign*(L-1.6)*2048/w;
+                const wear=c.createRadialGradient(x,640,2,x,640,2048*3/w);
+                wear.addColorStop(0,'#dfa76258');wear.addColorStop(1,'#b3905400');
+                rect(x-150,484,300,312,wear);
             }
         }
-        const fmt=gameFormat();
-        c.putImageData(turf,0,0);
-        if(fmt.futsal){
-            rect(0,0,2048,1280,'#06456b');
-            for(let i=0;i<20;i++)rect(157+i*86.7,82,86.8,1116,i%2?'#177c9e':'#167697');
-        }
-        c.save();c.translate(1024,640);c.scale(2048/124,1280/78);
-        c.strokeStyle='rgba(252,255,247,.96)';c.lineWidth=.158;
-        c.strokeRect(-52.5,-34,105,68);rect(-.079,-34,.158,68,c.strokeStyle);
-        circle(0,0,9.15);circle(0,0,.2,'white');
+        c.save();c.translate(1024,640);c.scale(2048/w,1280/h);
+        c.strokeStyle=fmt.futsal?'#fff':'rgba(252,255,247,.96)';
+        c.lineWidth=fmt.futsal?.084:fmt.rolling?.116:.158;
+        c.strokeRect(-L,-B,2*L,2*B);rect(-c.lineWidth/2,-B,c.lineWidth,B*2,c.strokeStyle);
+        circle(0,0,fmt.futsal?3:fmt.rolling?fmt.wall:9.15);circle(0,0,fmt.rolling?.1:.2,'white');
         for(const sign of [-1,1]){
             c.save();c.scale(sign,1);
             if(fmt.rolling){
-                const x=105/fmt.len,y=68/fmt.wid;
-                c.save();c.translate(52.5,0);c.scale(x,y);c.lineWidth=.14;
                 if(fmt.futsal){
-                    c.beginPath();c.arc(0,-1.5,6,-Math.PI/2,-Math.PI,true);
-                    c.lineTo(-6,1.5);c.arc(0,1.5,6,Math.PI,Math.PI/2,true);
-                    c.stroke();circle(-10,0,.13,'white');
-                }else if(fmt.size===7)circle(0,0,6,null,Math.PI/2,1.5*Math.PI);
-                else c.strokeRect(-11,-13.8,11,27.6);
-                circle(-fmt.mark,0,.14,'white');
-                c.restore();
+                    c.beginPath();c.arc(L,-1.5,6,-Math.PI/2,-Math.PI,true);
+                    c.lineTo(L-6,1.5);c.arc(L,1.5,6,Math.PI,Math.PI/2,true);
+                    c.fillStyle='#0f7d9de8';c.fill();c.stroke();
+                    circle(L-10,0,.1,'white');
+                    for(const z of [-5,5])circle(L-10,z,.05,'white');
+                    for(const x of [5,10])rect(x-.04,B-.4,.08,.8,'white');
+                }else if(fmt.size===7)circle(L,0,6,null,Math.PI/2,1.5*Math.PI);
+                else c.strokeRect(L-11,-13.8,11,27.6);
+                circle(L-fmt.mark,0,.115,'white');
             }else{
-            c.strokeRect(36,-20.16,16.5,40.32);c.strokeRect(47,-9.16,5.5,18.32);
-            circle(41.5,0,.18,'white');
-            const a=Math.acos(5.5/9.15);
-            circle(41.5,0,9.15,null,Math.PI-a,Math.PI+a);
+                c.strokeRect(36,-20.16,16.5,40.32);c.strokeRect(47,-9.16,5.5,18.32);
+                circle(41.5,0,.18,'white');
+                const a=Math.acos(5.5/9.15);
+                circle(41.5,0,9.15,null,Math.PI-a,Math.PI+a);
             }
-            circle(52.5,34,1,null,Math.PI,1.5*Math.PI);
-            circle(52.5,-34,1,null,.5*Math.PI,Math.PI);
-            rect(52.62,-3.86,2.1,7.72,'#07161935');
+            const corner=fmt.futsal?.25:fmt.rolling?.65:1;
+            circle(L,B,corner,null,Math.PI,1.5*Math.PI);
+            circle(L,-B,corner,null,.5*Math.PI,Math.PI);
+            rect(L+.12,-fmt.goalWidth/2-.15,fmt.depth,fmt.goalWidth+.3,'#07161935');
             c.restore();
         }
         c.restore();
-        // Тень от навеса идёт вдоль края поля, оставаясь на месте при панорамировании.
-        if(time!=='night'&&design.roof!=='open'){
+        if(!fmt.futsal&&time!=='night'&&(fmt.size===8||!fmt.rolling&&design.roof!=='open')){
             const sunset=time==='evening';
-            c.save();c.beginPath();c.rect(0,0,2048,1280);c.clip();
-            const r=design.curve*6;
-            const left=(sunset?320:52)+design.tiers*44;
-            c.beginPath();c.rect(0,0,2048,1280);
-            c.moveTo(left+r,98);
-            c.lineTo(2110,98);c.lineTo(2110,1330);c.lineTo(left+139,1330);
-            c.lineTo(left,98+r);c.quadraticCurveTo(left,98,left+r,98);
-            c.fillStyle=sunset?'#10213b66':'#0a1c313d';c.fill('evenodd');
-            for(let j=0;j<20;j++)rect(j*108,92,16,19,'#15284037');
+            const shadow=c.createLinearGradient(0,0,0,fmt.size===8?260:180);
+            shadow.addColorStop(0,'#0e203478');shadow.addColorStop(.85,'#10213b44');shadow.addColorStop(1,'#10213b00');
+            c.save();c.transform(1,sunset?.052:.022,0,1,0,0);
+            rect(0,-120,2048,380,shadow);
+            for(let j=0;j<20;j++)rect(j*108,0,11,fmt.size===8?240:162,'#15284020');
             c.restore();
         }
+        c.restore();
         const competition=matchCompetitionIdentity(match).name;
         for(let side=0;side<2;side++){
             const team=match[side?'team2':'team1'],kit=getTeamColors(team);
@@ -187,7 +198,60 @@ const Stadium = (() => {
         const {time}=venue,design=profile(match,venue);
         const day=time==='day',m=g.stadium,net=g.net;
         m.reset();net.reset();g.fans.reset();
+        const fmt=MATCH_FORMATS[venue.formatSize];
         const dark=rgb('#101f31'),steel=rgb('#516179'),rail=rgb('#b5c7d6'),blue=rgb('#38d7ff');
+        const supporters=['team1','team2'].map(side=>getTeamColors(match[side]));
+        let seed=1+Math.floor(design.hash*65535);
+        const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+        const walkways=rgb('#263645'),fans=g.fans;
+        const palettes=supporters.map(kit=>[kit.primary,kit.secondary,'#dddfe7','#354052'].map(rgb));
+        const faces=['#e6bb95','#bc7e53','#885746'].map(rgb);
+        const occupancy=venue.crowd/venue.capacity;
+        const liveRows=matchMedia('(pointer:coarse)').matches?1:2;
+        const fanQuad=(a,b,c,d,col,phase,raise=0,base=0)=>{
+            const i=fans.n;
+            fans.vertex(a,col,1,phase,raise);fans.vertex(b,col,1,phase,raise);
+            fans.vertex(c,col,.85,phase,base);fans.vertex(d,col,.85,phase,base);
+            fans.face(i,i+1,i+2,i+3);
+        };
+        function stand(point,length,s,base,top,depth,offset){
+            const palette=palettes[s];
+            const count=Math.floor(length/.81);
+            for(let row=0;row<liveRows;row++)for(let j=0;j<count;j++){
+                if(random()>occupancy||j%18===0)continue;
+                const t=(j+.45+row*.16)/count;
+                const phase=(1+random()*6.28)*(s?1:-1)*2048;
+                const y=base+.12+row*.57;
+                const d=offset+row*.57*depth/(top-base)-.38;
+                const face=faces[Math.floor(random()*3)];
+                const color=palette[random()<.52?0:1+Math.floor(random()*3)];
+                const at=(u,h,back=0)=>point(t+u/length,y+h,d+back);
+                // Передние ряды имеют собственные тела, головы, руки и шарфы.
+                fanQuad(at(-.24,.64),at(.24,.64),at(.18,0),at(-.18,0),color,phase,340);
+                fanQuad(at(-.126,.91),at(.126,.91),at(.113,.62),at(-.113,.62),face,phase,340,340);
+                fanQuad(at(-.12,.96,-.01),at(.12,.96,-.01),at(.13,.86,-.01),at(-.13,.86,-.01),dark,phase,340,340);
+                const scarf=random()<.36;
+                const hand=scarf ? .85:.29+.37*(Math.sin(phase)+1)/2;
+                for(const sign of [-1,1]){
+                    const x=sign*.29;
+                    fanQuad(at(x-.045,hand,-.07),at(x+.045,hand,-.07),at(sign*.18+.05,.53),at(sign*.18-.05,.53),face,phase,2048,340);
+                }
+                if(scarf)fanQuad(at(-.37,.91,-.085),at(.37,.91,-.085),at(.37,.8,-.085),at(-.37,.8,-.085),palette[1],phase,2048,2048);
+                else if(time!=='day')fanQuad(at(.25,hand+.06,-.12),at(.32,hand+.06,-.12),at(.32,hand-.08,-.12),at(.25,hand-.08,-.12),rail,phase,-2048,-2048);
+            }
+            if(length<9&&!fmt?.rolling)return;
+            const t=.16+random()*.34,phase=(1+random()*6.28)*(s?1:-1)*2048;
+            const at=(u,y,shift)=>point(t+u/length,base+y,offset+.54+shift);
+            m.rod(at(0,.35,0),at(0,4.35,0),.035,rail,4);
+            // Флаг имеет закреплённый край и волнистую поверхность из десяти полос.
+            for(let i=0;i<=10;i++){
+                const u=i/10,v=2048*(2+u),fold=.22*Math.sin(10*u);
+                fans.vertex(at(u*2.85,4.3-u*.2,fold),white,.94+.15*Math.cos(10*u),phase,v);
+                fans.vertex(at(u*2.85,2.68-u*.2,fold),white,.89+.12*Math.cos(10*u),phase,v+4096);
+                if(i){const n=fans.n;fans.face(n-4,n-2,n-1,n-3);}
+            }
+        }
+        if(fmt?.rolling)return SmallArenas.build(g,fmt,atlas(match,venue,design),Footballers.fabric(kits),lighting[time],venue,stand);
         // Плавный переход от светлого горизонта к зениту над открытой чашей.
         const sky=lighting[time].sky;
         const horizon=rgb(day?'#d7edff':time==='evening'?'#ffbf78':'#233559');
@@ -224,7 +288,7 @@ const Stadium = (() => {
         }
         // Сектора образуют замкнутую чашу со скошенными углами.
         const {tiers,roof,curve,gap,lower}=design;
-        const tint=rgb(design.accent),supporters=['team1','team2'].map(side=>getTeamColors(match[side]));
+        const tint=rgb(design.accent);
         const extentX=62+gap,extentZ=42+gap;
         const rim=[[-3.5,-extentZ],[3.5,-extentZ]];
         // Четыре дуги одинаковой кривизны соединены прямыми трибунами.
@@ -236,13 +300,6 @@ const Stadium = (() => {
                 rim.push([cx+curve*Math.cos(angle),cz+curve*Math.sin(angle)]);
             }
         }
-        let seed=1+Math.floor(design.hash*65535);
-        const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-        const walkways=rgb('#263645'),fans=g.fans;
-        const palettes=supporters.map(kit=>[kit.primary,kit.secondary,'#dddfe7','#354052'].map(rgb));
-        const faces=['#e6bb95','#bc7e53','#885746'].map(rgb);
-        const occupancy=venue.crowd/venue.capacity;
-        const liveRows=matchMedia('(pointer:coarse)').matches?1:2;
         const home=venue.homeSide==='team1'?0:venue.homeSide==='team2'?1:-1;
         // Выделенный гостевой сектор. На нейтральном поле трибуны делятся поровну.
         function sector(x,z){
@@ -260,49 +317,6 @@ const Stadium = (() => {
             fans.vertex(panel(1,base,offset),white,exposure,v,1652);
             fans.vertex(panel(0,base,offset),white,exposure,u,1652);
             fans.face(first,first+1,first+2,first+3);
-        }
-        const fanQuad=(a,b,c,d,col,phase,raise=0,base=0)=>{
-            const i=fans.n;
-            fans.vertex(a,col,1,phase,raise);fans.vertex(b,col,1,phase,raise);
-            fans.vertex(c,col,.85,phase,base);fans.vertex(d,col,.85,phase,base);
-            fans.face(i,i+1,i+2,i+3);
-        };
-        function stand(point,length,s,base,top,depth,offset){
-            const palette=palettes[s];
-            const count=Math.floor(length/.81);
-            for(let row=0;row<liveRows;row++)for(let j=0;j<count;j++){
-                if(random()>occupancy||j%18===0)continue;
-                const t=(j+.45+row*.16)/count;
-                const phase=(1+random()*6.28)*(s?1:-1)*2048;
-                const y=base+.12+row*.57;
-                const d=offset+row*.57*depth/(top-base)-.38;
-                const face=faces[Math.floor(random()*3)];
-                const color=palette[random()<.52?0:1+Math.floor(random()*3)];
-                const at=(u,h,back=0)=>point(t+u/length,y+h,d+back);
-                // Передние ряды имеют собственные тела, головы, руки и шарфы.
-                fanQuad(at(-.24,.64),at(.24,.64),at(.18,0),at(-.18,0),color,phase,340);
-                fanQuad(at(-.126,.91),at(.126,.91),at(.113,.62),at(-.113,.62),face,phase,340,340);
-                fanQuad(at(-.12,.96,-.01),at(.12,.96,-.01),at(.13,.86,-.01),at(-.13,.86,-.01),dark,phase,340,340);
-                const scarf=random()<.36;
-                const hand=scarf ? .85:.29+.37*(Math.sin(phase)+1)/2;
-                for(const sign of [-1,1]){
-                    const x=sign*.29;
-                    fanQuad(at(x-.045,hand,-.07),at(x+.045,hand,-.07),at(sign*.18+.05,.53),at(sign*.18-.05,.53),face,phase,2048,340);
-                }
-                if(scarf)fanQuad(at(-.37,.91,-.085),at(.37,.91,-.085),at(.37,.8,-.085),at(-.37,.8,-.085),palette[1],phase,2048,2048);
-                else if(time!=='day')fanQuad(at(.25,hand+.06,-.12),at(.32,hand+.06,-.12),at(.32,hand-.08,-.12),at(.25,hand-.08,-.12),rail,phase,-2048,-2048);
-            }
-            if(length<9)return;
-            const t=.16+random()*.34,phase=(1+random()*6.28)*(s?1:-1)*2048;
-            const at=(u,y,shift)=>point(t+u/length,base+y,offset+.54+shift);
-            m.rod(at(0,.35,0),at(0,4.35,0),.035,rail,4);
-            // Флаг имеет закреплённый край и волнистую поверхность из десяти полос.
-            for(let i=0;i<=10;i++){
-                const u=i/10,v=2048*(2+u),fold=.22*Math.sin(10*u);
-                fans.vertex(at(u*2.85,4.3-u*.2,fold),white,.94+.15*Math.cos(10*u),phase,v);
-                fans.vertex(at(u*2.85,2.68-u*.2,fold),white,.89+.12*Math.cos(10*u),phase,v+4096);
-                if(i){const n=fans.n;fans.face(n-4,n-2,n-1,n-3);}
-            }
         }
         for(let i=0;i<rim.length;i++){
             const [x,z]=rim[i],[x2,z2]=rim[(i+1)%rim.length];

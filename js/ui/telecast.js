@@ -2,7 +2,8 @@
 // Отрисовка читает позиции после шага движка и не меняет симуляцию.
 const Telecast = (() => {
     const {min,max,abs,hypot}=Math;
-    const X=x=>(x-50)*1.05,Z=y=>(y-50)*.68;
+    let format=MATCH_FORMATS[11];
+    const X=x=>(x-50)*format.len/100,Z=y=>(y-50)*format.wid/100;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const canvas=document.createElement('canvas'),marker=document.createElement('div');
     canvas.className='air-3d';marker.className='air-marker';
@@ -22,7 +23,7 @@ const Telecast = (() => {
             return [run.elapsed/1000,run.clip.side==='team1'?cheer:-cheer,run.clip.side==='team2'?cheer:-cheer,0];
         }
         if(!isPaused)matchClock+=dt;
-        const danger=pitch.path[0]?.shot||Math.abs(ball.x)>37;
+        const danger=pitch.path[0]?.shot||Math.abs(ball.x)>format.len*.35;
         const phase=key=>{
             const r=reactions[key];
             const k=r?(matchClock-r.start)/r.seconds:1;
@@ -102,6 +103,7 @@ const Telecast = (() => {
         if(arena!==match||venue?.leg!==leg){
             const active=pitch.sim?.match===match&&pitch.sim.leg===leg;
             venue=active?pitch.sim.venue:describeVenue({match,leg,homeSide:getHomeSide(match,leg)});
+            format=MATCH_FORMATS[venue.formatSize]||MATCH_FORMATS[11];
             kits=Footballers.uniforms(match);
             Stadium.build(gpu,match,venue,kits);
             arena=match;
@@ -130,6 +132,8 @@ const Telecast = (() => {
     }
     function camera(ball,dt,run,now,players){
         const aspect=canvas.width/canvas.height;
+        const L=format.len/2,B=format.wid/2,small=format.rolling;
+        const scale=format.len/105,depth=format.wid/68;
         const shot=pitch.cam.shot;
         const group=pitch.restart?.group;
         const cut=run?run.angle:!cameraOn()||reduced.matches?'wide':pitch.walkout?'entry':
@@ -138,17 +142,24 @@ const Telecast = (() => {
         if(cut==='wide'||cut==='top'){
             view=null;
             // Запас учитывает ближайшие угловые флаги, в том числе в портретной ориентации.
-            return FieldGuide.camera(aspect,cut==='top');
+            const overview=FieldGuide.camera(aspect,cut==='top');
+            if(small){
+                const k=max(scale,depth)*1.035;
+                overview.eye=overview.eye.map(v=>v*k);
+                overview.aim=overview.aim.map(v=>v*k);
+                if(format.futsal)overview.lens=overview.portrait?min(3.14,aspect*5.96):min(5.5,aspect*2.96);
+            }
+            return overview;
         }
         if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
             // Перед выходом команд даём общий план чаши со стороны углового флага.
-            return {eye:[-38,22,34],aim:[0,5,-6],lens:min(1.6,aspect*1.23)};
+            return {eye:[-38*scale,22*scale,B],aim:[0,5*scale,-6*depth],lens:min(1.6,aspect*1.23)};
         }
         if(cut==='entry'){
             const t=(now-pitch.walkout.start)/1000;
             const reveal=clampv((t-1.6)/2.8,0,1),exit=clampv((t-5.8)/1.9,0,1);
             const wide=reveal*reveal*(3-2*reveal);
-            if(t<4.4)return {eye:[-5+wide*6,3+wide*8,-11+wide*38],aim:[0,1.3,-32+20*reveal],lens:min(2.42-wide*1.05,aspect*1.46)};
+            if(t<4.4)return {eye:[-5+wide*6,2.7+wide*7*scale,(-11+wide*38)*depth],aim:[0,1.3,(-32+20*reveal)*depth],lens:min(2.42-wide*1.05,aspect*1.46)};
             if(t<5.96){
                 const captain=players.find(p=>p.captain&&p.side==='team1')||players[0];
                 if(captain){
@@ -156,7 +167,7 @@ const Telecast = (() => {
                     return {eye:[x-1.3+(t-4.4)*.68,1.52,z+3.55],aim:[x,1.23,z],lens:min(3.13,aspect*3.05)};
                 }
             }
-            return {eye:[1,9+exit*9,24+exit*15],aim:[0,1.4,-5+exit*5],lens:min(1.43+exit*.93,aspect*(.95+exit*.51))};
+            return {eye:[1,3+(6+exit*9)*scale,24*depth+exit*15*scale],aim:[0,1.4,(-5+exit*5)*depth],lens:min(1.43+exit*.93,aspect*(.95+exit*.51))};
         }
         if(cut==='celebration'){
             const x=X(group.scorer.x),z=Z(group.scorer.y),dir=group.sign;
@@ -180,27 +191,28 @@ const Telecast = (() => {
         }
         if(cut==='behind'){
             const side=run.clip.side==='team1'?1:-1;
-            const dist=abs(side*59-ball.x);
-            return {eye:[side*59,6.6,ball.z*.18],aim:[ball.x*.58+side*21,1,ball.z*.79],
+            const back=L+(small?4.7:6.5),dist=abs(side*back-ball.x);
+            return {eye:[side*back,small?4.6:6.6,ball.z*.18],aim:[ball.x*.58+side*L*.4,1,ball.z*.79],
                 lens:min(1.65,aspect*min(1.38,.94+dist/65))};
         }
         if(cut==='goal-view'){
             const dir=shot.rz<0?1:-1;
             const x=X(shot.cx),z=Z(shot.cy);
-            const back=max(17,abs(52.5*dir-x)*1.48+10);
-            return {eye:[x-dir*back,7,clampv(z*1.2,-37,37)],aim:[x,1,z*.72],lens:min(2.15,aspect*1.28)};
+            const back=max(small?10:17,abs(L*dir-x)*1.48+10*scale);
+            return {eye:[x-dir*back,7,clampv(z*1.2,-B-3,B+3)],aim:[x,1,z*.72],lens:min(2.15,aspect*1.28)};
         }
         const follow=cut==='follow'&&shot.target;
         const seg=run?null:pitch.path[0];
         const spread=seg?.pass?clampv(((seg.distance||0)-16)/22,0,1):0;
         const dx=seg?clampv((X(seg.x)-ball.x)*.22,-9,9):0;
         const dz=seg?clampv((Z(seg.y)-ball.z)*.18,-6,6):0;
-        const targetX=follow?X(follow.x):clampv(ball.x*.92+dx,-46,46);
-        const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-30,30);
+        const targetX=follow?X(follow.x):clampv(ball.x*.92+dx,-L*.876,L*.876);
+        const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-B*.88,B*.88);
         // Расширяем план плавно с ростом темпа, без скачка зума при смене деления.
         const zoomOut=run||pitch.kickoff ? 0 : clampv(((pitch.rate||1)-1)/5,0,1);
-        const small=pitch.sim?.format?.rolling;
-        const width=follow?15:(mobile?small?27:33:small?40:47)+zoomOut*11+spread*17+(pitch.kickoff&&!run?8:0);
+        // Открываем кадр по длине паса, оставляя пространство для адресата.
+        const base=small?(mobile?10+format.len*.22:13+format.len*.34):(mobile?33:47);
+        const width=follow?(small?11:15):base+(zoomOut*11+spread*17+(pitch.kickoff&&!run?8:0))*scale;
         if(!view||view.cut!==cut)view={cut,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
@@ -214,12 +226,13 @@ const Telecast = (() => {
         const x=view.x,z=view.z;
         // У ближней бровки плавно обходим игрока по дуге. Сохраняем дистанцию
         // до героя и остаёмся перед рекламными щитами даже у углового флага.
-        const arc=clampv((z-18)*.09,0,1.48);
-        const eye=follow?[x+view.inside*14*Math.sin(arc),3.2,min(37,z+14*Math.cos(arc))]:
-            [x*.78,17+max(0,view.w-45)*.13,min(40,z+38)];
-        const aim=[x,follow?1.12:1.55,z];
+        const reach=small?8:14;
+        const arc=clampv((z-B+reach+2)*1.33/reach,0,1.48);
+        const eye=follow?[x+view.inside*reach*Math.sin(arc),3.2,min(B+3,z+reach*Math.cos(arc))]:
+            [x*.78,small?4.35+format.wid*.198:17+max(0,view.w-45)*.13,small?min(B+6,z+B+5):min(40,z+38)];
+        const aim=[x,follow?1.12:small?.82:1.55,z];
         const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);
-        return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:20))};
+        return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:small?9+format.wid*.11:20))};
     }
     function identity(n,side){return (Number(n)||0)+(side==='team2'?17:0);}
     function livePlayers(now,lag,at){
@@ -279,14 +292,15 @@ const Telecast = (() => {
             ball.h+=(tickStart.h/8-ball.h)*lag;
         }
         const dir=Math.sign(ball.x),range=abs(ball.x);
-        if(goal&&range>46){
+        const L=format.len/2,r=format.goalWidth/2,approach=L*46/52.5;
+        if(goal&&range>approach){
             const contact=run?run.clip.frames.at(-1).ball:pitch.path[0]?.net?pitch.path[0]:pitch.restart?.returnFrom||b;
             const end=abs(X(contact.x));
-            const k=clampv((range-46)/max(1,end-46),0,1);
-            ball.x+=dir*(54.26-end)*k;
-            if(abs(ball.x)>52.2){
-                ball.z=clampv(ball.z,-3.44,3.44);
-                ball.h=min(ball.h,1.98);
+            const k=clampv((range-approach)/max(1,end-approach),0,1);
+            ball.x+=dir*(L+format.depth-.24-end)*k;
+            if(abs(ball.x)>L-.3){
+                ball.z=clampv(ball.z,-r+.22,r-.22);
+                ball.h=min(ball.h,format.goalHeight-.46);
             }
             if(k>.976){
                 spin.contact??=now;
@@ -298,11 +312,11 @@ const Telecast = (() => {
             }else spin.contact=null;
         }else{
             spin.contact=null;
-            if(b.post&&range>49){
-                const k=clampv((range-49)/2.66,0,1);
-                ball.x+=dir*.64*k;
-                if(ball.h>2.25)ball.h=2.2;
-                else ball.z=clampv(ball.z,-3.66,3.66);
+            if(b.post&&range>L*49/52.5){
+                const k=clampv((range*105/format.len-49)/2.66,0,1);
+                ball.x+=dir*(.008*format.len-.2)*k;
+                if(ball.h>format.goalHeight-.19)ball.h=format.goalHeight-.24;
+                else ball.z=clampv(ball.z,-r,r);
             }
         }
         return ball;
@@ -352,9 +366,9 @@ const Telecast = (() => {
         for(const p of players){
             p.culled=p.id!==pitch.holder&&!cameraFrame.axes.visible(p);
             const distance=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[1]-1,cameraFrame.eye[2]-p.z);
-            p.close=distance<24;
+            p.close=distance<(compact?16:24);
             p.portrait=distance<8;
-            gpu.players.distant=compact&&distance>29&&!p.focus&&!p.duel&&p.id!==pitch.holder;
+            gpu.players.distant=compact&&distance>(format.rolling?18:29)&&!p.focus&&!p.duel&&p.id!==pitch.holder;
             const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
             // Привязка только на короткой фазе контакта. Не двигаем мяч
             // симуляции и не притягиваем к игроку уже улетевший пас.
