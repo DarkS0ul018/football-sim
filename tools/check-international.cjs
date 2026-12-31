@@ -9,6 +9,7 @@ for(const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\.
 let seed=6565;
 Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 applyCustomData();
+const secondTeams=Object.values(SECOND_ROSTERS).flatMap(([,rows])=>rows);
 const all=Object.values(CONFEDS).flat();
 assert.equal(new Set(all).size,211);
 assert.equal(all.length,211);
@@ -31,13 +32,16 @@ for(const n of all) {
         assert.equal(p.position,{GK:'GK',DF:'DEF',MF:'MID',FW:'FWD'}[line],label);
         assert.equal(PLAYER_POSITIONS[p.positionDetail]?.[0],LINE_KEYS[p.position],label);
         if(role)assert.equal(PLAYER_POSITIONS[role]?.[0],LINE_KEYS[p.position],label);
-        assert.equal(p.playerId,id,label);
+        const matches=!id&&birthDate?secondTeams.filter(r=>r[1]===name&&r[2]===birthDate):[];
+        const linkedId=matches.length===1?matches[0][0]:id;
+        assert.equal(p.playerId,linkedId,label);
+        if(matches.length===1)assert.equal(p.rating,matches[0][5],label);
         assert.equal(p.birthDate,birthDate,label);
         if(birthDate)assert.equal(new Date(birthDate).toISOString().slice(0,10),birthDate,label);
         assert.equal(p.age,birthDate?ageOnDate(birthDate):null,label);
         for(const count of [caps,goals])assert.ok(count==null||Number.isInteger(count)&&count>=0,label);
         assert.ok(Number.isInteger(p.rating)&&p.rating>=40&&p.rating<=99,label);
-        if(!id)assert.equal(p.rating,assessment??internationalRating(INTERNATIONAL_ROSTERS[n][1],line,caps,goals),label);
+        if(!linkedId)assert.equal(p.rating,assessment??internationalRating(INTERNATIONAL_ROSTERS[n][1],line,caps,goals),label);
     }
 }
 assert.equal(ageOnDate('2000-10-04',new Date(2026,9,3)),25);
@@ -63,8 +67,9 @@ for(const team of all) for(const [name,id] of playerLinks.get(team)){
     assert.ok(!linked.has(id),name+' в двух сборных');
     linked.set(id,registeredPlayer(team,name));
 }
-assert.equal(linked.size,1122);
+assert.equal(linked.size,1122+193);
 for(const [country,club,name] of [
+    ['Франция','Вольфсбург','Saël Kumbedi'],
     ['Россия','Монако','Александр Головин'],['Россия','Зенит','Максим Глушенков'],
     ['Россия','Зенит','Александр Соболев'],['Россия','Локомотив','Александр Сильянов'],
     ['Шотландия','Севилья','Robbie Ure'],['Ирландия','Брентфорд','Caoimhín Kelleher'],
