@@ -13,9 +13,9 @@ const WorldCentre=(()=>{
     const mark=id=>`<span class="w-mark">${homeCompetitionMark(id)}</span>`;
     const button=(act,txt,cls='')=>`<button type="button" class="${cls}" data-world="${act}">${txt}</button>`;
     const option=(id,name,selected)=>`<option value="${escapeHtml(String(id))}" ${id==selected?'selected':''}>${escapeHtml(name)}</option>`;
-    const period=(s,n)=>new Date(Date.UTC(s.year,6,25+(n-1)*7)).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
+    const period=(s,n,offset=0)=>new Date(Date.UTC(s.year,6,25+(n-1)*7+offset)).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
     const caption=(s,n)=>'Неделя '+n+' · '+period(s,n);
-    const heading=`<div class="w-title"><b>Футбольный мир</b><span class="world-beta">Бета</span>${button('close','Закрыть ×')}</div>`;
+    const heading=`<div class="w-title"><b>Футбольный мир</b>${button('close','Закрыть ×')}</div>`;
     const hint='Мир сохраняется на устройстве. Для синхронизации закройте мир и откройте «Приложение → Сохранения». Файл мира переносится отдельно через «Штаб».';
     function error(e){
         console.error(e);
@@ -127,6 +127,41 @@ const WorldCentre=(()=>{
         return Object.keys(best).length?'<h3>Рекорды</h3><div class="w-prizes">'+Object.entries(best).map(([title,p])=>
             '<article><small>'+title+'</small><b>'+p.v+'</b><small>'+escapeHtml(p.detail)+'</small></article>').join('')+'</div>':'';
     }
+    function careerBook(list){
+        const years=list.flatMap(s=>(s.careerLog||C.logbook(s)).map(j=>({...j,year:s.year})));
+        if(!years.length)return '';
+        const games=j=>j.wins+j.draws+j.losses;
+        const total=years.reduce((a,j)=>a+games(j),0);
+        const trophies=years.reduce((a,j)=>a+j.cups.length,0);
+        return '<details class="w-career-book" open><summary>Моя карьера · '+total+' игр · Трофеи '+trophies+'</summary>'+
+            years.map(j=>`<article class="w-finish-row"><div><small>${W.season(j.year)} · ${j.role==='country'?'Сборная':'Клуб'}</small>
+                ${team(j.name)}<small>${escapeHtml(j.reason||'Доверие '+j.trust+'%')}</small></div>
+                <div><b>${games(j)} игр</b><small>${j.wins} В　${j.draws} Н　${j.losses} П</small>
+                ${j.cups.map(id=>'<small>🏆 '+escapeHtml(W.title(id))+'</small>').join('')}</div></article>`).join('')+'</details>';
+    }
+    function destinations(s){
+        const out=W.outlook(s);
+        if(!out)return '';
+        const domestic=filter==='rpl'||filter==='fnl'||filter==='promotion';
+        const europe=out.europeans.map(({id,clubs})=>{
+            const rows=clubs.filter(c=>!filter||id===filter||c.league===filter||s.win[filter]===c.name&&filter.startsWith('cup-'));
+            if(!rows.length)return '';
+            return '<details class="w-ticket"'+(filter?' open':'')+'><summary>'+W.title(id)+' · '+rows.length+'</summary>'+
+                rows.map(c=>'<div class="w-finish-row">'+team(c.name)+'<small>'+escapeHtml(c.reason)+'</small></div>').join('')+'</details>';
+        }).join('');
+        const promotion=!filter||domestic?'<details class="w-ticket" open><summary>Переходы между дивизионами</summary>'+
+            out.changes.map(c=>'<div class="w-finish-row">'+team(c.name)+'<div><b>'+(c.to==='rpl'?'↑ ':'↓ ')+W.title(c.to)+
+                '</b><small>'+c.rank+' место · '+(c.playOff?'через стыки':'напрямую')+'</small></div></div>').join('')+'</details>':'';
+        return europe||promotion?'<section class="w-destinations"><h3>Путёвки на сезон '+W.season(s.year+1)+'</h3>'+europe+promotion+'</section>':'';
+    }
+    function finishCard(s){
+        const count=s.rounds.reduce((n,r)=>n+r.fixtures.filter(m=>m.x!=null).length,0);
+        return '<p>'+count.toLocaleString('ru')+' матчей · Трофеи '+Object.keys(s.win).length+'</p>'+
+            button('next','Начать сезон '+W.season(s.year+1),'w-primary')+
+            button('archive','Архив и награды')+button('players','Статистика игроков')+
+            (s.coach.club?'<button data-desk="market">Истекающие контракты · '+s.rosters[s.coach.club].filter(p=>p.until<=s.year+1).length+'</button>':'')+
+            (s.staff.career?'<button data-desk="jobs">Мои контракты</button>':'');
+    }
     function overview(){
         const s=active,done=s.week===52;
         const rounds=s.rounds.filter(r=>r.week===s.week+1);
@@ -138,7 +173,7 @@ const WorldCentre=(()=>{
             head+=`<h2>${escapeHtml(m.a)} — ${escapeHtml(m.b)}</h2><p>${W.title(r.id)} · ${escapeHtml(r.stage)}</p>${watch(r,m,mine(s,m)?'Подготовить команду':'Смотреть матч')}`;
             if(mine(s,m))head+='<details class="wc-opponent"><summary>Стиль соперника</summary>'+desk.life.rival(control(s,m.a)?m.b:m.a)+'</details>';
         }else head+=`<h2>${done?'Сезон завершён':s.week===0?'Старт сезона':rounds.length?'Матчи дня сыграны':'Перерыв между турами'}</h2>`;
-        head+=done?button('next','Начать сезон '+W.season(s.year+1),'w-primary'):
+        head+=done?finishCard(s):
             (!s.phase&&rounds.some(r=>P.slot(r)===0)?button('day','Завершить первый день','w-primary'):'')+
             button('step','Далее на неделю','w-primary')+button('month','+ 4 недели')+
             (s.coach.club||s.coach.country?button('until','До моей игры'):'')+button('skip','До конца сезона');
@@ -154,17 +189,76 @@ const WorldCentre=(()=>{
     function watch(r,m,text){
         return `<button type="button" data-watch="${active.rounds.indexOf(r)}-${r.fixtures.indexOf(m)}">▶ ${text}</button>`;
     }
+    function matchNote(s,r,m){
+        if(m.x==null)return '';
+        const order=[m.extra?'Доп. время':''];
+        if(m.first)order.push('Сумма '+(m.first[0]+m.x)+':'+(m.first[1]+m.y));
+        if(m.pens)order.push('Пенальти '+m.pens.join(':'));
+        if(m.winner){
+            const name=escapeHtml(m.winner);
+            const status=r.bronze?'3-е место':
+                r.id==='promotion'?'Место в РПЛ':r.id==='unlStay'?'Место в высшем из двух дивизионов':
+                r.id==='euroQ'?'Выход на Евро':r.id==='inter'&&r.slot===1?'Выход на ЧМ':
+                s.win[r.id]===m.winner&&r.stage==='Финал'?'Победитель турнира':'Дальше проходит';
+            order.push(r.progress?name+' '+escapeHtml(r.progress):status+' · '+name);
+        }
+        return order.filter(Boolean).join(' · ');
+    }
+    function routeSummary(s,id){
+        const q=s.worldFinalists?.[id]||s.routes[id];
+        const rows=(label,names)=>names?.length?'<details class="w-ticket" open><summary>'+label+' · '+names.length+
+            '</summary><div class="w-qualified">'+names.map(team).join('')+'</div></details>':'';
+        const names=k=>s.groups[k]?.flatMap(g=>g.map(row=>row.name));
+        if(id==='unl'||id==='unlStay'){
+            if(!s.divisions||!s.groups.unl||s.week<38)return '';
+            const group=(list,n)=>'ABCD'[Math.floor(list.findIndex(g=>g.some(x=>(x.name||x)===n))/4)];
+            const moved=names('unl').filter(n=>group(s.groups.unl,n)!==group(s.divisions,n));
+            return '<details class="w-ticket"><summary>Лига наций · смена дивизиона · '+moved.length+'</summary>'+
+                moved.map(n=>'<div class="w-finish-row">'+team(n)+'<b>'+group(s.groups.unl,n)+' → '+group(s.divisions,n)+'</b></div>').join('')+'</details>';
+        }
+        if(id==='euroQ')return rows('Вышли на Евро',names('euro'));
+        if(id==='inter')return rows('Вышли на ЧМ через стыки',s.rounds.find(r=>r.id==='inter'&&r.slot===1)?.fixtures.map(m=>m.winner).filter(Boolean));
+        if(!q)return '';
+        const finished=s.groups.worldcup&&s.worldFinalists;
+        const finalists=finished?new Set(names('worldcup')):null;
+        const stage=q.path;
+        return (stage?'<h3>'+escapeHtml(stage.label)+'</h3><p>'+escapeHtml(stage.rule||stage.outcome||'')+'</p>':'')+
+            rows('Путёвки на ЧМ',q.direct||stage?.through)+
+            (finished?rows('Вышли через межконтинентальные стыки',q.contenders.filter(t=>finalists.has(t))):
+                rows('Межконтинентальные стыки',q.contenders));
+    }
+    function knockoutTable(s){
+        const rounds=s.rounds.filter(r=>r.id===filter&&(r.ko||r.second||r.regional&&r.regGroup==null))
+            .sort((a,b)=>a.week-b.week||P.slot(a)-P.slot(b));
+        if(!rounds.length)return '';
+        return '<h3>Матчи на вылет</h3>'+rounds.map(r=>'<details class="w-ticket"'+(rounds.length<3||r===rounds.at(-1)?' open':'')+
+            '><summary>'+escapeHtml(r.stage)+' · '+caption(s,r.week)+'</summary>'+r.fixtures.map(m=>
+                '<div class="w-fixture">'+team(m.a)+'<b>'+(m.x==null?'—':m.x+' : '+m.y)+'</b>'+team(m.b)+'</div>'+
+                '<small>'+matchNote(s,r,m)+'</small>').join('')+
+            '<button data-week="'+r.week+'">Открыть в календаре</button></details>').join('');
+    }
+    let calendarClub='';
     function calendar(s){
-        const rounds=s.rounds.filter(r=>!filter||r.id===filter);
+        const all=s.rounds.filter(r=>!filter||r.id===filter);
+        const pool=[...new Set(all.flatMap(r=>r.fixtures.flatMap(m=>[m.a,m.b])))].sort((a,b)=>a.localeCompare(b,'ru'));
+        if(!pool.includes(calendarClub))calendarClub='';
+        const show=m=>!calendarClub||m.a===calendarClub||m.b===calendarClub;
+        const rounds=all.filter(r=>r.fixtures.some(show)).sort((a,b)=>P.slot(a)-P.slot(b));
         const dates=[...new Set(rounds.map(r=>r.week))].sort((a,b)=>a-b);
         if(!dates.includes(week))week=dates.find(d=>d>s.week)??dates.at(-1);
         const select=`<select aria-label="Неделя" id="w-week">${dates.map(n=>option(n,caption(s,n),week)).join('')}</select>`;
-        return select+rounds.filter(r=>r.week===week).map(r=>`<section class="w-block"><h3>${mark(r.id)} ${W.title(r.id)} · ${escapeHtml(r.stage)}</h3>${r.fixtures.map(m=>{
+        const i=dates.indexOf(week);
+        const controls='<div class="w-week-nav"><button aria-label="Предыдущая игровая неделя" '+(i>0?'data-week-step="'+dates[i-1]+'"':'disabled')+'>←</button>'+
+            select+'<button aria-label="Следующая игровая неделя" '+(i>=0&&i<dates.length-1?'data-week-step="'+dates[i+1]+'"':'disabled')+'>→</button></div>';
+        const jump=s===active&&week>s.week+1?button('jump','Доиграть до недели '+week,'w-primary'):'';
+        const teamPick='<select id="w-calendar-team" aria-label="Команда в календаре">'+option('','Все команды',calendarClub)+
+            pool.map(n=>option(n,n,calendarClub)).join('')+'</select>';
+        return teamPick+controls+jump+rounds.filter(r=>r.week===week).map(r=>`<section class="w-block"><h3>${mark(r.id)} ${W.title(r.id)} · ${escapeHtml(r.stage)}</h3><small>${period(s,r.week,P.slot(r)*3)}</small>${r.fixtures.filter(show).map(m=>{
             const available=s===active&&W.playable(s,r,m);
             const score=m.x==null?(available?watch(r,m,mine(s,m)?'Играть':'Эфир'):'—'):`<b>${m.x} : ${m.y}</b>`;
             const goals=m.goals?.map(([i,n,a,min])=>`<div>${escapeHtml(String(min))}′ · ${escapeHtml(n)} ${a?'('+escapeHtml(a)+')':''} · ${escapeHtml(i?m.b:m.a)}</div>`).join('');
             const absences=(m.absences||[]).map(([,name,reason,n])=>'<small>'+escapeHtml(name)+' · '+escapeHtml(reason)+' · '+(n>0?n+' дн.':-n+' игр.')+'</small>').join('');
-            const note=(m.extra?'Доп. время · ':'')+(m.carry!=null?'По сумме двух матчей · ':'')+(m.pens?'Пенальти '+m.pens.join(':')+' · ':'')+(m.winner?'Победа · '+escapeHtml(m.winner):'');
+            const note=matchNote(s,r,m);
             return `<div class="w-fixture" data-game="${s.rounds.indexOf(r)}-${r.fixtures.indexOf(m)}">${team(m.a)}${score}${team(m.b)}</div>${note?'<small>'+note+'</small>':''}${goals||absences?'<details><summary>Протокол матча</summary>'+goals+absences+'</details>':''}`;
         }).join('')}</section>`).join('');
     }
@@ -177,9 +271,13 @@ const WorldCentre=(()=>{
         if(s.tables[filter])add(W.title(filter),s.tables[filter]);
         const groupList=(g,title)=>g?.forEach((t,i)=>add(title+' · '+(filter==='unl'?divisionLabel(i):String.fromCharCode(65+i)),t));
         groupList(s.groups[filter],W.title(filter));
-        s.regionalTables[filter]?.forEach(q=>groupList(q.tables,q.label));
+        s.regionalTables[filter]?.forEach(q=>{
+            if(q.rule)sections.push('<p>'+escapeHtml(q.rule)+'</p>');
+            groupList(q.tables,q.label);
+        });
         groupList(s.routes[filter]?.tables,W.title(filter));
-        return sections.join('')||'<p>Матчи на вылет доступны в календаре.</p>';
+        return routeSummary(s,filter)+sections.join('')+knockoutTable(s)||
+            '<p>Здесь нет турнирной таблицы.</p>'+button('calendar','К матчам');
     }
     const stats=p=>`<b>${escapeHtml(p.name)}</b><small>${escapeHtml([...p.teams].join(' · '))}</small>`;
     function honours(list){
@@ -189,41 +287,66 @@ const WorldCentre=(()=>{
             `<div class="w-round">${mark(id)}<span>${W.title(id)}<small>${W.season(s.year)}</small></span>${team(n)}</div>`));
         return `<h3>${list.length>1?'Лидеры всех сезонов':list[0].week===52?'Награды сезона':'Лидеры сезона'}</h3>
             <div class="w-prizes">${card('Бомбардир',data.goals[0])}${card('Ассистент',data.assists[0]?.assists&&data.assists[0])}${card('Гол + пас',data.all[0])}${list.length===1&&data.young?card('До 21 года включительно · '+data.young.age+' г.',data.young):''}</div>
-            ${list.length===1?prizes(list[0]):''}${records(list)}
+            ${!filter?careerBook(list):''}
+            ${list.length===1?destinations(list[0])+prizes(list[0]):''}${records(list)}
             ${list.length===1&&!filter?desk.life.history(list[0]):''}
             ${list.length===1&&list[0].staff?.history.length?'<details><summary>Журнал тренера</summary>'+desk.history(list[0])+'</details>':''}
             <h3>Обладатели трофеев</h3>${list.length>1?data.titles.map(([n,count])=>`<div class="w-round">${team(n)}<b>${count}</b></div>`).join(''):''}${medals.join('')||'<p>В этом разделе пока нет вручённых трофеев.</p>'}`;
     }
     // Для сводной таблицы не держим в памяти медкарты, заявки и турнирные сетки всех лет.
-    async function summaries(){
+    async function summaries(update){
         const list=[];
         for(const y of years){
+            await update('Сезон '+W.season(y),list.length,years.length);
             const s=+y===active.year?active:await fetchData('get',y);
             const rosters={};
             const rounds=s.rounds.map(r=>{
                 for(const m of r.fixtures)for(const n of [m.a,m.b])if(!rosters[n])
-                    rosters[n]=(s.rosters[n]||[]).concat(s.departed?.[n]||[],s.callExtras?.[n]||[]).map(({id,name,age})=>({id,name,age}));
+                    rosters[n]=(s.rosters[n]||[]).concat(s.departed?.[n]||[],s.callExtras?.[n]||[]).map(({id,name,age,position})=>({id,name,age,position}));
                 return {id:r.id,fixtures:r.fixtures.filter(m=>m.x!=null).map(({a,b,x,y,goals})=>({a,b,x,y,goals}))};
             });
-            list.push({year:s.year,win:s.win,rounds,rosters});
+            list.push({year:s.year,week:s.week,win:s.win,rounds,rosters,lines:s.lines,careerLog:C.logbook(s)});
         }
         return list;
     }
-    let limit=30;
+    let limit=30,query='',rosterTable=[];
+    const fold=t=>t.toLocaleLowerCase('ru').replaceAll('ё','е');
+    function playerRows(){
+        const search=fold(query.trim());
+        const found=search?rosterTable.filter(p=>p.search.includes(search)):rosterTable;
+        return '<small>Игроков · '+found.length.toLocaleString('ru')+'</small>'+
+            found.slice(0,limit).map((p,i)=>{
+                const figures=p.games?[(pos[p.position]||''),p.minutes+' мин','Оценка '+p.average,
+                    ['DEF','GK'].includes(p.position)?p.clean+' сух.':''].filter(Boolean).join(' · '):'Нет данных о минутах';
+                return `<div class="w-row"><span>${i+1}</span><div>${stats(p)}<small>${figures}</small></div>
+                    <b>${p.games||'—'}</b><b>${p.goals}</b><b>${p.assists}</b><b>${p.goals+p.assists}</b></div>`;
+            }).join('')+(found.length>limit?button('more','Показать ещё · '+limit+' из '+found.length):
+                !found.length?'<p>'+(search?'Совпадений нет':'В выбранном сезоне ещё нет статистики')+'</p>':'');
+    }
     function players(list){
-        const data=W.totals(list,filter)[order];
-        const section=(start,end)=>data.slice(start,end).map((p,i)=>`<div class="w-row"><span>${i+start+1}</span><div>${stats(p)}</div><b>${p.goals}</b><b>${p.assists}</b><b>${p.goals+p.assists}</b></div>`).join('');
-        return `<div class="w-row"><span>№</span><strong>Футболист</strong>${button('goals','Г',order==='goals'?'on':'')}${button('assists','П',order==='assists'?'on':'')}${button('all','Г+П',order==='all'?'on':'')}</div>
-            ${section(0,limit)||'<p>Пока нет результативных действий.</p>'}${data.length>limit?button('more','Показать ещё · '+limit+' из '+data.length):''}`;
+        const score=p=>order==='all'?p.goals+p.assists:p[order]||0;
+        rosterTable=W.performance(list,filter);
+        rosterTable.sort((a,b)=>score(b)-score(a)||b.goals+b.assists-a.goals-a.assists||
+            (b.minutes||0)-(a.minutes||0)||a.name.localeCompare(b.name,'ru'));
+        for(const p of rosterTable)p.search=fold([p.name,...p.teams].join(' '));
+        const by=(key,title)=>button(key,title,order===key?'on':'');
+        return `<input type="search" id="w-player-query" aria-label="Поиск игрока или команды" placeholder="Игрок или команда" value="${escapeHtml(query)}">
+            <div class="w-row"><span>№</span><strong>Футболист</strong>${by('games','И')}${by('goals','Г')}${by('assists','П')}${by('all','Г+П')}</div>
+            <div id="w-player-list">${playerRows()}</div>`;
     }
     const tabs={now:'Обзор',office:'Штаб',calendar:'Календарь',tables:'Таблицы',players:'Игроки',archive:'Архив'};
     function render(){
         const buttons=Object.entries(tabs).map(([id,t])=>button(id,id==='now'&&WorldCabinet.enabled(active)?'Кабинет':t,id===tab?'on':'')).join('');
+        if(tab!=='calendar')calendarClub='';
+        if(tab!=='players'){query='';rosterTable=[];}
         const aggregate=tab==='players'||tab==='archive';
         if(!aggregate&&shown.length>1)shown=[active];
         const s=shown[0];
         const ids=[...new Set(shown.flatMap(v=>v.rounds.map(r=>r.id)))];
-        if(!ids.includes(filter))filter='';
+        if(filter&&!ids.includes(filter)){
+            if(aggregate)ids.push(filter);
+            else filter='';
+        }
         if(tab==='tables'&&!filter)filter='eng';
         const options=ids.map(id=>option(id,W.title(id),filter)).join('');
         const year=shown.length>1?'any':s.year;
@@ -231,6 +354,7 @@ const WorldCentre=(()=>{
             <select aria-label="Соревнование" id="w-comp">${tab==='tables'?'':option('','Все турниры',filter)}${options}</select></div>`;
         const content=tab==='office'?office():tab==='now'?cabinet.screen(active,overview):tab==='archive'?honours(shown):tab==='calendar'?calendar(s):tab==='tables'?tables(s):players(shown);
         dialog.innerHTML=heading+`<nav>${buttons}</nav>${filters}<div class="w-content">${content}</div>`;
+        if(tab==='office')desk.dealPreview();
         dialog.scrollTop=0;
     }
     function reset(){
@@ -311,7 +435,15 @@ const WorldCentre=(()=>{
         dialog.querySelectorAll('details').forEach((d,i)=>d.open=!!expanded[i]);
         dialog.scrollTop=offset;
     }
-    dialog.oninput=e=>{if(e.target.tagName==='INPUT')desk.filter(e.target);};
+    dialog.oninput=e=>{
+        if(e.target.id==='w-player-query'){
+            query=e.target.value;limit=30;
+            $('w-player-list').innerHTML=playerRows();
+        }else if(e.target.tagName==='INPUT'){
+            if($('wo-cost'))desk.dealPreview();
+            else desk.filter(e.target);
+        }
+    };
     dialog.onchange=e=>{
         if(e.target.dataset.filter){desk.filter(e.target);return;}
         if(e.target.id==='w-file'){
@@ -325,11 +457,12 @@ const WorldCentre=(()=>{
         if(plan&&control(active,club))return updateTeam(s=>s.plans[club]={...P.plan(s,club),[plan]:value});
         if(['w-club','w-country','w-career'].includes(id)||id.startsWith('wo-'))return;
         if(id==='w-year'){
-            shown=value==='any'?await summaries():[+value===active.year?active:await fetchData('get',+value)];
+            shown=value==='any'?await withGameProgress('Собираем архив',update=>summaries(update)):[+value===active.year?active:await fetchData('get',+value)];
             week=undefined;
         }
         if(id==='w-comp'){filter=value;week=undefined;}
         if(id==='w-week')week=+value;
+        if(id==='w-calendar-team'){calendarClub=value;week=undefined;}
         limit=30;
         render();
         });
@@ -342,6 +475,10 @@ const WorldCentre=(()=>{
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
         task(async()=>{
+            if(el.dataset.weekStep){week=+el.dataset.weekStep;return render();}
+            if(el.dataset.week){
+                week=+el.dataset.week;tab='calendar';calendarClub='';return render();
+            }
             if(el.dataset.cab==='open')return reset();
             if(el.dataset.cab==='table'){
                 tab='tables';filter=el.dataset.val;week=undefined;shown=[active];return render();
@@ -349,7 +486,8 @@ const WorldCentre=(()=>{
             if(el.dataset.cab)return cabinet.handle(el);
             if(el.matches('[data-life],[data-dev],[data-desk],[data-office],[data-buy],[data-sell],[data-extend],[data-pick],[data-star]'))return desk.handle(el);
             if(act==='more'){
-                const offset=dialog.scrollTop;limit+=100;render();dialog.scrollTop=offset;return;
+                const offset=dialog.scrollTop;limit+=100;
+                $('w-player-list').innerHTML=playerRows();dialog.scrollTop=offset;return;
             }
             limit=30;
             if(act==='backup')return WorldStore.backup();
@@ -363,7 +501,8 @@ const WorldCentre=(()=>{
                 const r=active.rounds[round];
                 tab='calendar';filter=r.id;week=r.week;shown=[active];
             }else if(act==='start'||act==='next'){
-                const next=W.create(active);
+                if(act==='next'&&active?.week!==52||act==='start'&&active)return;
+                const next=await withGameProgress('Составляем календарь',()=>W.create(active));
                 if(!next.rounds.some(r=>r.week===1))W.advance(next);
                 await persist(next);
                 years.unshift(active.year);
@@ -371,13 +510,15 @@ const WorldCentre=(()=>{
             }else if(act==='skip'){
                 el.closest('.w-hero').innerHTML='<h2>Завершить сезон?</h2><p>Все оставшиеся матчи будут сыграны автоматически. Вернуться к предыдущей неделе будет нельзя.</p>'+button('finish','Завершить сезон','w-primary')+button('now','Отмена');
                 return;
-            }else if(['step','day','month','until','finish'].includes(act)){
+            }else if(['step','day','month','until','finish','jump'].includes(act)){
                 const s=structuredClone(active);
-                const target=Math.min(52,s.week+(act==='step'?1:act==='month'?4:52));
+                const target=act==='jump'?week-1:Math.min(52,s.week+(act==='step'?1:act==='month'?4:52));
+                if(act==='jump'&&(shown[0]!==active||target<=s.week||target>=52||
+                    !await askConfirm('Разыграть матчи до начала недели '+week+'? Календарь остановится перед вашей игрой или решением тренера.')))return;
                 const current=today(s).some(({m})=>mine(s,m));
                 if(act!=='finish'&&C.pending(s))return desk.show('calls');
                 const countEvents=s.staff.history.length;
-                if(act==='until'&&current){dialog.scrollTop=0;return;}
+                if((act==='until'||act==='jump')&&current){if(act==='jump')return reset();dialog.scrollTop=0;return;}
                 if(act!=='finish'&&current&&!await askConfirm('Передать оставшиеся матчи своих команд на этом отрезке помощнику?'))return;
                 if(act==='day')W.nextDay(s);
                 else await withGameProgress('Футбольный мир',async update=>{
@@ -386,16 +527,17 @@ const WorldCentre=(()=>{
                         W.nextDay(s);
                         await update('Неделя '+Math.min(52,s.week+1)+' из 52',s.week-first,target-first);
                         if(act!=='finish'&&(C.pending(s)||s.staff.history.length!==countEvents))break;
-                        if((act==='until'||act==='month')&&today(s).some(({m})=>mine(s,m)))break;
+                        if((act==='until'||act==='month'||act==='jump')&&today(s).some(({m})=>mine(s,m)))break;
                     }
                 });
                 await persist(s);
+                if(act==='jump'&&s.week===target){shown=[active];week=active.week+1;return render();}
                 return reset();
             }else if(Object.hasOwn(tabs,act)){
                 tab=act;
                 if(tab==='now')return reset();
                 if(tab==='office'){desk.reset();shown=[active];filter='';}
-            }else if(['goals','assists','all'].includes(act))order=act;
+            }else if(['games','goals','assists','all'].includes(act))order=act;
             render();
         });
     };

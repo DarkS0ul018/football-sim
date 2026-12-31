@@ -12,7 +12,12 @@ const FootballMotion=(()=>{
         {length:1.04,lift:1.12,lean:1.22,arms:1.2,turn:1.16,bob:1.04},
         {length:.81,lift:.65,lean:.83,arms:.63,turn:.56,bob:.62}
     ];
-    const profiles=new WeakMap();
+    const profiles=new WeakMap(),looks=new WeakMap();
+    // Личность остаётся той же при смене соперника, номера или стороны поля.
+    function appearance(p){
+        if(!looks.has(p))looks.set(p,Math.round(hashString('kit:'+ (p.playerId||p.name||p.number))*65535));
+        return looks.get(p);
+    }
     function gait(player){
         if(!player)return 0;
         if(player.position==='GK')return 4;
@@ -341,5 +346,5 @@ const FootballMotion=(()=>{
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,swing,boot,leap,keeperPose,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
+    return {styles,gait,appearance,swing,boot,leap,keeperPose,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
 })();

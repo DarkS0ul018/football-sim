@@ -4,8 +4,8 @@
 .world-entry b {font-size:1.04rem}
 .world-entry small {color:#b4dce6;display:block;margin-top:3px}
 .world-symbol {font-size:2.2rem;color:#82ecd0}
-.world-beta {padding:4px 9px;border-radius:7px;letter-spacing:.06em;text-transform:uppercase;font-size:11px;font-weight:800;background:#c1faac;color:#123629}
-.world-entry .world-beta {margin-left:auto}
+.world-badge {padding:4px 9px;border-radius:7px;letter-spacing:.06em;text-transform:uppercase;font-size:11px;font-weight:800;background:#c1faac;color:#123629}
+.world-entry .world-badge {margin-left:auto}
 #world-dialog {box-sizing:border-box;width:min(980px,96vw);height:min(880px,94dvh);max-height:96dvh;margin:auto;padding:0 clamp(12px,3vw,26px) 25px;overflow:auto;overscroll-behavior:contain;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:20px;line-height:1.42;box-shadow:0 24px 80px #020f2a55}
 #world-dialog::backdrop {background:#030b19c7}
 body:has(#world-dialog[open]) {overflow:hidden}
@@ -206,3 +206,29 @@ body:has(#world-dialog[open]) {overflow:hidden}
  .wc-row>b {max-width:45%}
  .wc-hero {background-color:#10293d}
 }
+
+/* Итоги сезона, назначения и индивидуальные показатели. */
+.w-ticket,.w-career-book {margin:10px 0;padding:12px 14px;background:var(--surface-2);border:1px solid var(--line);border-radius:14px}
+.w-ticket summary,.w-career-book summary {font-weight:700;cursor:pointer}
+.w-finish-row {display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.w-finish-row:first-of-type {margin-top:12px}
+.w-finish-row>:last-child {text-align:right}
+.w-finish-row>* {min-width:0;overflow-wrap:anywhere}
+#w-player-query {width:100%;margin-bottom:10px;min-height:44px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--text);font:inherit}
+#w-player-query::placeholder {color:var(--text-2)}
+#world-dialog .w-row {grid-template-columns:28px minmax(0,1fr) repeat(4,44px)}
+#world-dialog .w-row>div {overflow-wrap:anywhere}
+#world-dialog .w-row button {min-width:0}
+#world-dialog .w-row small:empty {display:none}
+@media(max-width:540px){
+    #world-dialog .w-row {grid-template-columns:24px minmax(0,1fr) repeat(3,30px) 40px;gap:3px}
+    #world-dialog .w-row button {font-size:.8rem;padding:3px 1px}
+    .w-finish-row {font-size:.87rem}
+}
+
+.w-week-nav {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;margin:10px 0}
+.w-week-nav #w-week {margin:0;width:100%;min-width:0}
+#w-calendar-team {width:100%;min-height:44px}
+#world-dialog .w-week-nav button {padding:0;min-height:44px}
+.w-qualified {display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:10px;margin-top:12px}
+#world-dialog #wo-cost {padding:10px 12px;border-left:3px solid var(--info);background:var(--surface-2);color:var(--text);border-radius:8px}

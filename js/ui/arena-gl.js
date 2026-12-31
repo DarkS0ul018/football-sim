@@ -198,7 +198,8 @@ const ArenaGL = (() => {
                     p.xz+=pos.y*shadowRay.xy;
                     p.y=.018-eye.y;
                     tex=vec2(-1.,0.);
-                    color=vec4(.014,.028,.072,shadowRay.z);
+                    // Полутень у головы светлее, ближе к бутсам сохраняется контраст.
+                    color=vec4(.014,.028,.072,shadowRay.z*(1.-.24*smoothstep(.15,2.1,pos.y)));
                 }else if(uv.x>.82 && uv.y>.9 && abs(pos.x)>bounds.z){
                     float delta=distance(pos.yz,impact.yz);
                     p.x+=impact.x*impact.w*max(0.,1.-delta*.46)*max(0.,1.-abs(pos.z)*.26)*min(1.,pos.y*3.);
@@ -314,7 +315,7 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction,axes,lightShadows,lights,exposure,shadowStrength=1,weather,ends=1}){
+        function render({eye,aim,lens,hit,reaction,axes,lightShadows,softShadows,lights,exposure,shadowStrength=1,weather,ends=1}){
             const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
             // Трибуны остаются на своих местах при смене ворот. Фигуры,
             // тени и мяч используют единую систему координат симуляции.
@@ -340,9 +341,16 @@ const ArenaGL = (() => {
                 gl.stencilFunc(gl.EQUAL,0,255);
                 gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
                 for(const direction of lighting.shadows){
-                    gl.clear(gl.STENCIL_BUFFER_BIT);
-                    gl.uniform3f(shadowRay,direction[0],direction[1],direction[2]*shadowStrength);
-                    paint(players);
+                    // Сэмплы расходятся пропорционально высоте точки, у стоп сходятся.
+                    const [dx,dz,weight]=direction;
+                    const count=softShadows?3:1;
+                    const opacity=1-Math.pow(Math.max(0,1-weight*shadowStrength),1/count);
+                    for(let i=0;i<count;i++){
+                        const shift=softShadows?(i-1)*.025:0;
+                        gl.clear(gl.STENCIL_BUFFER_BIT);
+                        gl.uniform3f(shadowRay,dx-dz*shift,dz+dx*shift,opacity);
+                        paint(players);
+                    }
                 }
                 gl.disable(gl.STENCIL_TEST);
                 gl.uniform3f(shadowRay,0,0,0);

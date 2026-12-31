@@ -15,6 +15,14 @@ for(let i=0;i<24;i++){
     const s=W.create(last);
     assert.equal(new Set(Object.values(s.entrants).flat()).size,108);
     if(last){
+        const report=W.outlook(last);
+        assert.deepEqual(s.entrants,last.nextEurope,'calendar differs from sealed season');
+        for(const {id,clubs} of report.europeans)assert.deepEqual(s.entrants[id],clubs.map(c=>c.name));
+        assert.equal(report.changes.length%2,0);
+        for(const change of report.changes){
+            assert.ok(s.pools[change.to].includes(change.name));
+            assert.ok(last.pools[change.from].includes(change.name));
+        }
         assert.ok(s.entrants.ucl.includes(last.win.ucl)&&s.entrants.ucl.includes(last.win.uel));
         assert.ok(s.entrants.ucl.includes(last.win.uecl)||s.entrants.uel.includes(last.win.uecl));
         for(const k of Object.keys(TOP5_LEAGUES)){
@@ -52,6 +60,18 @@ for(let i=0;i<24;i++){
         if(r.ko)assert.ok(m.winner===m.a||m.winner===m.b);
         if(r.league&&W.europe.includes(r.id))assert.notEqual(euroAssociation(m.a,'realistic'),euroAssociation(m.b,'realistic'));
     }
+    if(i===0){
+        const apps=W.performance([s],'eng');
+        assert.ok(apps.some(p=>!p.goals&&!p.assists&&p.games>0&&p.position==='GK'));
+        for(const p of apps){
+            const [minutes,marks,,games]=s.lines.eng[p.id];
+            assert.equal(p.minutes,minutes);assert.equal(p.games,games);
+            assert.equal(p.average,Math.round(marks/minutes/10)/10);
+            assert.ok([...p.teams].every(team=>s.pools.eng.includes(team)));
+        }
+        const old={...s,nextEurope:undefined};
+        assert.deepEqual(W.qualified(old),s.nextEurope);
+    }
     const totals=W.totals([s]);
     assert.equal(totals.all.reduce((v,p)=>v+p.goals,0),goals);
     assert.equal(totals.all.reduce((v,p)=>v+p.assists,0),passes);
@@ -65,12 +85,24 @@ for(let i=0;i<24;i++){
     if(i%4===3){
         assert.equal(new Set(s.groups.worldcup.flat().map(t=>t.name)).size,48);
         assert.ok(s.win.worldcup);
+        const qualified=new Set(s.groups.worldcup.flatMap(g=>g.map(p=>p.name)));
+        for(const [id,count] of Object.entries(WORLD_CONFED_SPOTS)){
+            const path=s.worldFinalists[id];
+            assert.equal(path.direct.length,count);
+            for(const team of path.direct)assert.ok(qualified.has(team));
+        }
+        const inter=s.rounds.find(r=>r.id==='inter'&&r.slot===1);
+        assert.equal(inter.fixtures.length,2);
+        for(const f of inter.fixtures)assert.ok(qualified.has(f.winner));
+        assert.equal(qualified.size,48);
     }else if(i%4===1)assert.ok(s.win.euro&&s.win.copa);
     else assert.ok(s.win.unl);
     if(last){
         const combined=W.totals([last,s],'eng').all;
         const expected=[last,s].flatMap(y=>y.rounds.filter(r=>r.id==='eng').flatMap(r=>r.fixtures)).reduce((n,m)=>n+m.x+m.y,0);
         assert.equal(combined.reduce((n,p)=>n+p.goals,0),expected);
+        const apps=W.performance([last,s],'eng');
+        for(const p of apps)assert.equal(p.games,(last.lines.eng[p.id]?.[3]||0)+(s.lines.eng[p.id]?.[3]||0));
     }
     last=JSON.parse(JSON.stringify(s));
 }

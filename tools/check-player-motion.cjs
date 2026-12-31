@@ -39,17 +39,7 @@ const assert=require('node:assert/strict');
                 check(high.hip>1.3&&low.hip<.85&&motion.leap('dive',2,1.3).tilt===0,'jump and landing');
                 const kits=Footballers.uniforms(sim.match);
                 const mesh=ArenaGL.create(document.createElement('canvas'));
-                const draw=mesh.players.body;
                 let bones=0;
-                mesh.players.body=function(a,b,rings,...args){
-                    // Длина каждого бедра и голени при росте с коэффициентом 1.043.
-                    if(rings[0][1]===.091||rings[0][1]===.069){
-                        const length=Math.hypot(...a.map((v,i)=>v-b[i]));
-                        check(length<=.478&&length>.412,'leg length '+length);
-                        bones++;
-                    }
-                    return draw.call(this,a,b,rings,...args);
-                };
                 const states=new Map();
                 const runner={id:3,x:0,z:0,side:'team1',seed:3,culled:true};
                 Footballers.actor(mesh,kits,states,runner,{x:40,z:0},1/60);
@@ -63,13 +53,20 @@ const assert=require('node:assert/strict');
                 for(const sign of [-1,1])for(const action of ['tip','dive','parry','catch','spread','low']){
                     for(const height of [.21,1.25,2.49])for(let i=0;i<=24;i++){
                         mesh.players.reset();mesh.shadows.reset();
-                        Footballers.actor(mesh,kits,states,{id:5,gk:true,side:'team2',x:49,z:0,seed:7,portrait:true,
+                        const {rig}=Footballers.actor(mesh,kits,states,{id:5,gk:true,side:'team2',x:49,z:0,seed:7,portrait:true,
                             save:{action,sign,height,progress:i/12}}, {x:49,z:0},1/60);
+                        // Проверяем длины самих костей, независимо от ширины гетр.
+                        for(const {leg} of rig.limbs){
+                            for(const [a,b,size] of [[leg.start,leg.mid,.455],[leg.mid,leg.end,.447]]){
+                                const length=Math.hypot(...a.map((v,i)=>v-b[i]));
+                                check(Math.abs(length-size*1.043)<1e-6,'leg length '+length);
+                                bones++;
+                            }
+                        }
                         check(mesh.players.vertices.subarray(0,mesh.players.n*9).every(Number.isFinite),'invalid keeper mesh');
                     }
                 }
                 check(bones>=3600,'missing keeper poses');
-                mesh.players.body=draw;
                 function sample(move){
                     mesh.players.reset();mesh.shadows.reset();
                     const actor=Footballers.actor(mesh,kits,states,{...runner,...move},{x:.1,z:0},1/60);
@@ -147,6 +144,8 @@ const assert=require('node:assert/strict');
                 check(!motion.live(keeper),'keeper stuck on ground');
                 const frames=unpackReplayFrames(JSON.parse(JSON.stringify(packReplayFrames(pitch.recording))));
                 check(frames[0].players[home.length-1].gait===motion.gait(striker),'archive lost profile');
+                check(frames[0].players[home.length-1].look===motion.appearance(striker),'archive lost appearance');
+                check(motion.appearance(striker)===motion.appearance({...striker,number:96,side:'team2'}),'appearance tied to shirt');
                 const r=frames.at(-2);
                 check(r.pose[3]===1&&r.rivalPose[1]==='dive','poses');
                 // Высокий сейв с дополнительным кадром полёта, как после обводящего удара.

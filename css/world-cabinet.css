@@ -16,7 +16,7 @@
 .cb-bar,.cb-tools,.cb-links,.cb-main {gap:6px;flex-wrap:wrap}
 .cb-bar,.cb-tools {margin:12px 0}
 #world-dialog .cb-bar button {justify-content:center;gap:8px;flex:1;padding:8px;background:transparent}
-#world-dialog .cb-bar button[aria-pressed=true],#world-dialog .cb-tools button[aria-pressed=true],#world-dialog .cb-links button[aria-pressed=true] {background:var(--cb-accent);color:#10361e;border-color:transparent}
+#world-dialog .cb-bar button[aria-pressed=true],#world-dialog .cb-tools button[aria-pressed=true],#world-dialog .cb-links button[aria-pressed=true] {background:var(--cb-accent,#bbf6a0);color:#10361e;border-color:transparent}
 .cb-bar i {display:inline-grid;place-items:center;min-width:18px;padding:0 4px;font-size:.73rem;border-radius:6px;color:#0c2438;background:#92e0fa;font-style:normal}
 .cb-layout {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:14px}
 .cb-col {display:grid;gap:14px;min-width:0}

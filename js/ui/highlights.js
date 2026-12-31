@@ -125,6 +125,7 @@ function buildHighlightsFromSims(sims) {
 // Игрок в кадре повтора: где стоит и кто это (чтобы показать его, даже если сейчас его нет на поле)
 function clipPlayer(p, x, y) {
     return { id: playerElId(p), x, y, s: p.side, n: p.number, nm: p.name.split(' ').slice(-1)[0], gk: p.position === 'GK',
+        look:typeof FootballMotion==='undefined'?undefined:FootballMotion.appearance(p),
         gait:typeof FootballMotion==='undefined'?undefined:FootballMotion.gait(p) };
 }
 
@@ -153,7 +154,7 @@ function packReplayFrames(frames) {
             bytes.push(Math.round(clamp(x, 0, 100)), Math.round(clamp(y, 0, 100)));
         }
     }
-    const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk),p.gait]), btoa(String.fromCharCode(...bytes))];
+    const data = [roster.map(p => [p.s === 'team1' ? 1 : 2, p.n, Number(p.gk),p.gait,p.look]), btoa(String.fromCharCode(...bytes))];
     if (flight.some(Boolean)) data.push(btoa(String.fromCharCode(...flight)));
     if (poses.length) data[3] = poses;
     if (midFlight) data[4]=midFlight;
@@ -185,7 +186,8 @@ function unpackReplayFrames(data) {
     const frames = Array.from({ length }, (_, i) => ({
         ball: { ...point(i * stride), height: flight.charCodeAt(i * 2) || 0, bounce: flight.charCodeAt(i * 2 + 1) || 0 },
         midFlight:Number.isInteger(data[4])&&!!(data[4]&(1<<i)),
-        players: roster.map(([side, n, gk, gait], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk,
+        players: roster.map(([side, n, gk, gait, look], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk,
+            look:Number.isInteger(look)&&look>=0&&look<=65535?look:undefined,
             gait:Number.isInteger(gait)&&gait>=0&&gait<5?gait:undefined, ...point(i * stride + (j + 1) * 2) }))
     }));
     if(Array.isArray(data[7]))for(const t of data[7].slice(0,length)){

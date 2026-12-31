@@ -346,6 +346,9 @@ const WorldPlayers=(()=>{
                 // Минуты, сумма оценок с весом минут, сухие матчи, игры.
                 const line=rows[p.id]??=[0,0,0,0];
                 line[0]+=minutes;line[1]+=Math.round(mark*100*minutes);line[2]+=clean;line[3]++;
+                // После аренды или перехода сохраняем клуб, за который сыграны минуты.
+                const teams=line[4]??=[];
+                if(!teams.includes(n))teams.push(n);
             }
         }
     }
@@ -353,7 +356,8 @@ const WorldPlayers=(()=>{
         const data=FootballWorld.totals([s],id);
         const people=new Map(),res=new Map();
         for(const [n,list] of Object.entries(s.rosters))for(const p of list)people.set(p.id,p);
-        for(const list of Object.values(s.departed||{}))for(const p of list)if(!people.has(p.id))people.set(p.id,p);
+        for(const dict of [s.departed,s.callExtras])for(const list of Object.values(dict||{}))
+            for(const p of list)if(!people.has(p.id))people.set(p.id,p);
         const scorers=new Map(data.all.map(p=>[p.id,p]));
         for(const [comp,rows] of Object.entries(s.lines||{})){
             if(id&&comp!==id)continue;

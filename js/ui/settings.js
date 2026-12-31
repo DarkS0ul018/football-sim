@@ -24,6 +24,11 @@ function applyPrefs() {
     if (meta) meta.setAttribute('content', light ? '#fcfdf9' : '#0e1714');
 }
 
+function graphicsNote(){
+    const profile=Telecast.graphics;
+    return (profile.mode==='auto'?'Сейчас «'+profile.label+'». Игра подбирает разрешение, детализацию и тени по плавности матча.':
+        'Выбрано «'+profile.label+'». Чтобы игра сама регулировала нагрузку, нажмите «Авто».');
+}
 function openSettings() {
     document.querySelector('.settings-overlay')?.remove();
     const el = document.createElement('div');
@@ -67,6 +72,12 @@ function openSettings() {
             <div class="set-seg">${[['on', '🔊 Стадион'], ['nocrowd', '🔉 Без трибун'], ['off', '🔇 Выкл']].map(([v, l]) => `<button type="button" data-sound="${v}" class="${sound.mode === v ? 'active' : ''}">${l}</button>`).join('')}</div>
         </div>
         <div class="set-group">
+            <div class="set-label">Графика 3D</div>
+            <div class="set-seg" role="group" aria-label="Качество 3D">${[['auto','Авто'],['low','Экономия'],['medium','Баланс'],['high','Высокое']].map(([key,title])=>
+                `<button type="button" data-graphics="${key}" aria-pressed="${Telecast.graphics.mode===key}" class="${Telecast.graphics.mode===key?'active':''}">${title}</button>`).join('')}</div>
+            <small class="muted set-note" id="graphics-status" role="status">${graphicsNote()}</small>
+        </div>
+        <div class="set-group">
             <div class="set-label">Правила и экраны</div>
             ${toggle('view3d', '3D-трансляция', 'Объёмный стадион и футболисты. Отключите для классического 2D или переключайте вид прямо в матче.')}
             ${toggle('camera', 'ТВ-камера по умолчанию', 'поле крупнее, камера ведёт мяч; выкл — всё поле целиком. В матче: кнопка на поле или клавиша C')}
@@ -103,6 +114,11 @@ function openSettings() {
         else if (b.dataset.theme) { setPref('theme', b.dataset.theme); applyPrefs(); }
         else if (b.dataset.accent) { setPref('accent', b.dataset.accent); applyPrefs(); }
         else if (b.dataset.sound) setSoundMode(b.dataset.sound);
+        else if(b.dataset.graphics){
+            Telecast.setQuality(b.dataset.graphics);
+            el.querySelector('#graphics-status').textContent=graphicsNote();
+            b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+        }
         else if (b.dataset.sp) setPref('spMode', b.dataset.sp);
         else if (b.dataset.backup === 'export') { exportAllData(); return; }
         else return;

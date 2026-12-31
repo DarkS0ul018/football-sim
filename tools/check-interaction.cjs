@@ -15,6 +15,24 @@ const {pathToFileURL}=require('node:url');
             await p.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
             const tap=sel=>mobile?p.tap(sel):p.click(sel);
             if(await p.locator('#entry-screen[open]').count())await tap('#btn-enter-game');
+            const tiers=await p.evaluate(()=>{
+                const unit=graphicsProfile('auto',{deviceMemory:8,hardwareConcurrency:8},false);
+                const play=(n,fps)=>{for(let i=0;i<n;i++)unit.sample(1/fps);return unit.tier;};
+                const low=graphicsProfile('auto',{hardwareConcurrency:2},false);
+                const manual=graphicsProfile('high',{hardwareConcurrency:2},true);
+                for(let i=0;i<120;i++)manual.sample(.1);
+                openSettings();
+                return [low.tier,manual.tier,unit.tier,play(1,1),play(36,20),play(38,20),play(65,60),play(1900,60)];
+            });
+            assert.deepEqual(tiers,[0,2,2,2,1,0,0,2]);
+            for(const q of ['high','medium','low','auto']){
+                await tap('[data-graphics='+q+']');
+                assert.deepEqual(await p.evaluate(()=>[Telecast.graphics.mode,JSON.parse(localStorage.getItem(PREFS_KEY)).graphics,
+                    document.querySelectorAll('[data-graphics][aria-pressed=true]').length,
+                    $('graphics-status').parentElement.scrollWidth<=$('graphics-status').parentElement.clientWidth+1]),[q,q,1,true]);
+            }
+            if(process.env.WORLD_SHOTS)await p.screenshot({path:path.join(process.env.WORLD_SHOTS,'graphics-'+width+'.png')});
+            await tap('.settings-overlay [data-done]');
             await tap('#btn-friendly');
             await p.evaluate(()=>{
                 window.eventsSeen=[];

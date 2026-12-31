@@ -11,13 +11,13 @@ const WorldCoach=(()=>{
             const old=previous?.staff;
             s.staff=old?structuredClone(old):{career:false,reputation:58,income:0,limits:{},jobs:{},offers:[],history:[],watch:[],talks:{},rejected:{}};
             const a=s.staff;
-            a.history=[];a.talks={};a.rejected={};a.limits={};a.annual=0;
+            a.history=[];a.closedJobs=[];a.talks={};a.rejected={};a.limits={};a.annual=0;
             if(old){
                 for(const role of roles){
                     const j=a.jobs[role];
                     if(!j)continue;
                     if(j.until<=s.year){
-                        if(j.trust<52){leave(s,role,'Контракт не продлён');continue;}
+                        if(j.trust<52){leave(s,role,'Контракт не продлён',false);continue;}
                         j.until=s.year+2;
                         note(s,j.name,'Контракт продлён до лета '+j.until);
                     }
@@ -48,10 +48,35 @@ const WorldCoach=(()=>{
         return {name:n,role,until,pay,trust,goals:expectations(s,role,n),games:0,points:0,wins:0,draws:0,losses:0,
             form:[],warnings:0,start:s.week,cupBest:null,lastReview:0};
     }
+    // Снимок должности относится только к своему сезону. Закрытые
+    // назначения остаются в архиве, в новый год переходят лишь действующие.
+    function recordJob(s,j,reason=''){
+        return {name:j.name,role:j.role,start:j.start,end:s.week,reason,
+            wins:j.wins,draws:j.draws,losses:j.losses,trust:j.trust,cups:[...(j.cups||[])]};
+    }
+    function closeJob(s,j,reason){
+        if(!j)return;
+        (s.staff.closedJobs??=[]).push(recordJob(s,j,reason));
+    }
+    function logbook(s){
+        const a=s.staff;
+        if(!a)return [];
+        return [...(a.closedJobs||[]),...Object.values(a.jobs).map(j=>recordJob(s,j))];
+    }
+    function trophy(s,n,id){
+        if(!s.staff?.career)return;
+        const j=Object.values(s.staff.jobs).find(job=>job.name===n);
+        if(!j||j.cups?.includes(id))return;
+        (j.cups??=[]).push(id);
+        j.trust=Math.min(100,j.trust+12);
+        s.staff.reputation=Math.min(100,s.staff.reputation+5);
+        note(s,n,'Трофей · '+FootballWorld.title(id));
+    }
     function appoint(s,club,country,career){
         const a=init(s);
         if(a.career&&career)throw Error('Для смены работы примите предложение.');
         if(club&&!P.clubs(s).includes(club)||country&&!NATIONS[country])throw Error('Команда недоступна');
+        for(const j of Object.values(a.jobs))closeJob(s,j,'Смена режима');
         a.career=career;
         a.jobs={};a.offers=[];a.talks={};s.coach={club,country};
         for(const role of roles){
@@ -66,14 +91,30 @@ const WorldCoach=(()=>{
         WorldDevelopment.init(s);
         if(career)for(const role of roles)if(!s.coach[role])invite(s,role);
     }
-    function leave(s,role,reason){
+    function leave(s,role,reason,archive=true){
         const a=s.staff,n=s.coach[role];
         if(!n)return;
         note(s,n,reason);
         a.rejected[n]=when(s)+24;
+        if(archive)closeJob(s,a.jobs[role],reason);
         delete a.jobs[role];
         s.coach[role]='';
         if(role==='club')a.talks={};
+    }
+    // У тренера две независимые должности. Перед заключительным годом
+    // руководство может согласовать новые условия отдельно по каждой из них.
+    function renewal(s,role){
+        const j=s.staff?.jobs[role];
+        if(!j||!s.staff.career||j.until>s.year+1||s.week<35||j.games<1||j.trust<52)return null;
+        return {name:j.name,until:s.year+(j.trust>=75?4:3),
+            pay:Math.round(j.pay*(1+Math.min(.2,(j.trust-50)/240)))};
+    }
+    function prolong(s,role){
+        const offer=renewal(s,role);
+        if(!offer)return false;
+        Object.assign(s.staff.jobs[role],offer);
+        note(s,offer.name,'Новый договор до лета '+offer.until+' · '+offer.pay+' тыс. €/нед.');
+        return true;
     }
     function invite(s,role){
         const a=s.staff;
@@ -130,8 +171,9 @@ const WorldCoach=(()=>{
             const n=j.name;
             if(m.a!==n&&m.b!==n)continue;
             const diff=(m.x-m.y)*(m.a===n?1:-1);
-            const win=m.winner?m.winner===n:diff>0;
-            const draw=!m.winner&&!diff;
+            // Результат ответной встречи и исход пары могут отличаться.
+            const win=diff>0,draw=diff===0;
+            const advanced=m.winner?m.winner===n:win;
             const earned=win?3:draw?1:0;
             const opponent=m.a===n?m.b:m.a;
             const expected=clamp(1.36+(ratingOf(n)-ratingOf(opponent))*.065+(r.neutral?0:m.a===n?.2:-.2),.2,2.75);
@@ -143,19 +185,15 @@ const WorldCoach=(()=>{
             j.form.push(win?'В':draw?'Н':'П');j.form=j.form.slice(-5);
             if(r.ko&&r.id===j.goals.cup){
                 // Отбор может состоять всего из двух пар, но это не полуфинал.
-                let best=r.fixtures.length*(win?1:2);
+                let best=r.fixtures.length*(advanced?1:2);
                 if(r.stage==='Отбор'){
                     const total=r.id==='cup-rpl'?s.pools.rpl.length+s.pools.fnl.length:s.pools[r.id.slice(4)].length;
-                    best=2**Math.floor(Math.log2(total))*(win?1:2);
+                    best=2**Math.floor(Math.log2(total))*(advanced?1:2);
                 }
-                if(r.stage.startsWith('Стыковой раунд'))best=win?16:24;
+                if(r.stage.startsWith('Стыковой раунд'))best=advanced?16:24;
                 j.cupBest=Math.min(j.cupBest||128,best);
             }
-            if(r.ko&&r.stage==='Финал'&&win){
-                j.trust=Math.min(100,j.trust+12);
-                s.staff.reputation=Math.min(100,s.staff.reputation+5);
-                note(s,n,'Трофей · '+FootballWorld.title(r.id));
-            }
+            if(r.ko&&r.stage==='Финал'&&advanced&&!r.regional)trophy(s,n,r.id);
         }
     }
     function review(s){
@@ -344,12 +382,12 @@ const WorldCoach=(()=>{
         const n=s.coach.club,buy=type==='buy',sale=type==='sell',renew=type==='renew';
         const from=buy?other:n,to=sale?other:n;
         const p=s.rosters[from]?.find(p=>p.id===id);
-        if(!n||!p||s.week===52||!(buy||sale||renew))return null;
+        if(!n||!p||!(buy||sale||renew)||s.week===52&&(!renew||p.until>s.year+1))return null;
         if(renew){
             if(p.until>s.year+2||WorldDevelopment.active(s,id))return null;
         }else if(!P.windowOpen(s)||!P.canMove(s,from,to,p))return null;
         const fee=renew?P.extendCost(s,p):P.price(p,s.year);
-        const key=type+'-'+p.id;
+        const key=type+'-'+p.id+(sale?'-'+to:'');
         const drop=buy?Math.max(0,ratingOf(from)-ratingOf(to)):0;
         const want=Math.max(1,Math.ceil(wage(p)*((p.age>=33?.94:1.08)+drop*.026)));
         const years=p.age>=34?1:p.age>=31?2:p.age<=23?4:3;
@@ -419,7 +457,7 @@ const WorldCoach=(()=>{
         }
         return list;
     }
-    return {init,when,expectations,appoint,invite,leave,respond,result,review,makeFriendly,
+    return {init,when,logbook,trophy,renewal,prolong,expectations,appoint,invite,leave,respond,result,review,makeFriendly,
         nextCamp,campKey,candidates,suggested,rules,issues,call,needsCall,pending,matchList,lock,
         salary,stats,scout,wage,payroll,terms,negotiate,passport};
 })();

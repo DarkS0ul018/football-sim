@@ -1,5 +1,43 @@
 // Одна камера и один WebGL-контекст на игру, включая повторы из архива.
 // Отрисовка читает позиции после шага движка и не меняет симуляцию.
+// Начальная оценка не требует опроса модели GPU. Позже учитываем длительность
+// реальных кадров. Смена качества не влияет на время симуляции или запись матча.
+function graphicsProfile(mode,device,coarse){
+    const labels=['Экономия','Баланс','Высокое'];
+    const fixed=['low','medium','high'].indexOf(mode);
+    const small=(device.deviceMemory||8)<=2||(device.hardwareConcurrency||6)<=3;
+    let tier=fixed>=0?fixed:small?0:coarse||(device.deviceMemory||8)<=4?1:2;
+    let time=0,count=0,slow=0,good=0,lock=0,stalls=0;
+    function clear(){
+        time=count=slow=good=stalls=0;
+    }
+    function sample(gap){
+        if(fixed>=0||!Number.isFinite(gap)||gap<=0||gap>=2)return false;
+        // Один долгий кадр бывает при возврате из фона или открытии окна.
+        if(gap>.24){
+            if(++stalls<3)return false;
+        }else stalls=0;
+        time+=Math.min(.25,gap);
+        count++;
+        if(gap>1/26)slow++;
+        lock=Math.max(0,lock-gap);
+        if(time<1.6)return false;
+        const fps=count/time;
+        let next=tier;
+        if(fps<28||slow>count*.34){next=Math.max(0,tier-1);good=0;}
+        else if(!lock&&fps>51&&slow<count*.05){
+            if(++good>=4)next=Math.min(2,tier+1);
+        }else good=0;
+        time=count=slow=0;
+        if(next===tier)return false;
+        lock=next<tier?14:4;
+        tier=next;clear();return true;
+    }
+    return {sample,clear,get tier(){return tier;},get label(){return labels[tier];},
+        get mode(){return fixed<0?'auto':mode;},
+        pixels(compact){return (compact?[345000,650000,1220000]:[660000,1320000,2350000])[tier];}};
+}
+
 const Telecast = (() => {
     const {min,max,abs,hypot}=Math;
     let format=MATCH_FORMATS[11];
@@ -8,7 +46,7 @@ const Telecast = (() => {
     const canvas=document.createElement('canvas'),marker=document.createElement('div');
     canvas.className='air-3d';marker.className='air-marker';
     canvas.setAttribute('aria-hidden','true');marker.setAttribute('aria-hidden','true');
-    let gpu,arena,venue,kits,host,scene,view,failed=false,dirty=true,last=0,ratio=1;
+    let gpu,arena,venue,kits,host,scene,view,failed=false,dirty=true,last=0;
     let matchClock=0,reactions={},lastPose=null;
     const moods={goal:[1,3.8],cheer:[.78,1.9],applause:[.49,1.36],sigh:[-.85,1.45],wave:[1,3.6]};
     function react(side,mood){
@@ -48,11 +86,43 @@ const Telecast = (() => {
             point.x=p.x;point.y=p.y;
         }
     }
-    let spin={turn:0},elapsed=0,samples=0;
+    let spin={turn:0};
     const button=$('btn-dimension');
     const observer=new ResizeObserver(()=>{dirty=true;if(matchReplay)repaintReplay(matchReplay);});
     let mobile=false,compact=false;
     const coarse=matchMedia('(pointer:coarse)');
+    let quality=graphicsProfile(prefs.graphics,navigator,coarse.matches);
+    function setQuality(mode){
+        quality=graphicsProfile(mode,navigator,coarse.matches);
+        setPref('graphics',quality.mode);
+        dirty=true;
+        if(matchReplay)repaintReplay(matchReplay);
+        else if(pitch.sim&&host&&isPaused)frame(performance.now());
+    }
+    // Сохраняем запас в 16-битном буфере, даже когда обе команды
+    // собираются в одной штрафной. Порядок контактов с мячом не меняем.
+    function detailLevels(players,cameraFrame){
+        const {eye,axes}=cameraFrame;
+        const economy=quality.tier===0,rich=quality.tier===2;
+        const portraits=[];
+        for(const p of players){
+            p.culled=p.id!==pitch.holder&&!axes.visible(p);
+            if(p.culled)continue;
+            const distance=hypot(eye[0]-p.x,eye[1]-1,eye[2]-p.z);
+            p.close=distance<(economy?10:rich?24:16);
+            p.portrait=distance<(economy?5:rich?10:8);
+            p.distant=!p.close&&distance>(economy?13:rich?50:format.rolling?18:29)&&!p.focus&&!p.duel&&p.id!==pitch.holder;
+            if(p.portrait){
+                p.priority=p.focus||p.id===pitch.holder?-1:distance;
+                portraits.push(p);
+            }
+        }
+        const budget=economy?2:rich?8:5;
+        if(portraits.length>budget){
+            portraits.sort((a,b)=>a.priority-b.priority);
+            for(let i=budget;i<portraits.length;i++)portraits[i].portrait=false;
+        }
+    }
     function controls(){
         const on=prefs.view3d!==false&&!failed;
         button.textContent=on?'3D':'2D';
@@ -65,7 +135,7 @@ const Telecast = (() => {
         host?.classList.remove('in-3d','wide-air');
         canvas.remove();marker.remove();
         host=null;scene=null;view=null;
-        states.clear();last=0;lastPose=tickStart=null;
+        states.clear();quality.clear();last=0;lastPose=tickStart=null;
     }
     function restoreFlat(){
         if(!pitch.sim||matchReplay)return;
@@ -125,8 +195,8 @@ const Telecast = (() => {
         if(w<2||h<2)return false;
         mobile=w<540;
         compact=mobile||coarse.matches;
-        const pixels=compact?650000:w<840?720000:1760000;
-        const d=min(window.devicePixelRatio||1,2,Math.sqrt(pixels/(w*h)))*ratio;
+        const pixels=quality.pixels(compact);
+        const d=min(window.devicePixelRatio||1,quality.tier===0?.85:2,Math.sqrt(pixels/(w*h)));
         const width=Math.round(w*d),height=Math.round(h*d);
         if(canvas.width!==width||canvas.height!==height){
             canvas.width=width;canvas.height=height;
@@ -266,7 +336,7 @@ const Telecast = (() => {
                 const p=a.player;
                 if(!a.point||a.el.style.visibility==='hidden')return [];
                 return [{id:p||a,x:X(a.point.x),z:Z(a.point.y),n:p?.number,side:p?.side||'ref',gk:p?.position==='GK',
-                    seed:p?identity(p.number,p.side):i,entering:true,gait:FootballMotion.gait(p),
+                    seed:p?FootballMotion.appearance(p):i,entering:true,gait:FootballMotion.gait(p),
                     captain:p&&pitch.sim.sides[p.side].captain===p.number}];
             });
         }
@@ -284,7 +354,7 @@ const Telecast = (() => {
                     progress:pitch.restart.elapsed/pitch.restart.celebrate,
                     distance:hypot(X(role.target.x)-X(p.x),Z(role.target.y)-Z(p.y))};
                 list.push({id:p,x:X(mix?p.x+(prev.x-p.x)*mix:p.x),z:Z(mix?p.y+(prev.y-p.y)*mix:p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
-                    seed:identity(p.number,side),gait:FootballMotion.gait(p),party,
+                    seed:FootballMotion.appearance(p),gait:FootballMotion.gait(p),party,
                     action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t,
                     ...(!reduced.matches&&!party&&!pitch.kickoff&&FootballMotion.live(p,at))});
             }
@@ -300,7 +370,7 @@ const Telecast = (() => {
             const q=to.players[i]?.id===p.id?to.players[i]:to.players.find(x=>x.id===p.id)||p;
             const pose=[from.pose,from.rivalPose].find(a=>a?.[0]===i);
             return {id:p.id,x:X(p.x+(q.x-p.x)*progress),z:Z(p.y+(q.y-p.y)*progress),
-                side:p.s,gk:p.gk,n:p.n,seed:identity(p.n||i,p.s),
+                side:p.s,gk:p.gk,n:p.n,seed:p.look??identity(p.n||i,p.s),
                 gait:p.gait,focus:p.id===focus,action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress,
                 ...moves.get(p.id)};
         });
@@ -366,15 +436,8 @@ const Telecast = (() => {
             : clampv((poseTime-lastPose)/1000,0,.25);
         lastPose=poseTime;
         last=now;
-        if(!run&&gap>0&&gap<.25&&!isPaused&&!document.hidden){
-            elapsed+=gap;samples++;
-            if(elapsed>2){
-                const fps=samples/elapsed;
-                const next=fps<27?max(.58,ratio*.82):fps>52?min(1,ratio+.08):ratio;
-                if(next!==ratio){ratio=next;dirty=true;}
-                elapsed=samples=0;
-            }
-        }
+        if(!run&&!isPaused&&!document.hidden&&quality.sample(gap))dirty=true;
+        const economy=quality.tier===0,rich=quality.tier===2;
         const ball=ballPoint(run,now,lag);
         const players=run?replayPlayers(run):livePlayers(now,lag,poseTime);
         const cameraFrame=camera(ball,dt,run,now,players);
@@ -385,23 +448,21 @@ const Telecast = (() => {
         ball.radius=.113+.08*clampv((range-7)/24,0,1);
         if(cameraFrame.wide)ball.radius=clampv(6.7*range/(host.clientHeight*cameraFrame.lens),.18,.59);
         cameraFrame.axes=ArenaGL.cameraAxes(cameraFrame,canvas);
-        cameraFrame.lightShadows=compact&&ratio<.86&&!run;
+        cameraFrame.lightShadows=economy;
+        cameraFrame.softShadows=rich&&!cameraFrame.wide&&(range<26||!!run||!!pitch.walkout);
         cameraFrame.ends=run?.ends??pitch.ends;
         cameraFrame.hit=ball.hit;
         cameraFrame.reaction=atmosphere(dt,run,ball);
         const weather=run?run.clip.weather??(pitch.sim?.match===run.match?pitch.sim.weather:'clear'):pitch.sim.weather;
         const clock=run?run.sample.fraction*run.duration/1000:matchClock;
         BroadcastEffects.conditions(cameraFrame,weather,venue.time,format,clock,reduced.matches);
-        BroadcastEffects.particles(gpu.particles,cameraFrame,clock,compact,reduced.matches,format);
+        BroadcastEffects.particles(gpu.particles,cameraFrame,clock,economy||compact&&!rich,reduced.matches,format);
         gpu.players.reset();gpu.shadows.reset();
         const fieldHeight=host.clientHeight;
         let head,caption='';
+        detailLevels(players,cameraFrame);
         for(const p of players){
-            p.culled=p.id!==pitch.holder&&!cameraFrame.axes.visible(p);
-            const distance=hypot(cameraFrame.eye[0]-p.x,cameraFrame.eye[1]-1,cameraFrame.eye[2]-p.z);
-            p.close=distance<(compact?16:24);
-            p.portrait=distance<8;
-            gpu.players.distant=compact&&distance>(format.rolling?18:29)&&!p.focus&&!p.duel&&p.id!==pitch.holder;
+            gpu.players.distant=p.distant;
             p.visualScale=cameraFrame.wide?FieldGuide.scale(cameraFrame,p,fieldHeight):1;
             gpu.players.anchor=gpu.shadows.anchor=p.visualScale>1?p:null;
             const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
@@ -454,5 +515,5 @@ const Telecast = (() => {
         try{draw(run.elapsed,run);}catch(e){fallback(e);}
     }
     function invalidate(){dirty=true;view=null;}
-    return {frame,beforeTick,enable,reset,detach,invalidate,repaintReplay,react,get available(){return prefs.view3d!==false&&!failed;}};
+    return {frame,beforeTick,enable,setQuality,get graphics(){return quality;},reset,detach,invalidate,repaintReplay,react,get available(){return prefs.view3d!==false&&!failed;}};
 })();

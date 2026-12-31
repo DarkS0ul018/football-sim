@@ -3,7 +3,7 @@
 // Хранятся в localStorage; движок читает только правила (здесь нет DOM).
 
 const PREFS_KEY = 'footballSimPro.prefs';
-const PREFS_DEFAULT = { theme: 'dark', accent: 'lime', speed: 1, paceVersion: 1, weather: true, injuries: true, bans: true, preview: true, camera: true, view3d: true, hlMode: false, spMode: 'normal' };
+const PREFS_DEFAULT = { theme: 'dark', accent: 'lime', speed: 1, paceVersion: 1, weather: true, injuries: true, bans: true, preview: true, camera: true, view3d: true, graphics: 'auto', hlMode: false, spMode: 'normal' };
 
 const MATCH_SPEEDS = [1,1.25,1.5,1.75,2,3,4,5,6,7,8,9,10];
 function matchSpeedValue(value) {

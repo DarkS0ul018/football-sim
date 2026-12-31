@@ -28,6 +28,7 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                 const draw=Footballers.actor,create=ArenaGL.create,ball=Footballers.football;
                 Footballers.actor=(...args)=>{
                     scene48.players++;
+                    if(args[3].portrait)scene48.faces=(scene48.faces||0)+1;
                     return draw(...args);
                 };
                 Footballers.football=(gpu,b,spin)=>{
@@ -40,6 +41,7 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                         const project=render(options);
                         scene48.frames++;scene48.wide=!!options.wide;scene48.vertices=gpu.players.n;scene48.shot=options.shot;scene48.weather=options.weather;scene48.drops=gpu.particles.n;
                         scene48.last=scene48.players;scene48.players=0;
+                        scene48.close=scene48.faces||0;scene48.faces=0;
                         if(![...options.eye,...options.aim,options.lens].every(Number.isFinite))scene48.invalid++;
                         if(scene48.frames%20===1&&!gpu.players.vertices.subarray(0,gpu.players.n*9).every(Number.isFinite))scene48.invalid++;
                         return project;
@@ -125,6 +127,29 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                 await check(()=>{matchReplay.elapsed=matchReplay.duration*.846;drawReplay(matchReplay,.846);});
                 if(angle==='behind')await snap('goal');
             }
+            const crowded=await check(()=>{
+                const original=ArenaGL.cameraAxes;
+                try{
+                    // Обе команды находятся рядом с камерой за воротами.
+                    ArenaGL.cameraAxes=(frame,canvas)=>{
+                        const axes=original(frame,canvas);
+                        axes.visible=p=>{p.x=frame.eye[0];p.z=frame.eye[2];return true;};
+                        frame.eye[1]=2;
+                        return axes;
+                    };
+                    const results=[];
+                    for(const quality of ['high','medium','low']){
+                        Telecast.setQuality(quality);
+                        results.push([scene48.close,scene48.vertices,Telecast.available]);
+                    }
+                    return results;
+                }finally{
+                    ArenaGL.cameraAxes=original;
+                    Telecast.setQuality('auto');
+                }
+            });
+            assert.deepEqual(crowded.map(r=>r[0]),[8,5,2]);
+            assert.ok(crowded.every(r=>r[1]<65536&&r[2]),JSON.stringify(crowded));
             for(const [index,dir] of [[0,1],[1,-1]]){
                 const x=await page.evaluate(i=>{
                     showReplayClip(i);setReplayPlaying(false);matchReplay.elapsed=matchReplay.duration;drawReplay(matchReplay,1);

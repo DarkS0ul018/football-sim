@@ -49,6 +49,12 @@ const WorldStore=(()=>{
         for(const plan of Object.values(s.plans||{}))if(!Object.hasOwn(FORMATIONS,plan.formation)||!Object.hasOwn(STYLES,plan.style))fail();
         if(s.staff){
             const a=s.staff;
+            if(a.closedJobs!=null&&!Array.isArray(a.closedJobs))fail();
+            for(const job of [...(a.closedJobs||[]),...Object.values(a.jobs||{})]){
+                if(!job||typeof job.name!=='string'||!['club','country'].includes(job.role)||
+                    ![job.wins,job.draws,job.losses].every(n=>Number.isSafeInteger(n)&&n>=0)||
+                    job.cups!=null&&(!Array.isArray(job.cups)||job.cups.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9-]+$/.test(id))))fail();
+            }
             if(!Array.isArray(a.watch)||!Array.isArray(a.history)||!Array.isArray(a.offers)||!a.jobs||!s.calls||
                 !a.limits||!a.rejected||!a.talks||!Number.isFinite(a.reputation)||!Number.isFinite(a.income)||!Number.isFinite(a.annual))fail();
             for(const [role,j] of Object.entries(a.jobs))if(!['club','country'].includes(role)||s.coach[role]!==j.name||
@@ -59,6 +65,18 @@ const WorldStore=(()=>{
                     typeof p.name!=='string'||!Number.isFinite(p.rating)||!Object.hasOwn(FORMATION,p.position))||
                     new Set(c.players.map(p=>p.id)).size!==c.players.length||new Set(c.players.map(p=>p.number)).size!==c.players.length)fail();
             }
+        }
+        if(s.worldFinalists){
+            for(const [code,n] of Object.entries(WORLD_CONFED_SPOTS)){
+                const path=s.worldFinalists[code];
+                if(!Array.isArray(path?.direct)||path.direct.length!==n||!Array.isArray(path.contenders)||
+                    ![...path.direct,...path.contenders].every(t=>typeof t==='string'&&Object.hasOwn(NATIONS,t)))fail();
+            }
+        }
+        if(s.nextEurope){
+            if(s.week!==52||!FootballWorld.europe.every(id=>Array.isArray(s.nextEurope[id])&&
+                s.nextEurope[id].every(name=>typeof name==='string'&&s.rosters[name])))fail();
+            FootballWorld.qualified(s);
         }
         WorldDevelopment.validate(s,fail);
         WorldClub.validate(s,fail);
