@@ -12,7 +12,9 @@ const Footballers = (() => {
     const shirt=[[0,.18,.124,.72],[.08,.184,.131],[.16,.172,.12,.87],[.31,.153,.113],[.48,.166,.122],[.65,.192,.14],[.79,.215,.144],[.884,.221,.128],[.95,.19,.108],[1,.113,.083,1.05]];
     const shorts=[[0,.179,.119,.7],[.57,.196,.137],[1,.172,.12]];
     const head=[[0,.04,.063,.76],[.082,.062,.092],[.21,.078,.107],[.38,.092,.117],[.52,.096,.119],[.62,.094,.118],[.72,.096,.12],[.87,.088,.112],[.965,.059,.084],[1,.021,.036]];
-    const faces=jaws.map((jaw,i)=>head.map(([t,x,z,k])=>[t,x*(1+(jaw-1)*Math.max(0,1-t*2)),z*(1+(i-1)*.008),k]));
+    const faces=jaws.flatMap(jaw=>[.97,1.025].map(cheek=>head.map(([t,x,z,k])=>[
+        t,x*(1+(jaw-1)*max(0,1-t*2))*(1+(cheek-1)*sin(PI*t)),z*(1+(jaw-1)*.18),k
+    ])));
     const cap=[[0,.096,.121],[.22,.102,.129],[.54,.094,.117],[.79,.077,.09],[.94,.044,.054],[1,0,0]];
     const physiques=[.92,.965,1.01,1.052].map(width=>({
         width,torso:shirt.map(([t,x,z,k])=>[t,x*width,z*(.5+.5*width),k]),
@@ -260,7 +262,8 @@ const Footballers = (() => {
         const leap=save?FootballMotion.keeperPose(save):null;
         const joined=party?clampv(1-party.distance/2.2,0,1):0;
         const kit=kits[gk?(side==='team1'?'gk1':'gk2'):side];
-        const home=side==='team2'?-1:1,seed=p.seed,m=g.players;
+        const home=side==='team2'?-1:1,seed=p.seed&65535,m=g.players;
+        const cm=p.seed>>>16,stature=cm?clampv(cm/183,.89,1.12):1;
         let s=states.get(id);
         if(!s||hypot(x-s.x,z-s.z)>max(2,dt*16)){
             s={rig:new PlayerRig(),x,z,yaw:p.entering?0:home*PI/2,speed:0,phase:seed*.618%1,feet:[{},{}],
@@ -312,7 +315,7 @@ const Footballers = (() => {
         s.lean+=(.026+run*.155*style.lean+.145*s.accel-s.lean)*smooth;
         s.forward+=((moving?cos(direction-s.yaw):1)-s.forward)*smooth;
         s.lateral+=((moving?sin(direction-s.yaw):0)-s.lateral)*smooth;
-        const cycle=style.length*(1-.23*s.compact)*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
+        const cycle=style.length*(.38+.62*stature)*(1-.23*s.compact)*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
         // Длина шага меняется постепенно, частота остаётся привязана к пройденному пути.
         s.cycle=s.cycle==null?cycle:s.cycle+(cycle-s.cycle)*smooth;
         s.phase=(s.phase+min(travel*coherent/s.cycle,dt*(2.95/style.length)))%1;
@@ -345,7 +348,7 @@ const Footballers = (() => {
         const shift=duel?duel.push-.29*duel.slideOn+.12*duel.stretch:0;
         const baseX=x-sin(yaw)*plant-trail*s.trailX-home*(leap?.reach||0)*.26+(duel?duel.direction*shift:0)+shock*(bump?.nx||0)*.105;
         const baseZ=z-cos(yaw)*plant-sign*((leap?.extend||0)+.5*spread)-trail*s.trailZ+(duel?duel.sign*duel.push:0)+shock*(bump?.nz||0)*.105;
-        const scale=1.008+(seed%7)*.012+(gk ? .035:0);
+        const scale=cm?1.037*stature:1.008+(seed%7)*.012+(gk ? .035:0);
         const cosY=cos(yaw),sinY=sin(yaw),cosT=cos(tilt),sinT=sin(tilt);
         const right=[cosY*cosT,sinT,-sinY*cosT],front=[sinY,0,cosY];
         const stride=run*(1-.21*s.compact)*(1-max(slide,jump,Math.abs(dive),kick*.92,spread,leap?.reach||0,joined,fall?.brace||0,air?.weight||0));
@@ -373,7 +376,7 @@ const Footballers = (() => {
             }
         }
         const root=hip*scale;
-        const build=physiques[(seed*3+(gk?2:0))%4];
+        const build=physiques[(Math.imul(seed+47,0x52397a1)>>>24)%4];
         const pelvis=.126*stride*cos(beat+.27);
         const twist=stride*.23*style.turn*cos(beat+.35)+.25*feint+(left?-1:1)*(blow?.rotation??(.32*kick))+(duel?.twist||0);
         function joint(u,h,v){
@@ -421,12 +424,14 @@ const Footballers = (() => {
         const nod=air?0:clampv(.13*(drive?.weight||0)+.057*brake-.36*lean+.03*stride*cos(2*beat),-.18,.16);
         const cn=cos(nod),sn=sin(nod);
         const face=(u,h,v)=>{
+            const proportion=1-.32*(stature-1);
+            u*=proportion;v*=proportion;h=.68+(h-.68)*proportion;
             const depth=v*cn+(h-.68)*sn;
             return body(u*cg+depth*sg,.68+(h-.68)*cn-v*sn,.027+depth*cg-u*sg);
         };
         rig.head=face(0,.77,0);
         const headRight=add(face(1,.77,0),rig.head,-1);
-        m.body(face(0,.654,0),face(0,.894,0),faces[seed%4],hue,headRight,p.portrait?18:11);
+        m.body(face(0,.654,0),face(0,.894,0),faces[(variation>>>5)%faces.length],hue,headRight,p.portrait?18:11);
         const cut=(variation>>>7)%hairHeight.length;
         const dye=(variation>>>17)%hair.length;
         const hairColor=hair[dye];
@@ -478,7 +483,7 @@ const Footballers = (() => {
                 m.rod(face(sign*.093,.799,.007),face(sign*.092,.748,.007),.017,hue);
                 m.body(face(sign*.085,cut===0?.803:.783,-.019),face(sign*.084,.842,-.016),temple,hairColor,headRight,7);
             }
-            const bridge=.128+.003*((variation>>>19)%4);
+            const bridge=.126+.003*((variation>>>19)%6);
             m.body(face(0,.79,.11),face(0,.746,bridge),nose,hue,headRight,p.portrait?11:6);
             if(p.portrait){
                 const {lip,shade}=skinDetail[tone];

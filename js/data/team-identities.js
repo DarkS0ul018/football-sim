@@ -1,5 +1,6 @@
 // Эмблема и код флага. Источники указаны в assets/football-identities.md.
 const TEAM_IDENTITIES = {
+    ...(typeof SECOND_IDENTITIES==='undefined'?{}:SECOND_IDENTITIES),
     "Арсенал": ["assets/crests/arsenal-fc.png","gb-eng"],
     "Астон Вилла": ["assets/crests/aston-villa.png","gb-eng"],
     "Борнмут": ["assets/crests/afc-bournemouth.png","gb-eng"],

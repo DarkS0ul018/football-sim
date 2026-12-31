@@ -10,10 +10,10 @@ const WorldCentre=(()=>{
         window.dispatchEvent(new Event('football-save'));
     }
     const team=n=>`<span class="w-team">${crestHtml({name:n},'xs')}<span>${escapeHtml(n)}</span></span>`;
-    const mark=id=>`<span class="w-mark">${homeCompetitionMark(id)}</span>`;
+    const mark=id=>`<span class="w-mark">${homeCompetitionMark(WorldPyramid.parent(id))}</span>`;
     const button=(act,txt,cls='')=>`<button type="button" class="${cls}" data-world="${act}">${txt}</button>`;
     const option=(id,name,selected)=>`<option value="${escapeHtml(String(id))}" ${id==selected?'selected':''}>${escapeHtml(name)}</option>`;
-    const period=(s,n,offset=0)=>new Date(Date.UTC(s.year,6,25+(n-1)*7+offset)).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
+    const period=(s,n,offset=0)=>new Date(WorldPyramid.start(s)+((n-1)*7+offset)*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
     const caption=(s,n)=>'Неделя '+n+' · '+period(s,n);
     const heading=`<div class="w-title"><b>Футбольный мир</b>${button('close','Закрыть ×')}</div>`;
     const hint='Мир сохраняется на устройстве. Для синхронизации закройте мир и откройте «Приложение → Сохранения». Файл мира переносится отдельно через «Штаб».';
@@ -39,7 +39,7 @@ const WorldCentre=(()=>{
             shown=active?[active]:[];tab=archive?'archive':'now';filter='';week=undefined;
             if(!active){
                 dialog.innerHTML=heading+`<div class="w-hero"><small>СЕЗОН 2026/27</small><h2>Одна неделя для всего футбола</h2>
-                    <p>Пять ведущих лиг Европы, РПЛ и Первая лига. Путёвки в еврокубки зависят от итогов сезона. Сборные играют в свои международные окна.</p>
+                    <p>12 дивизионов в шести странах. Начните во второй лиге, добейтесь повышения и поборитесь за место в еврокубках. Сборные играют в свои международные окна.</p>
                     ${button('start','Начать сезон','w-primary')}${button('upload','Загрузить мир')}<input id="w-file" type="file" accept=".json,application/json" hidden></div>
                     <p>В разделе «Штаб» можно возглавить клуб и сборную. Все матчи можно смотреть в эфире или рассчитать сразу. В архиве останутся результаты, голы, передачи и награды каждого сезона.</p><p>${hint}</p>`;
             }else render();
@@ -142,16 +142,21 @@ const WorldCentre=(()=>{
     function destinations(s){
         const out=W.outlook(s);
         if(!out)return '';
-        const domestic=filter==='rpl'||filter==='fnl'||filter==='promotion';
+        const movements=out.changes.filter(x=>!filter||[x.from,x.to].includes(filter)||
+            (filter==='promotion'&&[x.from,x.to].includes('rpl'))||
+            (filter.startsWith('rise-')&&[x.from,x.to].includes(WorldPyramid.parent(filter))));
         const europe=out.europeans.map(({id,clubs})=>{
             const rows=clubs.filter(c=>!filter||id===filter||c.league===filter||s.win[filter]===c.name&&filter.startsWith('cup-'));
             if(!rows.length)return '';
             return '<details class="w-ticket"'+(filter?' open':'')+'><summary>'+W.title(id)+' · '+rows.length+'</summary>'+
                 rows.map(c=>'<div class="w-finish-row">'+team(c.name)+'<small>'+escapeHtml(c.reason)+'</small></div>').join('')+'</details>';
         }).join('');
-        const promotion=!filter||domestic?'<details class="w-ticket" open><summary>Переходы между дивизионами</summary>'+
-            out.changes.map(c=>'<div class="w-finish-row">'+team(c.name)+'<div><b>'+(c.to==='rpl'?'↑ ':'↓ ')+W.title(c.to)+
-                '</b><small>'+c.rank+' место · '+(c.playOff?'через стыки':'напрямую')+'</small></div></div>').join('')+'</details>':'';
+        const reserves=(!filter||['esp','esp2','rise-esp'].includes(filter))?(s.reserveChanges||[]).map(q=>
+            '<div class="w-finish-row">'+team(q.promoted)+'<small>В Сегунду вместо '+escapeHtml(q.reserve)+
+            ' · вылет основной команды</small></div>').join(''):'';
+        const promotion=movements.length?'<details class="w-ticket" open><summary>Переходы между дивизионами</summary>'+
+            movements.map(c=>'<div class="w-finish-row">'+team(c.name)+'<div><b>'+(c.to==='rpl'||c.from.endsWith('2')?'↑ ':'↓ ')+W.title(c.to)+
+                '</b><small>'+c.rank+' место · '+(c.playOff?'через стыки':'напрямую')+'</small></div></div>').join('')+reserves+'</details>':'';
         return europe||promotion?'<section class="w-destinations"><h3>Путёвки на сезон '+W.season(s.year+1)+'</h3>'+europe+promotion+'</section>':'';
     }
     function finishCard(s){
@@ -193,11 +198,12 @@ const WorldCentre=(()=>{
         if(m.x==null)return '';
         const order=[m.extra?'Доп. время':''];
         if(m.first)order.push('Сумма '+(m.first[0]+m.x)+':'+(m.first[1]+m.y));
+        if(m.prefer&&m.x-m.y+(m.carry||0)===0)order.push('Выше в таблице');
         if(m.pens)order.push('Пенальти '+m.pens.join(':'));
         if(m.winner){
             const name=escapeHtml(m.winner);
             const status=r.bronze?'3-е место':
-                r.id==='promotion'?'Место в РПЛ':r.id==='unlStay'?'Место в высшем из двух дивизионов':
+                r.rise&&r.step==='final'?'Место в высшей лиге':r.id==='promotion'?'Место в РПЛ':r.id==='unlStay'?'Место в высшем из двух дивизионов':
                 r.id==='euroQ'?'Выход на Евро':r.id==='inter'&&r.slot===1?'Выход на ЧМ':
                 s.win[r.id]===m.winner&&r.stage==='Финал'?'Победитель турнира':'Дальше проходит';
             order.push(r.progress?name+' '+escapeHtml(r.progress):status+' · '+name);
@@ -228,7 +234,7 @@ const WorldCentre=(()=>{
                 rows('Межконтинентальные стыки',q.contenders));
     }
     function knockoutTable(s){
-        const rounds=s.rounds.filter(r=>r.id===filter&&(r.ko||r.second||r.regional&&r.regGroup==null))
+        const rounds=s.rounds.filter(r=>r.id===filter&&(r.ko||r.second||r.rise||r.regional&&r.regGroup==null))
             .sort((a,b)=>a.week-b.week||P.slot(a)-P.slot(b));
         if(!rounds.length)return '';
         return '<h3>Матчи на вылет</h3>'+rounds.map(r=>'<details class="w-ticket"'+(rounds.length<3||r===rounds.at(-1)?' open':'')+
@@ -265,10 +271,68 @@ const WorldCentre=(()=>{
     function table(rows){
         return `<table><thead><tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>О</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}　${team(r.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}–${r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
     }
+    function division(s,id){
+        const c=WorldPyramid.parent(id);
+        if(!s.nextPools||!WorldPyramid.codes.includes(c)||!s.pools[id])return '';
+        const lower=id!==c,rows=s.tables[id];
+        const math=WorldPyramid.scores(s);
+        const extra=math.slice(0,2).some(q=>q.c===c),base=c==='fra'?3:4;
+        const places=base+(extra?1:0);
+        const rise='rise-'+c;
+        const stages=s.rounds.filter(r=>r.id===rise);
+        const rule={
+            eng:'1–2-е места выходят напрямую. В стыках 5-я команда принимает 8-ю, 6-я — 7-ю. В полуфиналах по два матча, финал на нейтральном поле.',
+            esp:'3–6-е места · по два матча. При равной сумме после дополнительного времени проходит команда выше в таблице. Резервные составы не участвуют.',
+            ita:'3–8-е места · при отрыве от 4-го места на 14 очков и более третья команда выходит напрямую.',
+            ger:'3-е место · два матча против 16-й команды Бундеслиги.',
+            fra:'4-я и 5-я команды играют за встречу с 3-й. Победитель играет два матча с 16-й командой Лиги 1.'
+        };
+        const down=WorldPyramid.cross(c)?2:3;
+        const decided=s.nextPools[c];
+        const info=lower?((c==='eng'?'':'Две прямые путёвки. ')+rule[c]):'ЛЧ · '+base+' мест'+(extra?' + 1 за еврокубковый сезон':'')+
+            '. Вылет · '+down+' места'+(down===2?', 16-е место играет стыки':'')+'.';
+        const ranks=WorldPyramid.ladder(s,c);
+        const straight=WorldPyramid.direct(s,c)?3:2;
+        const path=(n,i)=>{
+            if(lower&&!WorldPyramid.eligible(n))return decided&&!s.nextPools[id].includes(n)?['out','Вылет резерва']:['reserve','Резерв'];
+            if(decided){
+                if(lower&&decided.includes(n))return ['up','Выход ↑'];
+                if(!lower&&!decided.includes(n))return ['out','Вылет ↓'];
+                if(s.nextEurope)for(const cup of W.europe)if(s.nextEurope[cup].includes(n))return ['europe',W.title(cup)];
+            }
+            if(lower){
+                const k=ranks.findIndex(t=>t.name===n);
+                if(k<straight)return ['up','Выход ↑'];
+                if(!decided&&straight===2&&k<({eng:8,esp:6,ita:8,ger:3,fra:5})[c])return ['play','Стыки'];
+            }else{
+                if(!decided&&i>=rows.length-down)return ['out','Вылет ↓'];
+                if(!decided&&down===2&&i===rows.length-3)return ['play','Стыки'];
+                if(!s.nextEurope&&i<places)return ['up',i<base?'ЛЧ':'ЛЧ +1'];
+            }
+            return [];
+        };
+        const spots=lower?'': '<details class="w-ticket"><summary>Рейтинг сезона · два дополнительных места в ЛЧ</summary>'+
+            math.map(({c,score},i)=>'<div class="w-rank">'+mark(c)+escapeHtml(W.title(c))+'<b>'+score.toFixed(3)+(i<2?' · +1':'')+'</b></div>').join('')+
+            '<small>Среди пяти лиг. Очки за матчи и бонусы делятся на число участников от страны. Обладатели кубков и переход мест учитываются в итогах сезона.</small></details>';
+        const list=rows.map((r,i)=>{
+            const [zone,label]=r.p?path(r.name,i):[];
+            return '<tr><td><div class="w-side '+(zone||'')+'"><b>'+(i+1)+'</b><div>'+team(r.name)+(label?'<small>'+label+'</small>':'')+'</div></div></td>'+
+                '<td>'+r.p+'</td><td>'+r.w+'</td><td>'+r.d+'</td><td>'+r.l+'</td><td>'+r.gf+'–'+r.ga+'</td><td><b>'+r.pts+'</b></td></tr>';
+        }).join('');
+        return '<section class="w-block"><div class="w-actions">'+[c,c+'2',...(stages.length?[rise]:[])].map(k=>
+            '<button data-division="'+k+'" class="'+(k===id?'on':'')+'">'+(k===rise?'Стыки':escapeHtml(W.title(k)))+'</button>').join('')+'</div>'+
+            '<p>'+info+'</p>'+spots+'<table class="w-ladder"><thead><tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>О</th></tr></thead><tbody>'+list+'</tbody></table></section>';
+    }
     function tables(s){
         const sections=[];
         const add=(name,rows)=>sections.push(`<section class="w-block"><h3>${escapeHtml(name)}</h3>${table(rows)}</section>`);
-        if(s.tables[filter])add(W.title(filter),s.tables[filter]);
+        const ladder=division(s,filter);
+        if(ladder)sections.push(ladder);
+        else if(s.tables[filter])add(W.title(filter),s.tables[filter]);
+        if(filter.startsWith('rise-')){
+            const c=WorldPyramid.parent(filter);
+            sections.push('<button data-division="'+c+'2">← '+escapeHtml(W.title(c+'2'))+'</button>');
+        }
         const groupList=(g,title)=>g?.forEach((t,i)=>add(title+' · '+(filter==='unl'?divisionLabel(i):String.fromCharCode(65+i)),t));
         groupList(s.groups[filter],W.title(filter));
         s.regionalTables[filter]?.forEach(q=>{
@@ -374,7 +438,7 @@ const WorldCentre=(()=>{
             [m.a,m.b].map(name=>({name,rating:ratingOf(name),emoji:teamEmojiOf(name)})),coach);
         const match=state.matches[0];
         match.roundName=r.stage;
-        match.world={i,j,id:r.id,stage:r.stage,year:active.year,rev:active.revision,ko:!!r.ko,carry:m.carry,first:m.first};
+        match.world={i,j,id:r.id,stage:r.stage,year:active.year,rev:active.revision,ko:!!r.ko,prefer:m.prefer,noExtra:m.noExtra,carry:m.carry,first:m.first};
         P.bind(active,r,match);
         openMatch(match);
     }
@@ -475,6 +539,7 @@ const WorldCentre=(()=>{
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
         task(async()=>{
+            if(el.dataset.division){filter=el.dataset.division;week=undefined;return render();}
             if(el.dataset.weekStep){week=+el.dataset.weekStep;return render();}
             if(el.dataset.week){
                 week=+el.dataset.week;tab='calendar';calendarClub='';return render();

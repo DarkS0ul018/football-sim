@@ -23,7 +23,15 @@ const PLAYER_POSITIONS = {
 const registeredPlayerIndex = new Map();
 const registeredPlayersByName = new Map();
 const EXTRA_EURO_SQUADS = {};
-const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS };
+const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS,
+    ...(typeof SECOND_ROSTERS==='undefined'?{}:SECOND_ROSTERS) };
+if(typeof SECOND_ROSTERS!=='undefined'){
+    for(const club of Object.keys(SECOND_ROSTERS)){
+        if(worldTeams.names.includes(club))continue;
+        worldTeams.names.push(club);
+        worldTeams.emojis.push('⚽');
+    }
+}
 for (const [club, [clubRating, rows]] of Object.entries(REGISTERED_ROSTERS)) {
     const squad = { goalkeepers: [], defenders: [], midfielders: [], forwards: [] };
     const players = new Map();
@@ -55,6 +63,6 @@ function findLegacyRegisteredPlayer(team, name) {
     if (!registeredPlayerIndex.has(club)) return null;
     const year = BIRTH_YEARS[`${club}|${name}`] ?? BIRTH_YEARS[name];
     if (year == null) return null;
-    const matches = registeredPlayersByName.get(name)?.filter(p => Number(p.birthDate.slice(0, 4)) === year);
+    const matches = registeredPlayersByName.get(name)?.filter(p => Number(p.birthDate?.slice(0, 4)) === year);
     return matches?.length === 1 ? matches[0] : null;
 }

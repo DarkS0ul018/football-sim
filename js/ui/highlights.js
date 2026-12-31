@@ -187,7 +187,7 @@ function unpackReplayFrames(data) {
         ball: { ...point(i * stride), height: flight.charCodeAt(i * 2) || 0, bounce: flight.charCodeAt(i * 2 + 1) || 0 },
         midFlight:Number.isInteger(data[4])&&!!(data[4]&(1<<i)),
         players: roster.map(([side, n, gk, gait, look], j) => ({ id: `${side}-${n}`, s: `team${side}`, n, gk: !!gk,
-            look:Number.isInteger(look)&&look>=0&&look<=65535?look:undefined,
+            look:Number.isInteger(look)&&look>=0&&(look<=65535||look>=155*65536&&look<211*65536)?look:undefined,
             gait:Number.isInteger(gait)&&gait>=0&&gait<5?gait:undefined, ...point(i * stride + (j + 1) * 2) }))
     }));
     if(Array.isArray(data[7]))for(const t of data[7].slice(0,length)){

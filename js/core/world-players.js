@@ -232,7 +232,7 @@ const WorldPlayers=(()=>{
             }
             const rank=p=>value(p)-(pos===p.position?-p.priority:pos==='GK'||p.position==='GK'?70:18);
             pool.sort((a,b)=>Number(retained.has(a))-Number(retained.has(b))||rank(b)-rank(a));
-            if(pool.length)xi.push(pool.shift());
+            if(pool.length){const p=pool.shift();p.slot=pos;xi.push(p);}
         }
         const avg=xi.reduce((a,p)=>a+p.rating-(100-p.fitness)*.24,0)/11;
         return {tactic,players,xi,d,power:ratingOf(n)*.53+avg*.47};
@@ -240,12 +240,15 @@ const WorldPlayers=(()=>{
     function rotations(sheet,length){
         const slots=sheet.xi.map(p=>({p,start:0,end:length}));
         const bench=sheet.players.filter(p=>!p.days&&!p.suspended&&!sheet.xi.includes(p));
-        const starters=slots.filter(e=>e.p.position!=='GK').sort((a,b)=>a.p.fitness-b.p.fitness||a.p.rating-b.p.rating);
+        const starters=slots.filter(e=>(e.p.slot||e.p.position)!=='GK').sort((a,b)=>a.p.fitness-b.p.fitness||a.p.rating-b.p.rating);
         let count=0;
         for(const e of starters){
-            const sub=bench.filter(p=>p.position===e.p.position&&p.fitness>68).sort((a,b)=>b.rating-a.rating)[0];
+            const sub=bench.filter(p=>p.position===(e.p.slot||e.p.position)&&p.fitness>68).sort((a,b)=>b.rating-a.rating)[0];
             if(!sub||sub.rating<e.p.rating-14&&e.p.fitness>=85)continue;
             e.end=55+count*6+Math.floor(Math.random()*7);
+            // При замене сохраняется задание на позиции. Персональный
+            // приоритет исполнителя на сменщика не переносится.
+            sub.slot=e.p.slot;sub.order=e.p.order;sub.role=e.p.role;
             slots.push({p:sub,start:e.end,end:length});
             bench.splice(bench.indexOf(sub),1);
             if(++count===5||count>=3&&Math.random()<.36)break;

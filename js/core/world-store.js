@@ -78,6 +78,7 @@ const WorldStore=(()=>{
                 s.nextEurope[id].every(name=>typeof name==='string'&&s.rosters[name])))fail();
             FootballWorld.qualified(s);
         }
+        WorldPyramid.validate(s,fail);
         WorldDevelopment.validate(s,fail);
         WorldClub.validate(s,fail);
         WorldCabinet.validate(s,fail);

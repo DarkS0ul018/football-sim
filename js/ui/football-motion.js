@@ -15,7 +15,12 @@ const FootballMotion=(()=>{
     const profiles=new WeakMap(),looks=new WeakMap();
     // Личность остаётся той же при смене соперника, номера или стороны поля.
     function appearance(p){
-        if(!looks.has(p))looks.set(p,Math.round(hashString('kit:'+ (p.playerId||p.name||p.number))*65535));
+        if(!looks.has(p)){
+            // Младшие 16 бит сохраняют прежнюю внешность в старых повторах.
+            const seed=Math.round(hashString('kit:'+(p.playerId||p.name||p.number))*65535);
+            const cm=typeof PLAYER_HEIGHTS==='undefined'?0:PLAYER_HEIGHTS[p.playerId]||0;
+            looks.set(p,seed+65536*cm);
+        }
         return looks.get(p);
     }
     function gait(player){

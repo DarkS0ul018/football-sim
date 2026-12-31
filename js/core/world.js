@@ -1,16 +1,19 @@
 // Единый календарь. Состояние изолировано от state, карьеры и обычного зала славы.
 const FootballWorld=(()=>{
-    const leagues=[...Object.keys(TOP5_LEAGUES),'rpl','fnl'];
+    const leagues=[...WorldPyramid.codes.flatMap(c=>[c,c+'2']),'rpl','fnl'];
     const europe=['ucl','uel','uecl'];
     const cups={eng:'Кубок Англии',esp:'Кубок Испании',ita:'Кубок Италии',ger:'Кубок Германии',fra:'Кубок Франции',rpl:'Кубок России'};
     const labels={friendlyN:'Товарищеские матчи сборных',rpl:'РПЛ',fnl:'Первая лига',unlStay:'Стыки Лиги наций',promotion:'Стыки за место в РПЛ',superru:'Суперкубок России',
         superuefa:'Суперкубок УЕФА',euro:'Чемпионат Европы',worldcup:'Чемпионат мира',copa:'Кубок Америки',
         unl:'Лига наций',inter:'Межконтинентальные стыки',euroQ:'Отбор на Евро'};
+    for(const c of WorldPyramid.codes){
+        labels[c+'2']=SECOND_LEAGUES[c].title;
+        labels['rise-'+c]='Стыки · '+TOP5_LEAGUES[c].title;
+    }
     const title=id=>labels[id]||TOP5_LEAGUES[id]?.title||EURO_CUPS[id]?.title||
         (id.startsWith('cup-')?cups[id.slice(4)]:'Отбор ЧМ · '+CONFED_NAMES[id]);
     const windows=[7,11,15,34,38,44];
-    const weekends=Array.from({length:43},(_,i)=>i+2).filter(n=>!windows.includes(n));
-    const euroDates=[5,9,13,16,19,21,26,27],knockDates=[29,31,33,35,37,39,41,42,45];
+    const euroDates=[9,12,14,16,19,21,26,27],knockDates=[29,31,33,35,37,39,41,42,45];
     const cupDates=[3,8,18,28,36,43];
     const season=y=>y+'/'+String(y+1).slice(-2);
     const pairs=teams=>teams.filter((_,i)=>!(i%2)).map((a,i)=>[a,teams[2*i+1]]);
@@ -35,13 +38,17 @@ const FootballWorld=(()=>{
     }
     function domestic(prev){
         const pools=Object.fromEntries(Object.entries(TOP5_LEAGUES).map(([k,l])=>[k,l.teams.map(shownNameOf)]));
+        for(const c of WorldPyramid.codes){
+            pools[c]=prev?.nextPools?.[c]?.slice()||pools[c];
+            pools[c+'2']=prev?.nextPools?.[c+'2']?.slice()||SECOND_LEAGUES[c].teams.map(shownNameOf);
+        }
         pools.rpl=prev?.nextRpl||getTeamsData('russia').names.slice();
         pools.fnl=prev?.nextFnl||getTeamsData('fnl').names.slice();
         return pools;
     }
     function tickets(prev){
-        // Первый сезон использует игровые корзины. Далее сохраняем число мест
-        // каждой ассоциации, меняем представителей по итогам внутренних турниров.
+        // Старые миры завершают свой сезон с исходными квотами.
+        if(prev?.nextPools)return WorldPyramid.tickets(prev);
         const fields=Object.fromEntries(europe.map(k=>[k,euroCupParticipants(k,'realistic')]));
         if(!prev)return fields;
         const holders={ucl:[prev.win.ucl,prev.win.uel],uel:[prev.win.uecl],uecl:[]};
@@ -90,8 +97,13 @@ const FootballWorld=(()=>{
         const cups={};
         for(const [id,n] of Object.entries(s.win))if(id.startsWith('cup-'))cups[n]=id;
         const places=new Map();
-        for(const code of Object.keys(TOP5_LEAGUES)){
+        for(const code of Object.keys(s.pools)){
             s.tables[code].forEach((row,i)=>places.set(row.name,{id:code,rank:i+1}));
+        }
+        const eps=new Set();
+        if(s.nextPools)for(const {c} of WorldPyramid.scores(s).slice(0,2)){
+            const member=s.tables[c].slice(c==='fra'?3:4).find(t=>![s.win.ucl,s.win.uel].includes(t.name));
+            if(member)eps.add(member.name);
         }
         const europeans=europe.map(id=>({id,clubs:fields[id].map(name=>{
             const place=places.get(name);
@@ -99,10 +111,11 @@ const FootballWorld=(()=>{
             if(id==='ucl'&&[s.win.ucl,s.win.uel].includes(name))via=title(name===s.win.ucl?'ucl':'uel');
             else if(id==='uel'&&name===s.win.uecl)via=title('uecl');
             else if(id==='uel'&&cups[name])via=title(cups[name]);
-            const reason=via?'Победитель · '+via:place?title(place.id)+' · '+place.rank+' место':'Приглашённый клуб';
+            const reason=via?'Победитель · '+via:id==='ucl'&&eps.has(name)?
+                'Дополнительная путёвка · '+title(place.id)+' · '+place.rank+' место':place?title(place.id)+' · '+place.rank+' место':'Приглашённый клуб';
             return {name,reason,league:place?.id,rank:place?.rank};
         })}));
-        const changes=[];
+        const changes=s.nextPools?WorldPyramid.changes(s):[];
         for(const id of ['rpl','fnl']){
             const target=id==='fnl'?'rpl':'fnl';
             const promoted=target==='rpl'?s.nextRpl:s.nextFnl;
@@ -117,17 +130,13 @@ const FootballWorld=(()=>{
         if(prev&&prev.week!==52)throw Error('Сезон ещё продолжается');
         const s={year:prev?prev.year+1:2026,week:0,revision:0,rounds:[],tables:{},win:{},cups:{},groups:{},regionalTables:{},
             entrants:prev?structuredClone(qualified(prev)):tickets(),routes:structuredClone(prev?.routes||{}),leagueWinners:prev?.leagueWinners||[],
-            divisions:prev?.divisions||UNL_GROUPS.map(g=>g.map(shownNameOf)),rosters:{},pools:domestic(prev)};
+            divisions:prev?.divisions||UNL_GROUPS.map(g=>g.map(shownNameOf)),rosters:{},nextPools:{},pools:domestic(prev)};
         for(const id of leagues){
             const names=s.pools[id];
             s.tables[id]=empty(names);
             const days=roundRobinRounds(shuffle(names),2);
-            const dates=weekends.slice();
-            if(days.length>dates.length)dates.splice(dates.indexOf(24),0,24);
-            days.forEach((f,i)=>{
-                const index=Math.round(i*(dates.length-1)/(days.length-1));
-                schedule(s,id,dates[index],'Тур '+(i+1),f,{league:true,mid:dates[index]===dates[index+1]});
-            });
+            const dates=WorldPyramid.dates(id,days.length,windows);
+            days.forEach((f,i)=>schedule(s,id,dates[i].week,'Тур '+(i+1),f,{league:true,mid:dates[i].mid}));
         }
         for(const id of europe){
             const names=s.entrants[id];
@@ -135,13 +144,15 @@ const FootballWorld=(()=>{
             s.tables[id]=empty(names);
             const teams=names.map(name=>({name,rating:ratingOf(name)}));
             const days=drawEuroLeague(teams,id,prev?'season':'realistic');
-            days.forEach((f,i)=>schedule(s,id,euroDates[i],'Тур '+(i+1),f.map(([a,b])=>[a.name,b.name]),{league:true,mid:true}));
+            const dates=id==='uecl'?[12,14,16,19,21,22]:euroDates;
+            days.forEach((f,i)=>schedule(s,id,dates[i],'Тур '+(i+1),f.map(([a,b])=>[a.name,b.name]),{league:true,mid:true}));
         }
         for(const k of Object.keys(cups)){
             const names=shuffle(s.pools[k]);
             const id='cup-'+k;
             // Первые матчи Кубка России играют только команды Первой лиги.
-            const pool=k==='rpl'?[...shuffle(s.pools.fnl),...names]:names;
+            const lower=k==='rpl'?s.pools.fnl:s.pools[k+'2'].filter(WorldPyramid.eligible);
+            const pool=[...shuffle(lower),...names];
             const size=2**Math.floor(Math.log2(pool.length));
             const n=(pool.length-size)*2;
             s.cups[id]=pool.slice(n);
@@ -166,12 +177,21 @@ const FootballWorld=(()=>{
         prepare(s);
         return s;
     }
+    const contribution={
+        GK:[0,0],CB:[.61,.46],LB:[.78,1.38],RB:[.78,1.38],FB:[.78,1.38],
+        DM:[.51,.73],CM:[.89,1.09],AM:[1.32,1.42],LM:[1.1,1.25],RM:[1.1,1.25],
+        LW:[1,1.4],RW:[1,1.4],W:[1,1.4],SS:[1.1,1.1],CF:[1.16,.85]
+    };
     function choose(list,key){
         const weight=p=>{
             const goal=key==='goal',focus=goal?p.focusGoal:p.focusAssist;
             const order=p.order=== (goal?'finish':'create')?1.55:p.order==='cover'?.48:p.order==='take'?1.08:1;
             const role=p.role?(ROLE_FX[goal?'open':'assist'][p.role]||1):1;
-            return Math.exp((p.rating-80)/8)*(goal?{FWD:6,MID:3,DEF:1}:{FWD:3,MID:5,DEF:2})[p.slot||p.position]*order*role*(focus?1.8:1);
+            const position=p.slot||p.position;
+            const profile=position===p.position?contribution[p.detail]?.[goal?0:1]??1:.85;
+            const freshness=clamp(.65+(p.fitness??100)*.0035,.65,1);
+            return Math.exp((p.rating-80)/8)*profile*freshness*
+                (goal?{FWD:6,MID:3,DEF:1}:{FWD:3,MID:5,DEF:2})[position]*order*role*(focus?1.8:1);
         };
         let r=Math.random()*list.reduce((v,p)=>v+weight(p),0);
         return list.find(p=>(r-=weight(p))<=0)||list.at(-1);
@@ -191,7 +211,7 @@ const FootballWorld=(()=>{
         m.x=live?.x??poisson(chance(0));
         m.y=live?.y??poisson(chance(1));
         if(live?.extra)m.extra=true;
-        if(!live&&r.ko&&m.x-m.y+(m.carry||0)===0&&(r.id!=='copa'||r.stage==='Финал')){
+        if(!live&&r.ko&&!m.noExtra&&m.x-m.y+(m.carry||0)===0&&(r.id!=='copa'||r.stage==='Финал')){
             m.extra=true;
             m.regular=[m.x,m.y];
             m.x+=poisson(chance(0)/3);m.y+=poisson(chance(1)/3);
@@ -221,13 +241,14 @@ const FootballWorld=(()=>{
         if(r.group!=null)credit(s.groups[r.id][r.group],m);
         if(r.ko){
             const result=m.x-m.y+(m.carry||0);
-            if(!result&&live?.pens)m.pens=live.pens;
+            if(!result&&m.prefer)m.winner=m.prefer;
+            else if(!result&&live?.pens)m.pens=live.pens;
             else if(!result){
                 let a=0,b=0;
                 for(let i=0;i<5||a===b;i++){a+=Number(Math.random()<.76);b+=Number(Math.random()<.76);}
                 m.pens=[a,b];
             }
-            m.winner=(result||m.pens[0]-m.pens[1])>0?m.a:m.b;
+            if(result||!m.prefer)m.winner=(result||m.pens[0]-m.pens[1])>0?m.a:m.b;
         }
         WorldCoach.result(s,r,m);
         WorldClub.result(s,r,m);
@@ -260,14 +281,14 @@ const FootballWorld=(()=>{
             s.nextFnl=[...s.pools.fnl,...s.pools.rpl].filter(n=>!s.nextRpl.includes(n));
         }else if(id==='euroQ'){
             finals(s,'euro',[...s.groups.euroQ.flatMap(g=>g.slice(0,2).map(t=>t.name)),...won]);
-        }else if(won.length===1)s.win[id]=won[0];
+        }else if(won.length===1&&!s.cups[id]?.length)s.win[id]=won[0];
         else if(id.startsWith('cup-')){
             const pool=shuffle([...won,...s.cups[id]]);
             s.cups[id]=[];
             knock(s,id,cupDates[cupDates.indexOf(week)+1],pool,{mid:true});
         }else if(europe.includes(id)){
             const i=knockDates.indexOf(week)+1;
-            if(won.length===2)knock(s,id,knockDates[i],won);
+            if(won.length===2)knock(s,id,s.nextPools?43:knockDates[i],won);
             else{
                 const top=s.tables[id];
                 const f=week===knockDates[1]?[0,1].flatMap(h=>EURO_PATH_BANDS.map(b=>[won[b*2+h],top[6-2*b+h].name])):pairs(won);
@@ -411,6 +432,7 @@ const FootballWorld=(()=>{
             for(const m of r.fixtures)play(s,r,m);
             if(r.league)sortRows(s.tables[r.id]);
             if(r.group!=null)sortRows(s.groups[r.id][r.group]);
+            if(r.rise){WorldPyramid.finish(s,r,schedule);continue;}
             if(r.second)second(s,r);
             if(r.id==='unlStay'&&r.ko)promotions(s,r);
             else if(r.id==='unl'&&r.ko&&week===38)knock(s,'unl',46,winners(r));
@@ -434,8 +456,9 @@ const FootballWorld=(()=>{
             schedule(s,'euroQ',44,'Стыковые матчи',seededPairs(leaders(s.groups.euroQ,2).slice(0,8)),{ko:true});
             finals(s,'copa',copaParticipants({}));
         }
+        if(s.nextPools)WorldPyramid.open(s,week,schedule);
         if(week===43){
-            for(const id of leagues){
+            for(const id of Object.keys(s.pools)){
                 s.win[id]=s.tables[id][0].name;
                 WorldCoach.trophy(s,s.win[id],id);
             }

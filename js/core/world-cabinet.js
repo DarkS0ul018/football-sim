@@ -3,7 +3,7 @@
 const WorldCabinet=(()=>{
     const P=WorldPlayers,C=WorldCoach,L=WorldClub;
     const dayMs=86400000;
-    const start=s=>Date.UTC(s.year,6,25);
+    const start=s=>WorldPyramid.start(s);
     const date=(s,day)=>new Date(start(s)+day*dayMs);
     const now=s=>Math.min(363,s.week*7+3*s.phase);
     const dayOf=(r)=>7*(r.week-1)+P.slot(r)*3;

@@ -13,6 +13,8 @@ const WorldCoach=(()=>{
             const a=s.staff;
             a.history=[];a.closedJobs=[];a.talks={};a.rejected={};a.limits={};a.annual=0;
             if(old){
+                if(s.coach.club&&!P.clubs(s).includes(s.coach.club))
+                    leave(s,'club','Клуб выбыл из доступных дивизионов',false);
                 for(const role of roles){
                     const j=a.jobs[role];
                     if(!j)continue;
@@ -39,7 +41,7 @@ const WorldCoach=(()=>{
         const seed=field.indexOf(n)+1;
         const rank=id?(seed<=2?2:seed<=5?Math.min(6,field.length):Math.min(field.length-2,seed+2)):0;
         const target=id?clamp(2.26-(rank-1)*1.48/field.length,.9,2.25):clamp(1.34+(ratingOf(n)-76)*.046,.85,2.15);
-        const cup=role==='club'?(id?'cup-'+(id==='fnl'?'rpl':id):Object.keys(s.entrants).find(k=>s.entrants[k].includes(n))):null;
+        const cup=role==='club'?(id?'cup-'+(id==='fnl'?'rpl':WorldPyramid.parent(id)):Object.keys(s.entrants).find(k=>s.entrants[k].includes(n))):null;
         const cupTarget=cup?(id?seed<=3?4:seed<=9?8:16:ratingOf(n)>=82?8:24):0;
         return {id,rank,target:currency(target),cup,cupTarget};
     }
@@ -187,7 +189,7 @@ const WorldCoach=(()=>{
                 // Отбор может состоять всего из двух пар, но это не полуфинал.
                 let best=r.fixtures.length*(advanced?1:2);
                 if(r.stage==='Отбор'){
-                    const total=r.id==='cup-rpl'?s.pools.rpl.length+s.pools.fnl.length:s.pools[r.id.slice(4)].length;
+                    const total=r.id==='cup-rpl'?s.pools.rpl.length+s.pools.fnl.length:s.pools[r.id.slice(4)].length+(s.pools[r.id.slice(4)+'2']?.filter(WorldPyramid.eligible).length||0);
                     best=2**Math.floor(Math.log2(total))*(advanced?1:2);
                 }
                 if(r.stage.startsWith('Стыковой раунд'))best=advanced?16:24;

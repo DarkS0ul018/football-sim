@@ -55,7 +55,7 @@ const WorldClub=(()=>{
     };
     function youthName(s,n,id,occupied,i){
         const league=Object.keys(s.pools).find(k=>s.pools[k].includes(n));
-        const pool=names[league==='fnl'?'rpl':league];
+        const pool=names[league==='fnl'?'rpl':league&&WorldPyramid.parent(league)];
         if(!pool)return P.academy(s,n,occupied,'MID',120+i).name;
         const [first,last]=pool.map(v=>v.split(' '));
         let j=0,name;
@@ -266,7 +266,7 @@ const WorldClub=(()=>{
                 const table=Object.keys(s.pools).find(k=>s.pools[k].includes(n));
                 if(table){
                     const t=s.tables[table],place=t.findIndex(q=>q.name===n)+1;
-                    post(s,n,'Призовые',(table==='fnl'?.6:table==='rpl'?3:8)*(t.length+1-place)/t.length,'Место в лиге · '+place,w);
+                    post(s,n,'Призовые',(table==='fnl'?.6:table==='rpl'?3:table.endsWith('2')?1.5:8)*(t.length+1-place)/t.length,'Место в лиге · '+place,w);
                 }
             }
             if(w<=46)for(const kid of b.kids){

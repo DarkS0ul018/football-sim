@@ -38,6 +38,23 @@ body:has(#world-dialog[open]) {overflow:hidden}
 .w-team {min-width:0;gap:6px;overflow-wrap:anywhere;display:inline-flex;vertical-align:middle}
 .w-team .crest {flex:none}
 .w-block {margin-bottom:20px}
+.w-side,.w-rank {display:flex;align-items:center;gap:7px}
+.w-side {border-inline-start:3px solid transparent;padding-inline-start:6px;min-height:32px}
+.w-side>b {font-variant-numeric:tabular-nums;min-width:2ch}
+.w-side.up {border-color:#19b987}
+.w-side.europe {border-color:#539bea}
+#world-dialog .w-ladder td .crest {display:inline-flex;box-sizing:border-box;width:23px;height:23px;padding:2px;border-radius:6px;background:#f4f7ff}
+.w-side.play {border-color:#e89b32}
+.w-side.out {border-color:#e55c66}
+.w-side small {display:block;font-weight:600;line-height:1.2;color:var(--text-2)}
+.w-rank {padding:8px 0;border-top:1px solid var(--line)}
+.w-rank b {margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:480px){
+ #world-dialog .w-ladder :is(th,td) {padding:6px 2px;font-size:.78rem}
+ .w-ladder .w-side {gap:4px;padding-inline-start:3px}
+ .w-side .w-team {gap:3px}
+ .w-side small {font-size:.72rem}
+}
 .w-fixture,.w-row {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;border-top:1px solid var(--line);min-height:50px;padding:6px 0;font-variant-numeric:tabular-nums}
 .w-fixture>:last-child {flex-direction:row-reverse;text-align:right}
 .w-fixture b {letter-spacing:.05em}

@@ -32,6 +32,13 @@ function internationalRating(base, line, caps, goals) {
         }
         playerLinks.set(club,ids);
     }
+    // Ссылка по точному имени и дате только при единственном совпадении в новой лиге.
+    const extra = new Map();
+    if(typeof SECOND_ROSTERS!=='undefined')for(const [,rows] of Object.values(SECOND_ROSTERS))
+        for(const [id,name,dob] of rows)if(dob){
+            const key=name+'|'+dob;
+            extra.set(key,extra.has(key)?null:id);
+        }
     function register(team, rows, base, national) {
         const players = new Map(), ids = new Map();
         const squad = {goalkeepers:[], defenders:[], midfielders:[], forwards:[]};
@@ -41,7 +48,7 @@ function internationalRating(base, line, caps, goals) {
             // В клубной записи после имени идут номер, рейтинг и дата рождения.
             const [birthDate,number,clubId,role,caps,goals,assessment] = national
                 ? row.slice(2) : [row[4],row[2]];
-            const id = national ? clubId : birthDate ? 'ext:'+name+':'+birthDate : null;
+            const id = national ? clubId ?? extra.get(name+'|'+birthDate) ?? null : birthDate ? 'ext:'+name+':'+birthDate : null;
             const link = id && source.get(id);
             if (id) ids.set(name,id);
             const clubRole = link && PLAYER_POSITIONS[link.position][0] === key ? link.position : null;

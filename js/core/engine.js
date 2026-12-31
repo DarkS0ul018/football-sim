@@ -39,6 +39,7 @@ function baseAge(teamName, playerName) {
     // Для реальной заявки сборной без даты возраст неизвестен. Не включаем
     // игрока в возрастные награды на основании случайно назначенного числа.
     if (typeof INTERNATIONAL_ROSTERS !== 'undefined' && INTERNATIONAL_ROSTERS[teamName]) return real;
+    if(typeof SECOND_ROSTERS!=='undefined'&&SECOND_ROSTERS[registeredClubKey(teamName)])return real;
     return real ?? 20 + Math.floor(hashString('age:' + teamName + playerName) * 12);
 }
 
@@ -602,7 +603,7 @@ class MatchSimulation {
         this.events = [];
         this.newEvents = []; // события текущей минуты (есть и до первого шага — для смены тактики в паузе)
         // Доп. время возможно только в решающей игре плей-офф
-        this.allowExtraTime = match.world ? match.world.ko && (match.world.id!=='copa'||match.world.stage==='Финал')
+        this.allowExtraTime = match.world ? match.world.ko && !match.world.noExtra && (match.world.id!=='copa'||match.world.stage==='Финал')
             : match.stage === 'playoff' && (match.legs === 1 || leg === 2)
             && !(state.settings.teamType === 'copa' && !state.settings.stageOnly && !match.isFinal);
         this.stats = {
@@ -1844,23 +1845,30 @@ class MatchSimulation {
         for(const p of field){
             if(p.number===from.n||p.number===to.n||p.position==='GK')continue;
             const info=read.players.get(p);
-            if(!info||info.gap<2.1)continue;
+            if(!info)continue;
             const start=goalSide===1?p.x:100-p.x;
             if(this.beyondLine(start,to.r,read.limit??96))continue;
             const r=clamp(start+(p.vx||0)*lead*goalSide,2,97);
             const y=clamp(p.y+(p.vy||0)*lead/.66,3,97);
             const dx=r-to.r,dy=(y-to.y)*.66,d2=dx*dx+dy*dy;
             if(dx< -5||d2<36||d2>625)continue;
-            let gap=5;
+            // Прогноз к моменту второго паса. Учитываем движение опекуна
+            // поперёк линии передачи и свободное место при приёме мяча.
+            const flight=Math.sqrt(d2)/17;
+            let gap=5,room=7;
             for(const q of block.values()){
-                const u=q.r+(q.vr||0)*lead-to.r,v=(q.y-to.y)*.66+(q.vy||0)*lead;
-                const t=clamp((dx*u+dy*v)/d2,.08,1);
-                const space=(u-dx*t)**2+(v-dy*t)**2;
+                const vx=q.vr||0,vy=q.vy||0;
+                const u=q.r+vx*lead-to.r,v=(q.y-to.y)*.66+vy*lead;
+                const ex=dx-vx*flight*.58,ey=dy-vy*flight*.58;
+                const t=clamp((ex*u+ey*v)/Math.max(1,ex*ex+ey*ey),.08,1);
+                const space=(u-ex*t)**2+(v-ey*t)**2;
+                const near=(u-ex)**2+(v-ey)**2;
+                if(near<room*room)room=Math.sqrt(near);
                 if(space<gap*gap)gap=Math.sqrt(space);
                 if(gap<1.6)break;
             }
-            if(gap<1.6)continue;
-            const score=gap+clamp(dx*.16,-.6,2.1)-Math.abs(y-50)*.025;
+            if(gap<1.6||room<2.1||info.gap<2.1&&room<3)continue;
+            const score=gap+clamp((room-3)*.33,-.4,1)+clamp(dx*.16,-.6,2.1)-Math.abs(y-50)*.025;
             if(!best||score>best.score)best={n:p.number,r,y,score};
         }
         return best;
@@ -4130,12 +4138,14 @@ class MatchSimulation {
 // ----- Результат, победитель -----
 function needsShootout(m) {
     const agg = m.aggregateScore;
-    if(m.world)return m.world.ko&&agg.t1+(m.world.carry||0)===agg.t2;
+    if(m.world)return m.world.ko&&!m.world.prefer&&agg.t1+(m.world.carry||0)===agg.t2;
     return m.stage === 'playoff' && agg.t1 === agg.t2;
 }
 
 function winnerByScore(m) {
     const agg = m.aggregateScore;
+    if(m.world?.prefer&&agg.t1+(m.world.carry||0)===agg.t2)
+        return m.world.prefer===m.team1.name?m.team1:m.team2;
     if(m.world?.carry){
         const margin=agg.t1-agg.t2+m.world.carry;
         return margin>0?m.team1:margin<0?m.team2:null;

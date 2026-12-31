@@ -28,6 +28,9 @@ Object.assign(CLUB_COUNTRY, {
     'Реал Сосьедад': 'ESP', 'Болонья': 'ITA', 'Штутгарт': 'GER', 'Фрайбург': 'GER',
     'Лилль': 'FRA', 'Лион': 'FRA'
 });
+if(typeof SECOND_LEAGUES!=='undefined')for(const [code,league] of Object.entries(SECOND_LEAGUES))
+    for(const name of league.teams)CLUB_COUNTRY[name]=code.toUpperCase();
+if(typeof SECOND_LEAGUES!=='undefined')for(const name of ['Мирандес','Уэска'])CLUB_COUNTRY[name]='ESP';
 const countryOf = name => CLUB_COUNTRY[name] || (russianTeams.names.includes(name) ? 'RUS' : 'X:' + name); // своя команда — «отдельная страна»
 
 // Участники лиг сезона 2026/27. Заявки — в top5-rosters.js, проверка — в tools/check-data.html.
@@ -70,7 +73,7 @@ function euroSlotCycle(size) {
 
 // Каждый элемент — один тур, пары записаны в порядке «хозяин, гость».
 // Места в корзинах заполняются клубами уже после построения календаря.
-function euroLeagueTemplate(conference, strict = false) {
+function euroLeagueTemplate(conference, strict = false, expanded = false) {
     if (conference) {
         const rounds = roundRobinRounds([1, 2, 3, 4, 5, 6]);
         const days = rounds.map(pairs => pairs.flatMap(([first, second]) => {
@@ -98,7 +101,7 @@ function euroLeagueTemplate(conference, strict = false) {
     // Две соседние корзины делят четыре тура. Внутренние циклы из девяти
     // клубов занимают три тура, оставшиеся места заполняют встречи между корзинами.
     for (const [a, b] of [[0, 1], [2, 3]]) {
-        const cycle = strict ? euroSlotCycle(9) : null;
+        const cycle = strict&&!expanded ? euroSlotCycle(9) : null;
         for (let lane = 0; lane < 8; lane++) {
             days[lane % 2].push([slot(a, lane), slot(a, lane + 1)], [slot(b, lane), slot(b, lane + 1)]);
         }
@@ -112,12 +115,16 @@ function euroLeagueTemplate(conference, strict = false) {
     }
     [[[0, 2], [1, 3]], [[0, 3], [1, 2]]].forEach((potPairs, i) => {
         for (const [a, b] of potPairs) {
-            const lanes = strict ? uclShuffle(Array.from({ length: 9 }, (_, j) => j)) : null;
-            const cycle = strict ? euroSlotCycle(9) : null;
+            // Развёртка для семи клубов одной ассоциации. Места 0,2,12,14,18,20,30
+            // не соседствуют, каждое другое место встречает не более двух из них.
+            const shift=expanded?(a===0?4:2):0;
+            const delta=expanded?(a===1&&b===3?6:8):2+i;
+            const lanes = strict&&!expanded ? uclShuffle(Array.from({ length: 9 }, (_, j) => j)) : null;
+            const cycle = strict&&!expanded ? euroSlotCycle(9) : null;
             for (let lane = 0; lane < 9; lane++) {
-                const other = lanes ? lanes[lane] : lane;
+                const other = lanes ? lanes[lane] : (lane+shift)%9;
                 days[4 + i * 2].push([slot(a, lane), slot(b, other)]);
-                days[5 + i * 2].push([slot(b, other), slot(a, cycle ? cycle[lane] : (lane + 2 + i) % 9)]);
+                days[5 + i * 2].push([slot(b, other), slot(a, cycle ? cycle[lane] : (lane + delta) % 9)]);
             }
         }
     });
@@ -146,7 +153,7 @@ function euroDrawPots(teams, euroCup, draw = 'classic') {
 
 // Заполняем позиции по ассоциациям. Для каждой ассоциации запрещены рёбра
 // между её клубами и три её клуба среди соседей любой позиции календаря.
-function assignEuroLeagueSlots(pots, opponents) {
+function assignEuroLeagueSlots(pots, opponents, expanded=false) {
     const potSize = pots[0].length;
     const slots = pots.map((pot, i) => pot.map((_, j) => i * potSize + j));
     const associations = new Map();
@@ -170,6 +177,7 @@ function assignEuroLeagueSlots(pots, opponents) {
         const forbidden = blocked.get(code);
         const picks = byPot.flatMap((teams, pot) => uclShuffle(teams).map(team => ({ team, pot })));
         const options = slots.map(uclShuffle);
+        if(expanded&&picks.length===7)options[0]=[0,2,12,14,18,20,30];
         const selected = new Set();
         const adjacentCount = new Uint8Array(UCL_TEAMS);
         function place(i, start) {
@@ -218,12 +226,18 @@ function drawEuroLeague(teams, euroCup = 'ucl', drawMode = 'classic') {
         return opponents;
     };
     if (strict) {
+        const counts=new Map();
+        for(const t of teams){
+            const code=euroAssociation(t.name,'realistic');
+            counts.set(code,(counts.get(code)||0)+1);
+        }
+        const expanded=drawMode==='season'&&!conference&&Math.max(...counts.values())===7;
         for (let attempt = 0; attempt < 16; attempt++) {
-            const template = euroLeagueTemplate(conference, true);
+            const template = euroLeagueTemplate(conference,true,expanded);
             // Составы следующего сезона меняются. При невозможной разбивке
             // по рейтингу перераспределяем посев, сохраняя запреты на пары.
-            const seed=drawMode==='season'&&attempt>=2?[teams]:pots;
-            const draw = assignEuroLeagueSlots(seed, opponentsOf(template));
+            const seed=drawMode==='season'&&(expanded||attempt>=2)?[teams]:pots;
+            const draw = assignEuroLeagueSlots(seed,opponentsOf(template),expanded);
             if (draw) return template.map(day => day.map(([a, b]) => [draw[a], draw[b]]));
         }
         throw new TournamentFormatError('Жеребьёвка не нашла календарь с ограничениями по ассоциациям. Запустите её ещё раз.');

@@ -114,7 +114,7 @@ function broadcast(s,r,m){
         simMode:'realistic',neutral:!!r.neutral,groupLegs:1,playoffLegs:1},
         [m.a,m.b].map(name=>({name,rating:ratingOf(name),emoji:''})),m.a);
     const match=state.matches[0];
-    match.world={ko:!!r.ko,id:r.id,stage:r.stage,carry:m.carry};
+    match.world={ko:!!r.ko,id:r.id,stage:r.stage,carry:m.carry,prefer:m.prefer,noExtra:m.noExtra};
     WorldPlayers.bind(s,r,match);
     const sim=new MatchSimulation(match,1);
     sim.runToEnd();
