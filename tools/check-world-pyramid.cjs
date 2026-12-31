@@ -8,6 +8,11 @@ applyCustomData();
 let seed=764;
 Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 const W=FootballWorld,D=WorldPyramid,P=WorldPlayers;
+const report=validateGameData();
+assert.equal(report.summary.leaguesPassed,12);
+assert.equal(report.summary.errors+report.summary.warnings+report.summary.leagueErrors+report.summary.euroErrors,0);
+assert.ok(validateTeamData('Нет формы',SQUADS.world['Мидлсбро'],71,'⚽').warnings.length>0);
+console.log('PASS club names, ratings, shirts and crests',report.summary);
 const s=W.create();
 const people=new Set();
 for(const n of P.clubs(s))for(const p of s.rosters[n]){
