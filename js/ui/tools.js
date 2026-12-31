@@ -17,15 +17,13 @@ function renderQuickActions() {
 
 async function onQuickAction(id) {
     if (id === 'calendar') { openCalendar(); return; }
-    if (id === 'round') { const md = getCurrentMatchday(); autoSimulateAllRemainingMatches(m => m.matchday === md); renderDashboard(); return; }
-    if (id === 'stage') { autoSimulateAllRemainingMatches(); renderDashboard(); return; }
+    if (id === 'round') { const md = getCurrentMatchday(); return playOnScreen(m=>m.matchday===md); }
+    if (id === 'stage') { return playOnScreen(); }
     if (id === 'all') {
         const mine = hasHumans() && !state.userTeamEliminated;
         const ok = await askConfirm(mine ? 'Досчитать весь турнир? Ваши матчи тоже сыграются автоматически.' : 'Досчитать все оставшиеся матчи до итогов турнира?', { ok: 'Досчитать' });
         if (!ok) return;
-        const champion = autoFinishTournament();
-        if (champion) showResults(champion);
-        else renderDashboard();
+        return finishOnScreen();
     }
 }
 

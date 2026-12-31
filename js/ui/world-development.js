@@ -102,10 +102,10 @@ function WorldTraining({current,option,pos,nav,updateTeam,notice}){
         const {dev,id,row,source,dest}=el.dataset;
         const s=current(),n=s.coach.club;
         if(!n)return;
-        if(dev==='promise'&&!confirm('Обещание будет действовать четыре доступных матча. При нарушении футболист попросит трансфер. Дать слово?'))return;
+        if(dev==='promise'&&!await askConfirm('Обещание будет действовать четыре доступных матча. При нарушении футболист попросит трансфер. Дать слово?'))return;
         if(dev==='loan'){
             const l=D.loanTerms(s,source,dest,s.rosters[source]?.find(p=>p.id===id));
-            if(!l||!confirm(l.name+' · '+source+' → '+dest+'\nАренда до лета '+(s.year+1)+' · '+D.roles[l.role]+'\n'+dest+' платит '+offerText(l)+'\n'+source+' продолжит платить '+l.retained+' тыс. €/нед.\nПодписать соглашение без права досрочного отзыва?'))return;
+            if(!l||!await askConfirm(l.name+' · '+source+' → '+dest+'\nАренда до лета '+(s.year+1)+' · '+D.roles[l.role]+'\n'+dest+' платит '+offerText(l)+'\n'+source+' продолжит платить '+l.retained+' тыс. €/нед.\nПодписать соглашение без права досрочного отзыва?'))return;
         }
         const focus=$('wo-focus'+row)?.value,mentor=$('wo-mentor'+row)?.value||'';
         await updateTeam(copy=>{

@@ -267,8 +267,8 @@ public final class GameActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        game.evaluateJavascript("(function(){const d=document.querySelector('dialog[open]');"
-            + "if(d){if(d.id==='entry-screen')return false;d.close();return true;}"
+        game.evaluateJavascript("(function(){const d=document.querySelector('dialog.game-panel[open]')||Array.from(document.querySelectorAll('dialog[open]')).pop();"
+            + "if(d){if(d.classList.contains('game-wait')||d.hasAttribute('aria-busy'))return true;if(d.id==='entry-screen')return false;d.close();return true;}"
             + "if(history.state?.overlay){history.back();return true;}"
             + "if(typeof isFieldFullscreen==='function'&&isFieldFullscreen()){exitFieldFullscreen();return true;}"
             + "const b=document.querySelector('.screen.active .btn-back:not(:disabled)');"

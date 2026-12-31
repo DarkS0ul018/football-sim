@@ -157,3 +157,35 @@ for(let i=0;i<24;i++){
 }
 assert.ok(Object.values(runs).every(n=>n>0),JSON.stringify(runs));
 console.log('PASS coordinated movement in 24 matches',runs);
+
+for(const side of ['team1','team2']){
+    const sim=fixture(11),other=otherSide(side);
+    const team=sim.sides[side].onPitch,foes=sim.sides[other].onPitch;
+    const [wing,mid,runner]=team.filter(p=>p.position!=='GK');
+    const [stopper,back]=foes.filter(p=>p.position==='DEF');
+    const move=(p,r,y)=>Object.assign(p,{x:abs(side,r),y,vx:0,vy:0});
+    team.forEach(p=>move(p,35,50));
+    foes.forEach(p=>move(p,60,55));
+    move(sim.goalkeeper(other),97,50);
+    move(stopper,84,17);move(back,91,57);
+    move(wing,82,17);move(runner,89,55);
+    sim.readField(wing,side,wing);
+    const read=sim.fieldRead;
+    assert.equal(read.farPost,back);
+    assert.equal(read.players.get(back).mark,runner);
+    assert.notEqual(read.press,back);
+    near(read.limit,90.4);
+    move(wing,44,32);move(mid,54,50);move(runner,70,50);
+    sim.readField(wing,side,wing);
+    assert.equal(sim.fieldRead.farPost,undefined);
+    const lane=q=>sim.nextLane(side,{n:wing.number},{n:mid.number,r:side==='team1'?mid.x:100-mid.x,y:50},team,new Map([[stopper,q]]),1);
+    assert.equal(lane({r:62,y:60}).n,runner.number);
+    assert.equal(lane({r:62,y:53,vy:-6}),null,'moving defender intercepts next pass');
+    move(mid,70,50);move(runner,89,50);
+    sim.readField(wing,side,wing);
+    assert.equal(lane({r:62,y:60}).n,runner.number);
+    move(runner,93,50);
+    sim.readField(wing,side,wing);
+    assert.equal(lane({r:62,y:60}),null);
+}
+console.log('PASS far post assignment, support limit and moving defenders on both sides');

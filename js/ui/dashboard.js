@@ -20,7 +20,7 @@ function renderDashboard() {
     markNewsSeen();
     // Карьера: если у команды игрока нет матчей в этом этапе — досчитываем остальные автоматически
     if (hasHumans() && !state.matches.some(m => !m.isFinished && isUserMatch(m))) {
-        autoSimulateAllRemainingMatches();
+        if(state.matches.some(m=>!m.isFinished))return playOnScreen();
     }
     saveGame();
 
@@ -279,7 +279,7 @@ function renderBracket() {
         const auto = document.createElement('button');
         auto.className = 'btn-secondary bracket-auto';
         auto.innerHTML = `🤖 Сыграть «${cur ? cur.round : 'раунд'}» автоматически <small class="muted">(${pending.length})</small>`;
-        auto.onclick = () => { autoSimulateAllRemainingMatches(); renderDashboard(); };
+        auto.onclick = () => playOnScreen();
         container.parentElement.insertBefore(auto, container);
     }
 
@@ -425,7 +425,7 @@ function renderMatchesList(isPlayoff) {
         auto.className = 'btn-secondary';
         auto.style.marginBottom = '10px';
         auto.innerHTML = `🤖 Сыграть тур ${current} автоматически`;
-        auto.onclick = () => { autoSimulateAllRemainingMatches(m => m.matchday === current); renderDashboard(); animateSection($("content-area")); animateSection($("dashboard-matchday")); };
+        auto.onclick = () => playOnScreen(m=>m.matchday===current);
         list.appendChild(auto);
     }
     if (state.cup) list.insertAdjacentHTML('beforeend', cupPanelHtml());

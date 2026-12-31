@@ -315,6 +315,8 @@ function openMatchReplay(clips, { report = null, match = state.activeMatch, stan
                 <button type="button" data-angle="director" aria-pressed="false" hidden title="Автоматическая смена камер">Кино</button>
                 <button type="button" data-angle="tv" aria-pressed="false" hidden>ТВ</button>
                 <button type="button" data-angle="player" aria-pressed="false" hidden>Игрок</button>
+                <button type="button" data-angle="touchline" aria-pressed="false" hidden>Бровка</button>
+                <button type="button" data-angle="cable" aria-pressed="false" hidden>Над полем</button>
                 <button type="button" data-angle="top" aria-pressed="true">Сверху</button>
                 <button type="button" data-angle="behind" aria-pressed="false">Из-за ворот</button>
             </div>
@@ -431,8 +433,8 @@ function showReplayClip(index) {
 }
 
 function renderReplayAngle(run) {
-    if(!Telecast.available&&['director','tv','player'].includes(run.angle))run.angle='top';
-    for(const angle of ['director','tv','player'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
+    if(!Telecast.available&&['director','tv','player','touchline','cable'].includes(run.angle))run.angle='top';
+    for(const angle of ['director','tv','player','touchline','cable'])run.overlay.querySelector('[data-angle="'+angle+'"]').hidden=!Telecast.available;
     run.overlay.dataset.angle = run.angle;
     run.overlay.querySelectorAll('button[data-angle]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.angle === run.angle)));
     const right=(run.clip.side==='team1')===(run.ends>0);

@@ -1099,8 +1099,25 @@ class MatchSimulation {
                 free.splice(free.indexOf(cover),1);
             }
         }
+        // При атаке с фланга дальний защитник держит штангу. Он
+        // смещается к набегающему, но не уходит за ним обратно к бровке.
+        const depth=dir===1?x:100-x;
+        if(depth>69 && Math.abs(y-50)>19 && free.length>1){
+            const far=y<50?1:-1;
+            const post={x:dir===1?91:9,y:50+far*7};
+            const back=choose(post,p=>(p.position==='DEF'?0:5)-(same&&previous.farPost===p?4:0));
+            if(back&&distance(back,post)<24){
+                read.farPost=back;
+                const move=players.get(back);
+                move.post=post;
+                const runner=attackers.find(p=>p!==holder && p.position!=='GK'&&distance(p,post)<8);
+                if(runner)move.mark=runner;
+                free.splice(free.indexOf(back),1);
+            }
+        }
         const danger=p=>(p.x-x)*dir*.65-players.get(p).d*.38-Math.abs(50-p.y)*.22;
-        const runners=attackers.filter(p=>p!==holder && p.position!=='GK' &&
+        const watched=players.get(read.farPost)?.mark;
+        const runners=attackers.filter(p=>p!==holder && p!==watched && p.position!=='GK' &&
             players.get(p).d<37 && (p.x-x)*dir>-14).sort((a,b)=>danger(b)-danger(a));
         for(const target of runners){
             if(!free.length)break;
@@ -1153,6 +1170,12 @@ class MatchSimulation {
             }
             return {gap,rival};
         };
+        let lastMan=0,second=0;
+        for(const q of defenders){
+            const r=dir===1?q.x:100-q.x;
+            if(r>lastMan){second=lastMan;lastMan=r;}else if(r>second)second=r;
+        }
+        const limit=this.format.rolling?96:Math.max(50,second-.6,dir===1?ball.x:100-ball.x);
         const reserved=[];
         const runner=this.pendingTouch?.side===side && this.pendingTouch.runner;
         for(const p of attackers) {
@@ -1175,7 +1198,12 @@ class MatchSimulation {
             const option=ready?{...bounce,returning:true}:keep?prior:near?
                 this.supportRun(p,ball,dir,attackers,defenders,sense,prior,reserved):null;
             if(option){
-                if(!keep && !ready)option.until=tick+Math.round(35+sense.reaction*55);
+                // До отделения мяча от ноги не обгоняем предпоследнего.
+                if(holder && !this.format.rolling && (dir===1?option.x:100-option.x)>limit){
+                    option.x=dir===1?limit:100-limit;
+                    option.until=Math.min(option.until??Infinity,tick+10);
+                }
+                if(!keep && !ready && !option.until)option.until=tick+Math.round(35+sense.reaction*55);
                 reserved.push(option);
             }
             players.set(p,{gap,d,sense,offer:option||offer});
@@ -1191,7 +1219,7 @@ class MatchSimulation {
             if(p.position!=='GK' && eta<best){best=eta;chase=p;}
             players.set(p,{gap,d,sense});
         }
-        this.fieldRead={side,holder,x:ball.x,y:ball.y,players,chase,tick};
+        this.fieldRead={side,holder,x:ball.x,y:ball.y,players,chase,tick,limit};
         this.organizeDefense(this.fieldRead,attackers,defenders,previous);
     }
 
@@ -1805,6 +1833,39 @@ class MatchSimulation {
         return {type:swap?'exchange':follow?'decoy':'diagonal',run,follow};
     }
 
+    // Сканирование до паса: сможет ли принимающий продолжить атаку?
+    // Подсказка не резервирует будущий пас. После касания всё оцениваем заново.
+    nextLane(side,from,to,field,block,seconds){
+        const read=this.fieldRead;
+        if(!read||read.side!==side||to.r>82)return null;
+        const goalSide=side==='team1'?1:-1;
+        const lead=clamp(seconds*.24,.08,.36);
+        let best=null;
+        for(const p of field){
+            if(p.number===from.n||p.number===to.n||p.position==='GK')continue;
+            const info=read.players.get(p);
+            if(!info||info.gap<2.1)continue;
+            const start=goalSide===1?p.x:100-p.x;
+            if(this.beyondLine(start,to.r,read.limit??96))continue;
+            const r=clamp(start+(p.vx||0)*lead*goalSide,2,97);
+            const y=clamp(p.y+(p.vy||0)*lead/.66,3,97);
+            const dx=r-to.r,dy=(y-to.y)*.66,d2=dx*dx+dy*dy;
+            if(dx< -5||d2<36||d2>625)continue;
+            let gap=5;
+            for(const q of block.values()){
+                const u=q.r+(q.vr||0)*lead-to.r,v=(q.y-to.y)*.66+(q.vy||0)*lead;
+                const t=clamp((dx*u+dy*v)/d2,.08,1);
+                const space=(u-dx*t)**2+(v-dy*t)**2;
+                if(space<gap*gap)gap=Math.sqrt(space);
+                if(gap<1.6)break;
+            }
+            if(gap<1.6)continue;
+            const score=gap+clamp(dx*.16,-.6,2.1)-Math.abs(y-50)*.025;
+            if(!best||score>best.score)best={n:p.number,r,y,score};
+        }
+        return best;
+    }
+
     outlet(side, from, field, incoming,forward=false, plan=null, preview=false) {
         const opponent = this.sides[otherSide(side)], team = this.sides[side];
         const {line,block} = this.blockAtContact(side,from);
@@ -1911,8 +1972,17 @@ class MatchSimulation {
             option.pace=pace;
             option.cut = passWindow(from,option.to,block,pace,option.distance > 25);
             if (option.cut) option.score -= 5 + option.cut.margin * 1.4 + patience*4 + Math.max(0,brain.create);
-            else if (!closed && plan?.intent?.n===option.to.n) option.score+=4;
+            else {
+                if (!closed && plan?.intent?.n===option.to.n)option.score+=4;
+                if(this.fieldRead && option.to.r<=82){
+                    option.next=this.nextLane(side,from,option.to,field,block,option.distance/pace);
+                    const trapped=option.space<5 || Math.abs(option.to.y-50)>38;
+                    const foresight=option.next?clamp(option.next.score*.53,0,3.2):trapped?-3.2:-.5;
+                    option.score+=foresight*clamp(sense.focus+.18,.42,1.15);
+                }
+            }
         }
+        if(preview||closed)shortlist.sort((a,b)=>b.score-a.score);
         if (preview) {
             const open=shortlist.find(o=>!o.cut && o.space>3);
             return open && {...open.to,pace:open.pace};
@@ -1953,7 +2023,7 @@ class MatchSimulation {
         const support = shortlist.find(opt => opt.to.n !== choice.to.n && dist(opt.to,choice.to) > 9)?.to;
         const runs=interception?null:this.crossingRuns(side,from,choice.to,field,block,marker,cover,choice.diagonal);
         return {from,release,to:choice.to,space:choice.space,switchPlay:choice.change,marker,cover,runs,
-            support:runs?.run||support,
+            support:runs?.run||choice.next||support,nextLane:choice.next,
             pattern:choice.pattern,
             cancelled:closed ? {receiver:plan.intent.n,by:plan.closedBy} : null,
             error,view:choice.view,reaction:sense.reaction,
@@ -4228,8 +4298,12 @@ function autoSimulateMatch(m) {
     completeMatch(m, winner);
 }
 
-function autoSimulateAllRemainingMatches(filter = () => true) {
-    state.matches.forEach(m => { if (!m.isFinished && filter(m)) autoSimulateMatch(m); });
+function* remainingSchedule(filter = () => true) {
+    for(const m of state.matches)if(!m.isFinished && filter(m))yield m;
+}
+
+function autoSimulateAllRemainingMatches(filter) {
+    for(const m of remainingSchedule(filter))autoSimulateMatch(m);
 }
 
 // ===== ПОГОДА =====

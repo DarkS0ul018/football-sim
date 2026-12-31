@@ -55,7 +55,7 @@ const ArenaGL = (() => {
             this.face(i,i+1,i+2,i+3);
         }
         // Сечения [доля длины, радиус поперёк, радиус в глубину, освещённость].
-        body(a,b,rings,color,axis=sideAxis,steps=7,shirt=null){
+        body(a,b,rings,color,axis=sideAxis,steps=7,shirt=null,cloth=null){
             // На общем плане силуэт важнее промежуточных колец мышц.
             if(this.distant)steps=Math.max(4,Math.ceil(steps*.56));
             const length=add(b,a,-1);
@@ -79,11 +79,19 @@ const ArenaGL = (() => {
                 const lo=rings[index-1]||rings[index],hi=rings[index+1]||rings[index];
                 const slope=(lo[1]-hi[1])/Math.max(.001,(hi[0]-lo[0])*len);
                 const norm=1/Math.sqrt(1+slope*slope);
+                // Вес таза падает к плечам. Ткань на поясе свободнее
+                // и с запаздыванием следует за разворотом корпуса.
+                const loose=cloth?(1-t)**2:0;
+                const angle=cloth?(cloth.twist-cloth.bend)*loose:0;
+                const turnC=cloth?Math.cos(angle):1,turnS=cloth?Math.sin(angle):0;
+                const drift=cloth?cloth.shift*loose:0;
                 for(let l=0;l<count;l++){
-                    const pair=circle[l%steps],co=pair[0],si=pair[1];
+                    const pair=circle[l%steps];
+                    const co=pair[0]*turnC-pair[1]*turnS,si=pair[1]*turnC+pair[0]*turnS;
                     const direct=(co*dx+si*dz+slope*axial)*norm;
-                    const lum=(.877+direct+(direct<0?-.16*direct:0))*shade;
-                    const u=rx*co,v=rz*si;
+                    const fold=cloth?loose*(co*si*(co*co-si*si)*4)*(.12+Math.abs(drift)*3):0;
+                    const lum=(.877+direct+(direct<0?-.16*direct:0)+fold*.5)*shade;
+                    const u=(rx+fold*.042)*co,v=(rz+fold*.039)*si+drift;
                     point[0]=cx+x[0]*u+z[0]*v;
                     point[1]=cy+x[1]*u+z[1]*v;
                     point[2]=cz+x[2]*u+z[2]*v;
@@ -208,11 +216,23 @@ const ArenaGL = (() => {
             varying mediump vec4 surface;
             uniform sampler2D atlas, shirts;
             uniform vec4 flood;
+            uniform vec4 turfLight;
             void main(){
                 if(max(nearRim.x,nearRim.y)>0.)discard;
                 if(tex.x<0.) gl_FragColor=color;
                 else if(tex.y<0.) gl_FragColor=texture2D(shirts,vec2(tex.x,-tex.y-1.))*color;
                 else gl_FragColor=texture2D(atlas,tex)*color;
+                // Только натуральное покрытие. Мягкая тень крыши, блик
+                // вдоль направления стрижки и неодинаковый свет на бровках.
+                if(surface.w>.5 && turfLight.w>.5){
+                    vec2 uv=surface.xy;
+                    float rim=smoothstep(.72,1.04,max(abs(uv.x),abs(uv.y)));
+                    float sun=1.-smoothstep(.48,.57,dot(uv,turfLight.xy));
+                    float sheen=(.5+.5*dot(uv,turfLight.xy))*(1.-rim);
+                    vec3 shade=mix(vec3(.81,.87,.94),vec3(1.035,1.035,1.),sun);
+                    gl_FragColor.rgb*=mix(vec3(1.),shade,turfLight.z)*(1.-.086*rim);
+                    gl_FragColor.rgb+=vec3(.028,.036,.012)*sheen*(.45+turfLight.z);
+                }
                 // Четыре перекрывающихся световых пятна. Мяч и игроки проходят
                 // через те же зоны освещения, что и покрытие под ними.
                 if(surface.z<7. && (flood.x>0. || flood.z>0. || flood.w>0.)){
@@ -235,7 +255,7 @@ const ArenaGL = (() => {
         const uniforms=['eye','right','up','forward'].map(name=>gl.getUniformLocation(program,name));
         const impact=gl.getUniformLocation(program,'impact');
         const crowd=gl.getUniformLocation(program,'crowd'),support=gl.getUniformLocation(program,'support');
-        const bounds=gl.getUniformLocation(program,'bounds');
+        const bounds=gl.getUniformLocation(program,'bounds'),turfLight=gl.getUniformLocation(program,'turfLight');
         const flood=gl.getUniformLocation(program,'flood'),wind=gl.getUniformLocation(program,'windSpeed');
         const shadowRay=gl.getUniformLocation(program,'shadowRay'),grade=gl.getUniformLocation(program,'grade');
         const stencil=gl.getContextAttributes().stencil;
@@ -280,6 +300,8 @@ const ArenaGL = (() => {
         function setup(pixels,uniforms,lights){
             players.light=lights.key;
             lighting=lights;
+            const sun=lights.sky[0]>.4;
+            gl.uniform4f(turfLight,-.39,lights.key[2]<0?-.61:.61,sun?1:0,lights.bounds?.[3]<20?0:1);
             gl.uniform4fv(bounds,lights.bounds||[55.4,35.3,54.4,250]);
             gl.clearColor(...lights.sky,1);
             gl.activeTexture(gl.TEXTURE1);

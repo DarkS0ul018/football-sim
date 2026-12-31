@@ -67,17 +67,24 @@ const Stadium = (() => {
             // Два масштаба фактуры: следы катка в направлении стрижки и отдельные травинки.
             const turf=c.createImageData(2048,1280),p=turf.data;
             const evening=time==='evening',spacing=fmt.rolling?fmt.len/12:pattern==='wide'?7.5:5.25;
+            // Освещение и рельеф поперёк поля не меняются от ряда к ряду.
+            const beams=new Float32Array(2048),edges=new Float32Array(2048);
+            for(let x=0;x<2048;x++){
+                const u=(x-1024)*w/2048;
+                edges[x]=.14*(u/L)**2;
+                beams[x]=evening?-.1*u/L-.03:Math.cos(.135*u);
+            }
             for(let y=0,i=0;y<1280;y++){
                 const v=(y-640)*h/1280;
                 const line=Math.floor(v/(B/6))&1;
-                const lamp=.066*Math.cos(.126*v);
+                const lamp=day?0:evening?1:.066*Math.cos(.126*v),border=.105*(v/B)**2;
                 for(let x=0;x<2048;x++){
                     const u=(x-1024)*w/2048;
                     const band=pattern==='rings'?Math.sqrt(u*u+v*v):pattern==='diagonal'?(u+.78*v):u;
                     const stripe=(Math.floor(band/spacing)&1)^(pattern==='checks'?line:0);
                     const noise=rand()*25-12.5;
-                    const edge=.14*(u/L)**2+.105*(v/B)**2;
-                    const beam=day?1:evening ? .97-.1*u/L:1+lamp*Math.cos(.135*u);
+                    const edge=edges[x]+border;
+                    const beam=1+lamp*beams[x];
                     const k=beam*(1-edge);
                     p[i++]=(day?50:34)*k+stripe*14+noise;
                     p[i++]=(day?148:136)*k+stripe*16+line*3+noise;

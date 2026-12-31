@@ -247,16 +247,16 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             $('world-dialog').scrollTop=0;return;
         }
         if(act==='free'){
-            if(!confirm('Перейти к свободному выбору? Задачи и контракты тренера будут сняты.'))return;
+            if(!await askConfirm('Перейти к свободному выбору? Задачи и контракты тренера будут сняты.'))return;
             await updateTeam(copy=>C.appoint(copy,copy.coach.club,copy.coach.country,false));
             show('teams');return;
         }
         const [actionName,role]=act.split('-');
         if(actionName==='resign'){
-            if(!confirm('Покинуть команду «'+s.coach[role]+'»?'))return;
+            if(!await askConfirm('Покинуть команду «'+s.coach[role]+'»?'))return;
             await updateTeam(copy=>{C.leave(copy,role,'Отставка');C.invite(copy,role);});
         }else{
-            if(actionName==='accept'&&s.coach[role]&&!confirm('Завершить работу в «'+s.coach[role]+'» и принять новое предложение?'))return;
+            if(actionName==='accept'&&s.coach[role]&&!await askConfirm('Завершить работу в «'+s.coach[role]+'» и принять новое предложение?'))return;
             const pay=num(role+'pay'),term=num(role+'term');
             if(actionName==='counter'&&(!Number.isInteger(pay)||pay<1||pay>500||!Number.isInteger(term)||term<1||term>4)){
                 message='Укажите 1–4 сезона и зарплату от 1 до 500 тыс. € в неделю.';navigate();return;

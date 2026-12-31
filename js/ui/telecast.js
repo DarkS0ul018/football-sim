@@ -67,17 +67,22 @@ const Telecast = (() => {
         host=null;scene=null;view=null;
         states.clear();last=0;lastPose=tickStart=null;
     }
+    function restoreFlat(){
+        if(!pitch.sim||matchReplay)return;
+        drawBall();
+        drawPlayers(pitch.sim,0);
+    }
     function fallback(e){
         console.warn('Переход к 2D',e.message);
         const box=matchReplay?.field.parentElement||host||$('field-viewport');
         detach();failed=true;gpu=arena=null;
-        controls();
+        restoreFlat();controls();
         const note=document.createElement('div');
         note.className='air-warning';note.setAttribute('role','status');
         note.textContent='3D недоступно на этом устройстве. Игра продолжится в 2D.';
         box.append(note);setTimeout(()=>note.remove(),4500);
         if(matchReplay){
-            if(['director','tv','player'].includes(matchReplay.angle))matchReplay.angle='top';
+            if(['director','tv','player','touchline','cable'].includes(matchReplay.angle))matchReplay.angle='top';
             renderReplayAngle(matchReplay);
         }
     }
@@ -91,7 +96,7 @@ const Telecast = (() => {
     }
     function enable(on){
         failed=false;setPref('view3d',on);controls();
-        if(!on)detach();
+        if(!on){detach();restoreFlat();}
         if(!matchReplay)resetFlatCamera();
         if(matchReplay)repaintReplay(matchReplay);
         else if(pitch.sim)frame(performance.now());
@@ -187,6 +192,22 @@ const Telecast = (() => {
                     aim:[hero.x+dir*.43,1,hero.z],lens:min(3.12,aspect*2.42)};
             }
         }
+        // Две камеры повтора. Сторону выбираем по началу эпизода,
+        // чтобы при переводе мяча камера не пересекала ось игры.
+        if(cut==='touchline'||cut==='cable'){
+            const side=run.clip.side==='team1'?1:-1;
+            const edge=run.clip.frames[0].ball.y>=50?1:-1;
+            const high=cut==='cable';
+            const reach=small?7:13;
+            const z=high?clampv(.73*ball.z,-B*.7,B*.7):edge*(B+1.4);
+            const x=high?ball.x-side*reach:ball.x-side*(small?4:8);
+            const h=high?(small?8.7:15.5):small?1.95:2.55;
+            const aimY=max(.76,ball.h*.82);
+            const distance=hypot(ball.x-x,h-aimY,ball.z-z);
+            const fov=high?(small?12:20):(small?9:15);
+            return {eye:[x,h,z],aim:[ball.x,aimY,ball.z],
+                lens:min(high?2.45:4.7,2*distance/max(fov/aspect,high?13:6.4))};
+        }
         if(cut==='behind'){
             const side=run.clip.side==='team1'?1:-1;
             const back=L+(small?4.7:6.5),dist=abs(side*back-ball.x);
@@ -204,13 +225,18 @@ const Telecast = (() => {
         const spread=seg?.pass?clampv(((seg.distance||0)-16)/22,0,1):0;
         const dx=seg?clampv((X(seg.x)-ball.x)*.22,-9,9):0;
         const dz=seg?clampv((Z(seg.y)-ball.z)*.18,-6,6):0;
-        const targetX=follow?X(follow.x):clampv(ball.x*.92+dx,-L*.876,L*.876);
+        // У штрафной оставляем в кадре и створ, и приближающегося форварда.
+        const danger=clampv((abs(ball.x)/L-.53)/.36,0,1);
+        const boxLead=Math.sign(ball.x)*danger*min(L-abs(ball.x),L*.14)*.46;
+        const targetX=follow?X(follow.x):clampv(ball.x*.92+dx+boxLead,-L*.91,L*.91);
         const targetZ=follow?Z(follow.y):clampv(ball.z*.89+dz,-B*.88,B*.88);
         // Расширяем план плавно с ростом темпа, без скачка зума при смене деления.
         const zoomOut=run||pitch.kickoff ? 0 : clampv(((pitch.rate||1)-1)/5,0,1);
         // Открываем кадр по длине паса, оставляя пространство для адресата.
         const base=small?(mobile?10+format.len*.22:13+format.len*.34):(mobile?33:47);
-        const width=follow?(small?11:15):base+(zoomOut*11+spread*17+(pitch.kickoff&&!run?8:0))*scale;
+        const loft=clampv((ball.h-.8)/4,0,1);
+        const width=follow?(small?11:15):base+(zoomOut*11+spread*17+loft*6+
+            (pitch.kickoff&&!run?8:0)-danger*(1-spread)*3.2)*scale;
         if(!view||view.cut!==cut||view.ends!==ends)view={cut,ends,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
@@ -228,7 +254,8 @@ const Telecast = (() => {
         const arc=clampv((z*ends-B+reach+2)*1.33/reach,0,1.48);
         const eye=follow?[x+view.inside*reach*Math.sin(arc),3.2,ends*min(B+3,ends*z+reach*Math.cos(arc))]:
             [x*.78,small?4.35+format.wid*.198:17+max(0,view.w-45)*.13,ends*(small?min(B+6,ends*z+B+5):min(40,ends*z+38))];
-        const aim=[x,follow?1.12:small?.82:1.55,z];
+        view.lift=(view.lift||0)+(loft-(view.lift||0))*k;
+        const aim=[x,follow?1.12:(small?.82:1.55)+view.lift*1.35,z];
         const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);
         return {eye,aim,lens:min(3.9,2*distance/max(view.w/aspect,follow?8:small?9+format.wid*.11:20))};
     }
@@ -367,6 +394,7 @@ const Telecast = (() => {
         BroadcastEffects.conditions(cameraFrame,weather,venue.time,format,clock,reduced.matches);
         BroadcastEffects.particles(gpu.particles,cameraFrame,clock,compact,reduced.matches,format);
         gpu.players.reset();gpu.shadows.reset();
+        const fieldHeight=host.clientHeight;
         let head,caption='';
         for(const p of players){
             p.culled=p.id!==pitch.holder&&!cameraFrame.axes.visible(p);
@@ -374,7 +402,7 @@ const Telecast = (() => {
             p.close=distance<(compact?16:24);
             p.portrait=distance<8;
             gpu.players.distant=compact&&distance>(format.rolling?18:29)&&!p.focus&&!p.duel&&p.id!==pitch.holder;
-            p.visualScale=cameraFrame.wide?FieldGuide.scale(cameraFrame,p,host.clientHeight):1;
+            p.visualScale=cameraFrame.wide?FieldGuide.scale(cameraFrame,p,fieldHeight):1;
             gpu.players.anchor=gpu.shadows.anchor=p.visualScale>1?p:null;
             const pose=Footballers.actor(gpu,kits,states,p,ball,motionDt);
             gpu.players.anchor=gpu.shadows.anchor=null;

@@ -117,3 +117,22 @@ for(const side of ['team1','team2'])for(const sign of [-1,1]){
     }
 }
 console.log('PASS foot plants, acceleration, braking, repeat frames, left/right touches and keeper contacts');
+
+state.clear();
+let displaced=0;
+for(let i=0;i<120;i++){
+    const scale=1.008+(p.seed%7)*.012;
+    const {rig}=draw({x:Math.min(i,74)*.09,action:i>92?'celebrate':'',t:.5,close:true});
+    for(const limb of rig.limbs){
+        for(const [bone,upper,lower] of [[limb.arm,.318,.274],[limb.leg,.455,.447]]){
+            assert.ok(Math.abs(gap(bone.start,bone.mid)-upper*scale)<1e-6,'upper segment stretched');
+            assert.ok(Math.abs(gap(bone.mid,bone.end)-lower*scale)<1e-6,'lower segment stretched');
+        }
+    }
+    displaced=Math.max(displaced,Math.abs(rig.cloth.shift));
+    if(i===119){
+        assert.ok(rig.face.joy>.8,'expression');
+        assert.ok(displaced>.002 && Math.abs(rig.cloth.shift)<displaced/2,'shirt inertia');
+    }
+}
+console.log('PASS rig lengths, expression and cloth settling');

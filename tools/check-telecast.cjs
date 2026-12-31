@@ -119,7 +119,7 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
             assert.equal(cuts[0],cuts[2]);
             assert.notEqual(cuts[0],cuts[1]);
             assert.equal(cuts[1],'goal');
-            for(const angle of ['top','behind','tv']){
+            for(const angle of ['top','behind','touchline','cable','tv']){
                 await tap('button[data-angle="'+angle+'"]');
                 assert.equal(await check(()=>matchReplay.angle),angle);
                 await check(()=>{matchReplay.elapsed=matchReplay.duration*.846;drawReplay(matchReplay,.846);});

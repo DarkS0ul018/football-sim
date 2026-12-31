@@ -48,29 +48,180 @@ function showScreen(name) {
     if (name === 'home') window.dispatchEvent(new Event('football-home'));
 }
 
-// ----- Окно подтверждения внутри игры -----
-// Системный confirm() во встроенных браузерах и некоторых режимах приложения сразу отвечает «Отмена»,
-// из-за этого «Начать новый турнир» и «Удалить» молча не срабатывали. Это окно работает везде.
-function askConfirm(text, { ok = 'Да', cancel = 'Отмена', danger = false } = {}) {
-    return new Promise(resolve => {
-        document.querySelector('.confirm-overlay')?.remove();
-        const el = document.createElement('div');
-        el.className = 'confirm-overlay';
-        el.innerHTML = `<div class="confirm-box" role="dialog" aria-modal="true">
-            <p></p>
-            <div class="confirm-actions">
-                <button type="button" class="btn-secondary" data-r="0">${cancel}</button>
-                <button type="button" class="${danger ? 'btn-danger' : 'btn-primary'}" data-r="1">${ok}</button>
-            </div>
-        </div>`;
-        el.querySelector('p').textContent = text;
-        const done = r => { el.remove(); document.removeEventListener('keydown', onKey); resolve(r); };
-        const onKey = e => { if (e.key === 'Escape') done(false); if (e.key === 'Enter') done(true); };
-        el.addEventListener('click', e => { if (e.target === el) done(false); const b = e.target.closest('button'); if (b) done(b.dataset.r === '1'); });
-        document.addEventListener('keydown', onKey);
-        document.body.appendChild(el);
-        el.querySelector('[data-r="1"]').focus();
+// Модальное окно в верхнем слое работает и поверх кабинета тренера,
+// и в полноэкранном матче. Закрытие через кнопку «Назад» тоже завершает ожидание.
+function gameDialog(kind,markup) {
+    const el=document.createElement('dialog');
+    el.className='game-panel '+kind;
+    el.innerHTML=markup;
+    el.addEventListener('keydown',e=>e.stopPropagation());
+    el.addEventListener('click',e=>{
+        if(e.target!==el||kind==='game-wait')return;
+        const r=el.getBoundingClientRect();
+        if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)el.close();
     });
+    el.addEventListener('close',()=>el.remove(),{once:true});
+    (document.fullscreenElement||document.body).append(el);
+    return el;
+}
+
+function askConfirm(text,{ok='Да',cancel='Отмена',danger=false}={}) {
+    if(document.querySelector('dialog.game-confirm[open]'))return Promise.resolve(false);
+    return new Promise(resolve=>{
+        const el=gameDialog('game-confirm','<p id="confirm-question"></p><div class="confirm-actions"><button type="button" class="btn-secondary" data-r="0"></button><button type="button" data-r="1"></button></div>');
+        el.setAttribute('aria-labelledby','confirm-question');
+        el.querySelector('p').textContent=text;
+        const [no,yes]=el.querySelectorAll('button');
+        no.textContent=cancel;
+        yes.textContent=ok;
+        yes.className=danger?'btn-danger':'btn-primary';
+        (danger?no:yes).autofocus=true;
+        el.addEventListener('close',()=>resolve(el.returnValue==='1'),{once:true});
+        no.onclick=()=>el.close('0');
+        yes.onclick=()=>el.close('1');
+        el.showModal();
+    });
+}
+
+// Оставляем исходный select для форм, клавиатуры и обработчиков игры.
+// Для длинных списков добавляем поиск и прокрутку к текущему выбору.
+function chooseGameOption(select) {
+    if(document.querySelector('dialog.game-choice[open]'))return;
+    const source=[...select.options];
+    const el=gameDialog('game-choice','<header><strong></strong><button type="button" aria-label="Закрыть">×</button></header><input type="search" placeholder="Поиск по списку" aria-label="Поиск по списку"><div class="choice-list"></div><p hidden>Совпадений нет</p>');
+    const title=select.getAttribute('aria-label')||select.title||
+        [...(select.labels?.[0]?.childNodes||[])].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(' ').trim().slice(0,55)||'Выберите вариант';
+    el.setAttribute('aria-label',title);
+    el.querySelector('strong').textContent=title;
+    el.querySelector('header button').onclick=()=>el.close();
+    const search=el.querySelector('input'), list=el.querySelector('.choice-list');
+    const fragment=document.createDocumentFragment(),rows=[];
+    const fold=t=>t.toLocaleLowerCase('ru').replaceAll('ё','е');
+    for(const o of source){
+        const group=o.closest('optgroup');
+        if(o.hidden||group?.hidden)continue;
+        const b=document.createElement('button');
+        b.type='button';
+        b.disabled=o.disabled||!!group?.disabled;
+        b.textContent=(group?group.label+' · ':'')+o.label;
+        b.setAttribute('aria-pressed',String(o.selected));
+        b.dataset.choice=o.index;
+        fragment.append(b);
+        rows.push({b,key:fold(b.textContent)});
+    }
+    list.append(fragment);
+    search.hidden=rows.length<10;
+    search.oninput=()=>{
+        let count=0;
+        const term=fold(search.value.trim());
+        for(const {b,key} of rows){
+            b.hidden=!key.includes(term);
+            if(!b.hidden)count++;
+        }
+        el.querySelector('p').hidden=!!count;
+        list.scrollTop=0;
+    };
+    list.onclick=e=>{
+        const b=e.target.closest('button');
+        if(!b||b.disabled)return;
+        const o=source[Number(b.dataset.choice)];
+        if(!select.isConnected||select.matches(':disabled')||!o||select.options[o.index]!==o)return el.close();
+        const changed=!o.selected;
+        el.close();
+        if(!changed)return;
+        select.selectedIndex=o.index;
+        select.dispatchEvent(new Event('input',{bubbles:true}));
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    el.addEventListener('keydown',e=>{
+        if(e.key==='Enter'&&e.target===search){
+            e.preventDefault();list.querySelector('button:not([hidden]):enabled')?.click();return;
+        }
+        if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+        e.preventDefault();
+        const choices=rows.filter(({b})=>!b.hidden&&!b.disabled);
+        const i=choices.findIndex(({b})=>b===e.target);
+        choices[(i<0?(e.key==='ArrowDown'?0:choices.length-1):(i+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length)]?.b.focus();
+    });
+    const current=list.querySelector('[aria-pressed=true]:enabled')||list.querySelector('button:enabled');
+    if(current)current.autofocus=true;
+    el.showModal();
+    if(current)list.scrollTop=current.offsetTop-(list.clientHeight-current.offsetHeight)/2;
+}
+
+if(typeof HTMLDialogElement!=='undefined'&&HTMLDialogElement.prototype.showModal){
+    const picker=e=>e.target instanceof HTMLSelectElement && e.target.size<=1 &&
+        !e.target.multiple && !e.target.matches(':disabled') && e.target.options.length;
+    document.addEventListener('mousedown',e=>{
+        if(e.button===0&&picker(e)){e.preventDefault();e.target.focus({preventScroll:true});}
+    },true);
+    function open(e){
+        if(!picker(e)||e.defaultPrevented)return;
+        e.preventDefault();e.stopPropagation();
+        chooseGameOption(e.target);
+    }
+    document.addEventListener('click',open,true);
+    document.addEventListener('keydown',e=>{
+        if(!e.repeat&&(e.key===' '||e.key==='Enter'||e.key==='F4'||e.altKey&&e.key==='ArrowDown'))open(e);
+    },true);
+}
+
+// Игра рассчитывает один и тот же календарь в быстром и обычном режимах.
+// Между пакетами возвращаем управление браузеру, чтобы он мог отрисовать кадр.
+let gameTaskActive=false;
+async function withGameProgress(title,work) {
+    if(gameTaskActive)return;
+    const dlg=gameDialog('game-wait','<strong></strong><progress></progress><span role="status"></span>');
+    dlg.setAttribute('aria-label',title);
+    dlg.querySelector('strong').textContent=title;
+    const bar=dlg.querySelector('progress'),label=dlg.querySelector('span');
+    dlg.oncancel=e=>e.preventDefault();
+    gameTaskActive=true;
+    const resume=()=>new Promise(resolve=>setTimeout(resolve,0));
+    let last=0;
+    async function update(text,current,total){
+        if(performance.now()-last<12&&(!total||current!==total))return;
+        if(total>0){bar.max=total;bar.value=current;}
+        label.textContent=text;
+        await resume();
+        last=performance.now();
+    }
+    try{
+        dlg.showModal();
+        await update('Подготовка…',0,0);
+        return await work(update);
+    }finally{
+        gameTaskActive=false;
+        dlg.close();
+    }
+}
+
+async function calculateGames(schedule,title) {
+    return withGameProgress(title,async update=>{
+        let count=0;
+        for(let next=schedule.next();;next=schedule.next()){
+            if(next.done)return next.value;
+            const m=next.value;
+            autoSimulateMatch(m);
+            count++;
+            await update('Матч '+count+' · '+m.team1.name+' — '+m.team2.name);
+        }
+    });
+}
+
+async function finishOnScreen(){
+    if(gameTaskActive)return;
+    const champion=await calculateGames(tournamentSchedule(),'Досчитываем турнир');
+    if(champion)showResults(champion);
+    else renderDashboard();
+}
+
+async function playOnScreen(filter){
+    if(gameTaskActive)return;
+    await calculateGames(remainingSchedule(filter),filter?'Результаты тура':'Результаты этапа');
+    renderDashboard();
+    animateSection($('content-area'));
+    animateSection($('dashboard-matchday'));
 }
 
 // Короткое сообщение вместо alert()
@@ -350,8 +501,10 @@ function initStatTabs() {
             tab.addEventListener('click', () => {
                 group.querySelectorAll('.stats-tab').forEach(t => t.classList.remove('active'));
                 tab.classList.add('active');
-                if (group.closest('#top-scorers-section')) renderTopScorers();
+                const compact=group.closest('#top-scorers-section');
+                if(compact)renderTopScorers();
                 else renderFullScorers();
+                animateSection(compact||$('full-scorers-list'));
             });
         });
     });

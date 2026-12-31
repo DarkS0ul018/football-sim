@@ -920,7 +920,7 @@ function concludeMatch(m, sim, live = false) {
 // ----- Завершение матча -----
 let lastFinishedMatch = null;
 
-function finishMatch(m, winner) {
+async function finishMatch(m, winner) {
     stopMatchTimers();
     closeMatchReplay(false);
     analystCard?.remove();
@@ -979,7 +979,9 @@ function finishMatch(m, winner) {
         cupMatchOutcome(m, winner);
     } else if (hasHumans()) {
         const md = m.matchday ?? Infinity;
-        autoSimulateAllRemainingMatches(om => !isUserMatch(om) && (om.matchday ?? 0) <= md);
+        const other=om=>!isUserMatch(om)&&(om.matchday??0)<=md;
+        if(state.matches.some(om=>!om.isFinished&&other(om)))
+            await calculateGames(remainingSchedule(other),'Остальные матчи тура');
     }
     if (state.cup) catchUpCup();
     saveGame();
@@ -993,7 +995,7 @@ function finishMatch(m, winner) {
         btn.onclick = () => openMatch(cupNext);
     } else if (hasHumans() && state.userTeamEliminated) {
         btn.innerHTML = '<span class="btn-icon">🤖</span><span class="btn-text">Досимулировать турнир</span>';
-        btn.onclick = () => showResults(autoFinishTournament());
+        btn.onclick = finishOnScreen;
     } else if (nextMatch) {
         // Следующий матч — сразу, хоть в группе, хоть в плей-офф
         const who = isDuo() ? humanTeams().filter(t => nextMatch.involves(t)).map(humanLabel).join(' и ') : '';

@@ -142,7 +142,7 @@ const WorldStore=(()=>{
             }
             list.push(parse(await new Blob(chunks).text(),2026+list.length));
         }
-        if(!confirm('Загрузить мир до сезона '+FootballWorld.season(list.at(-1).year)+'? Текущая хронология мира будет заменена.'))return false;
+        if(!await askConfirm('Загрузить мир до сезона '+FootballWorld.season(list.at(-1).year)+'? Текущая хронология мира будет заменена.'))return false;
         await write(list,before,true);
         window.dispatchEvent(new Event('football-save'));
         return true;

@@ -353,9 +353,9 @@ const GameCloud = (() => {
             show('Отключено. Сохранения оставлены на устройстве и в облаке.');
         };
         $('cloud-export').onclick = () => conflict?.world ? WorldStore.backup().catch(e=>show(e.message)) : exportAllData();
-        for (const button of document.querySelectorAll('[data-resolve]')) button.onclick = () => {
+        for (const button of document.querySelectorAll('[data-resolve]')) button.onclick = async () => {
             const side = button.dataset.resolve;
-            if (confirm('Заменить конфликтующие записи ' + (side === 'local' ? 'в облаке версиями с этого устройства?' : 'на этом устройстве облачными версиями?'))) sync(side);
+            if (await askConfirm('Заменить конфликтующие записи ' + (side === 'local' ? 'в облаке версиями с этого устройства?' : 'на этом устройстве облачными версиями?'))) sync(side);
         };
         if (!isSecureContext || !crypto.subtle) {
             $('cloud-setup').hidden = true;

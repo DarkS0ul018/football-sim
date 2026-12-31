@@ -10,7 +10,11 @@ const assert=require('node:assert/strict');
             const errors=[];
             page.on('pageerror',err=>{errors.push(err.message);console.error(err.stack);});
             page.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,200));});
-            const click=async selector=>{await page.locator(selector).first().click({timeout:7000});await page.waitForFunction(()=>!document.querySelector('#world-dialog[aria-busy]'));};
+            const click=async selector=>{await page.locator(selector).first().click({timeout:7000});await page.waitForFunction(()=>document.querySelector('.game-confirm[open]')||!document.querySelector('#world-dialog[aria-busy]'));
+                if(await page.locator('.game-confirm[open]').count()){
+                    await page.click('.game-confirm [data-r="1"]');
+                    await page.waitForFunction(()=>!document.querySelector('#world-dialog[aria-busy]'));
+                }};
             const act=async name=>{
                 if(await page.locator('.cb-game details:not([open]) [data-world='+name+']').count())await click('.cb-game details:has([data-world='+name+']) summary');
                 return click('[data-world='+name+']');
@@ -185,6 +189,7 @@ const assert=require('node:assert/strict');
             assert.deepEqual(await page.evaluate(()=>[readSlotIndex().length,readHall().tournaments.length]),[0,0]);
             await act('office');
             await page.locator('#w-file').setInputFiles(pathToBackup);
+            await page.click('.game-confirm [data-r="1"]');
             await page.waitForFunction(()=>document.querySelector('.w-hero')?.innerText.includes('2026/27'),null,{timeout:10000});
             assert.deepEqual(await page.evaluate(()=>WorldStore.read('getAllKeys')),[2026]);
             assert.deepEqual(await check58(),['intense',1,1]);

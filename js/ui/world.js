@@ -378,13 +378,17 @@ const WorldCentre=(()=>{
                 if(act!=='finish'&&C.pending(s))return desk.show('calls');
                 const countEvents=s.staff.history.length;
                 if(act==='until'&&current){dialog.scrollTop=0;return;}
-                if(act!=='finish'&&current&&!confirm('Передать оставшиеся матчи своих команд на этом отрезке помощнику?'))return;
+                if(act!=='finish'&&current&&!await askConfirm('Передать оставшиеся матчи своих команд на этом отрезке помощнику?'))return;
                 if(act==='day')W.nextDay(s);
-                else while(s.week<target){
-                    W.nextDay(s);
-                    if(act!=='finish'&&(C.pending(s)||s.staff.history.length!==countEvents))break;
-                    if((act==='until'||act==='month')&&today(s).some(({m})=>mine(s,m)))break;
-                }
+                else await withGameProgress('Футбольный мир',async update=>{
+                    const first=s.week;
+                    while(s.week<target){
+                        W.nextDay(s);
+                        await update('Неделя '+Math.min(52,s.week+1)+' из 52',s.week-first,target-first);
+                        if(act!=='finish'&&(C.pending(s)||s.staff.history.length!==countEvents))break;
+                        if((act==='until'||act==='month')&&today(s).some(({m})=>mine(s,m)))break;
+                    }
+                });
                 await persist(s);
                 return reset();
             }else if(Object.hasOwn(tabs,act)){

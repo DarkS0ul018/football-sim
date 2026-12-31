@@ -285,7 +285,8 @@ function computeTargets() {
                 if (q.d<34 && (q.offer.returning||q.gap<9||q.offer.lane!=null)) {
                     const weight=q.offer.returning?.94:q.offer.lane!=null?(q.gap<6?.79:.61):.52;
                     p.ty=clampv(p.ty+(q.offer.y-p.ty)*weight,4,96);
-                    const limit=sim.format?.rolling?96:Math.max(50,defense.line-1,rel(read.side,ball.x));
+                    const limit=sim.format?.rolling||!pitch.holder?96:
+                        (read.limit??Math.max(50,defense.line-1,rel(read.side,ball.x)));
                     const x=Math.min(limit,rel(read.side,q.offer.x));
                     p.tx=abs(read.side,Math.min(limit,rel(read.side,p.tx)*(1-weight)+x*weight));
                 }
@@ -297,6 +298,10 @@ function computeTargets() {
             } else if(p===read.cover){
                 p.tx=clampv(ball.x+dir*6,3,97);
                 p.ty=clampv(ball.y+(50-ball.y)*.34,4,96);
+            } else if(q.post){
+                const runner=q.mark;
+                p.tx=q.post.x+(runner?clampv((runner.x-q.post.x)*.5,-2,2):0);
+                p.ty=q.post.y+(runner?clampv((runner.y-q.post.y)*.65,-4,4):0);
             } else if(q.mark){
                 const m=q.mark;
                 const tight=clampv(1-q.d/60,.5,.92);
@@ -455,8 +460,11 @@ function advanceLivePitch(dt,decide) {
         }
     } finally { pitch.stepping=false; }
     if (pitch.sim!==sim) return;
-    drawBall();
-    drawPlayers(sim,advanced);
+    // Скрытую 2D-сцену обновляем при возврате из WebGL.
+    if(typeof Telecast==='undefined'||!Telecast.available){
+        drawBall();
+        drawPlayers(sim,advanced);
+    }
     stepReferee(advanced);
 }
 

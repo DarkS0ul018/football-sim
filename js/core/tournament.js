@@ -556,9 +556,17 @@ function advanceStage() {
 
 // Доигрывает все оставшиеся этапы. Возвращает чемпиона.
 function autoFinishTournament() {
-    finishCupAuto();
+    const schedule=tournamentSchedule();
+    for(let item=schedule.next();;item=schedule.next()){
+        if(item.done)return item.value;
+        autoSimulateMatch(item.value);
+    }
+}
+
+function* tournamentSchedule(){
+    yield* cupSchedule();
     for (let guard = 0; guard < 20; guard++) {
-        autoSimulateAllRemainingMatches();
+        yield* remainingSchedule();
         const champion = advanceStage();
         if (champion) return champion;
     }

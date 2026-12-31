@@ -114,10 +114,14 @@ function catchUpCup() {
 
 // Доиграть кубок целиком (конец сезона, автодосчёт)
 function finishCupAuto() {
+    for(const m of cupSchedule())autoSimulateMatch(m);
+}
+
+function* cupSchedule() {
     const c = state.cup;
     for (let guard = 0; c && !c.winner && guard < 12; guard++) {
         const r = currentCupRound();
-        r.matches.forEach(m => { if (!m.isFinished) autoSimulateMatch(m); });
+        for(const m of r.matches)if(!m.isFinished)yield m;
         advanceCup();
     }
 }

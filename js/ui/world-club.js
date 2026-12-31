@@ -108,11 +108,11 @@ function WorldClubDesk({current,nav,pos,updateTeam,navigate,notice}){
             const p=b.kids.find(t=>t.id===key);
             if(!p)return;
             const q=L.terms(s,p);
-            if(q.why||!confirm(p.name+' · до лета '+(s.year+3)+'\nЗарплата '+q.pay+' тыс. €/нед. · бонус '+cash(q.cost)+'\nПеревести в основную команду?'))return;
+            if(q.why||!await askConfirm(p.name+' · до лета '+(s.year+3)+'\nЗарплата '+q.pay+' тыс. €/нед. · бонус '+cash(q.cost)+'\nПеревести в основную команду?'))return;
         }
         if(act==='build'){
             const q=L.quote(s,key);
-            if(!q||!confirm(L.facilities[key].name+' · уровень '+q.tier+'\nСписать '+cash(q.cost)+' за строительство на '+q.weeks+' нед.?'))return;
+            if(!q||!await askConfirm(L.facilities[key].name+' · уровень '+q.tier+'\nСписать '+cash(q.cost)+' за строительство на '+q.weeks+' нед.?'))return;
         }
         await updateTeam(copy=>{
             const club=L.get(copy);

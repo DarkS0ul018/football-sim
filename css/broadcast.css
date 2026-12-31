@@ -410,7 +410,8 @@ body.fs-lock .mobile-nav { visibility: hidden; }
 .broadcast-replay-controls [data-angle] {padding-inline:9px}
 @media (max-width:510px) {
     .broadcast-replay-controls > div {width:100%;justify-content:center}
-    .broadcast-replay-controls [data-angle] {flex:1 0 auto;padding-inline:5px;font-size:.73rem}
+    .broadcast-replay-controls [data-angle] {flex:1 0 22%;padding-inline:3px;font-size:.73rem;min-height:36px}
+    .broadcast-replay-controls [data-angle]:nth-child(n+5) {flex-basis:30%}
 }
 
 @media (max-width: 850px) {

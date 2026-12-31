@@ -47,6 +47,10 @@ const {createHash}=require('node:crypto');
             }else if(type==='run')$('cloud-run').click();
             else document.querySelector('[data-resolve='+type+']').click();
         },type);
+        if(await p.locator('.game-confirm[open]').count()){
+            await p.click('.game-confirm [data-r="1"]');
+            await p.waitForTimeout(30);
+        }
         await p.waitForFunction(()=>!GameCloud.busy);
         return p.evaluate(()=>$('cloud-status').textContent);
     };
