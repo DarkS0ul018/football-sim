@@ -53,7 +53,7 @@ const assert=require('node:assert/strict');
                 for(const sign of [-1,1])for(const action of ['tip','dive','parry','catch','spread','low']){
                     for(const height of [.21,1.25,2.49])for(let i=0;i<=24;i++){
                         mesh.players.reset();mesh.shadows.reset();
-                        const {rig}=Footballers.actor(mesh,kits,states,{id:5,gk:true,side:'team2',x:49,z:0,seed:7,portrait:true,
+                        const {rig}=Footballers.actor(mesh,kits,states,{id:5,gk:true,side:'team2',x:49,z:0,seed:7,portrait:true,close:true,
                             save:{action,sign,height,progress:i/12}}, {x:49,z:0},1/60);
                         // Проверяем длины самих костей, независимо от ширины гетр.
                         for(const {leg} of rig.limbs){
@@ -73,6 +73,9 @@ const assert=require('node:assert/strict');
                     check(mesh.players.vertices.subarray(0,mesh.players.n*9).every(Number.isFinite),'invalid contact mesh');
                     return actor;
                 }
+                for(let seed=0;seed<96;seed++){
+                    sample({seed,close:true,portrait:true});
+                }
                 const duel=motion.contest({action:'tackle',sign:1,direction:1,impact:.8},true,0);
                 check(sample({duel}).contact?.boot,'tackle boot');
                 const full=mesh.players.n;
@@ -89,7 +92,10 @@ const assert=require('node:assert/strict');
                 check(!sample({air:motion.aerial('header',.3,1)}).contact,'ball stuck on forehead');
                 const profiles=[...home,...away].map(p=>motion.dribble(p,18));
                 check(new Set(profiles.map(p=>p.count)).size>1,'touch spacing');
-                check(motion.driving(profiles[0],.22/profiles[0].count,0).left!==motion.driving(profiles[0],2.22/profiles[0].count,0).left,'change foot');
+                const legacy={...profiles[0],technique:0};
+                check(motion.driving(legacy,.22/legacy.count,0).left!==motion.driving(legacy,2.22/legacy.count,0).left,'archived change foot');
+                check(new Set(profiles.map(p=>p.technique)).size>=3,'individual control');
+                check(profiles.some(p=>Array.from({length:p.count},(_,i)=>motion.driving(p,(i+.22)/p.count,0)).some(t=>t.left!==p.left)),'switch foot');
                 for(const sign of [-1,1]){
                     for(let i=0;i<=40;i++){
                         const frame=sample({fall:motion.tumble(i/40,.85,sign)});
@@ -180,6 +186,41 @@ const assert=require('node:assert/strict');
                 if(!check.save)assert.equal(check.time>0,label==='strike');
                 if(label!=='rewind')await snap(label);
             }
+            await page.click('[data-angle=portrait]');
+            await page.click('[data-replay=slow]');
+            assert.equal(await page.getAttribute('[data-replay=slow]','aria-pressed'),'true');
+            for(const position of [220,980,340]){
+                const result=await page.evaluate(value=>{
+                    const r=matchReplay;
+                    r.seek.value=value;
+                    r.seek.dispatchEvent(new Event('input'));
+                    const rect=r.portrait.getBoundingClientRect();
+                    return {active:r.angle==='portrait'&&Telecast.available,paused:!r.playing,
+                        fraction:r.sample.fraction,visible:rect.width>0&&rect.left>=0&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1};
+                },position);
+                assert.deepEqual(result,{active:true,paused:true,fraction:position/1000,visible:true});
+                await page.waitForTimeout(330);
+                await snap('portrait77-'+position);
+            }
+            if(phone){
+                await page.setViewportSize({width:844,height:390});
+                await page.waitForTimeout(380);
+                await snap('landscape77');
+                assert.ok(await page.locator('.broadcast-replay-viewport').evaluate(el=>el.clientWidth>=345),'landscape video size');
+                assert.ok(await page.evaluate(()=>[...matchReplay.overlay.querySelectorAll('button:not([hidden]),input')].every(b=>{
+                    const r=b.getBoundingClientRect();return r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1;
+                })),'landscape replay controls');
+                await page.setViewportSize({width:390,height:844});
+            }
+            assert.ok(await page.evaluate(()=>{
+                const r=matchReplay;
+                const mode=Telecast.graphics.mode;
+                Telecast.setQuality('low');Telecast.setQuality(mode);
+                Telecast.enable(false);
+                const ok=r.angle==='top'&&r.portrait.hidden&&[...r.players.values()].every(el=>el.style.left&&el.style.top);
+                Telecast.enable(true);
+                return ok&&Telecast.available;
+            }),'paused replay fallback');
             await page.click('[data-replay=close]');
             await page.waitForSelector('#field-viewport.in-3d canvas');
             for(const side of ['team1','team2']){

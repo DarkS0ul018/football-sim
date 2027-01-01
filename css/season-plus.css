@@ -27,7 +27,6 @@ body:has(.broadcast.fs-on) > :is(.topbar,.bottom-nav){display:none}
 @media(max-height:500px){
  .broadcast-replay .broadcast-replay-competition,.broadcast-replay .broadcast-replay-description{display:none}
  .broadcast-replay .broadcast-replay-head{padding:1px}
- .broadcast-replay .broadcast-replay-card{width:min(96vw,max(270px,calc((100dvh - 140px)*1.54)))}
 }
 
 .season-colors{margin:12px 0;padding:12px;border:1px solid #6887a6;border-radius:12px}

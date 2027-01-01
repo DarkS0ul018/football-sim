@@ -106,7 +106,14 @@ const Telecast = (() => {
         const economy=quality.tier===0,rich=quality.tier===2;
         const portraits=[];
         for(const p of players){
+            if(p===cameraFrame.hero)continue;
             p.culled=p.id!==pitch.holder&&!axes.visible(p);
+            if(!p.culled&&cameraFrame.hero){
+                const dx=p.x-eye[0],dz=p.z-eye[2];
+                const {forward}=axes;
+                const depth=dx*forward[0]+dz*forward[2];
+                p.culled=depth<1.95&&Math.abs(dx*forward[2]-dz*forward[0])<.57;
+            }
             if(p.culled)continue;
             const distance=hypot(eye[0]-p.x,eye[1]-1,eye[2]-p.z);
             p.close=distance<(economy?10:rich?24:16);
@@ -117,7 +124,7 @@ const Telecast = (() => {
                 portraits.push(p);
             }
         }
-        const budget=economy?2:rich?8:5;
+        const budget=(economy?2:rich?8:5)-(cameraFrame.hero?1:0);
         if(portraits.length>budget){
             portraits.sort((a,b)=>a.priority-b.priority);
             for(let i=budget;i<portraits.length;i++)portraits[i].portrait=false;
@@ -152,8 +159,9 @@ const Telecast = (() => {
         note.textContent='3D недоступно на этом устройстве. Игра продолжится в 2D.';
         box.append(note);setTimeout(()=>note.remove(),4500);
         if(matchReplay){
-            if(['director','tv','player','touchline','cable'].includes(matchReplay.angle))matchReplay.angle='top';
+            if(['director','tv','player','portrait','touchline','cable'].includes(matchReplay.angle))matchReplay.angle='top';
             renderReplayAngle(matchReplay);
+            paintFlatReplay(matchReplay);
         }
     }
     canvas.addEventListener('webglcontextlost',event=>{
@@ -168,7 +176,11 @@ const Telecast = (() => {
         failed=false;setPref('view3d',on);controls();
         if(!on){detach();restoreFlat();}
         if(!matchReplay)resetFlatCamera();
-        if(matchReplay)repaintReplay(matchReplay);
+        if(matchReplay){
+            renderReplayAngle(matchReplay);
+            if(on)repaintReplay(matchReplay);
+            else paintFlatReplay(matchReplay);
+        }
         else if(pitch.sim)frame(performance.now());
     }
     button.onclick=()=>enable(failed||prefs.view3d===false);
@@ -203,6 +215,40 @@ const Telecast = (() => {
         }
         dirty=false;
         return true;
+    }
+    // На крупном плане сначала строим скелет героя. Центр кадра
+    // следует голове, без дрожания при каждом шаге и съёмки сквозь спину.
+    function portrait(run,p,pose,aspect,dt){
+        const {head}=pose.rig;
+        const yaw=pose.yaw+(states.get(p.id)?.gaze||0)*.64;
+        const side=p.side==='team1'?1:-1;
+        const progress=run.sample.fraction;
+        const cut=!view||view.hero!==p.id||Math.abs(progress-view.progress)>.1;
+        const motion=reduced.matches?0:progress-.5;
+        const action=p.save?.progress||p.fall?.weight||p.duel?.slide||p.air?.weight||0;
+        const pull=clampv(action*1.35,0,1);
+        const angle=yaw+side*(.35+.32*motion);
+        const turn=cut?0:Math.atan2(Math.sin(angle-view.angle),Math.cos(angle-view.angle));
+        const damping=1-Math.exp(-dt*12);
+        const az=cut?angle:view.angle+clampv(turn*damping,-dt*4,dt*4);
+        const range=2.62-.37*motion+pull*1.29;
+        const center=head[1]-.175+.083*pull;
+        const h=cut?center:view.h+clampv(center-view.h,-.25,.25)*damping;
+        view={hero:p.id,angle:az,progress,h};
+        const fx=Math.sin(az),fz=Math.cos(az);
+        const eye=[head[0]+range*fx,max(.65,h+.105+.46*pull),head[2]+range*fz];
+        const aim=[head[0]-.12*fz,h,head[2]+.12*fx];
+        const frame={eye,aim,lens:min(4.87,aspect*4.54)-.96*pull,hero:p};
+        const badge=run.portrait;
+        if(badge&&badge.dataset.player!==String(p.id)){
+            badge.dataset.player=String(p.id);
+            badge.querySelector('b').textContent=p.n||'•';
+            badge.querySelector('span').textContent=p.nm||kits[p.side].name;
+            badge.querySelector('small').textContent=p.gk?'Вратарь':p.nm?kits[p.side].name:'Крупный план';
+            badge.style.setProperty('--uniform',kits[p.side].primary);
+            badge.style.setProperty('--uniform-ink',kits[p.side].text);
+        }
+        return frame;
     }
     function camera(ball,dt,run,now,players){
         const aspect=canvas.width/canvas.height;
@@ -245,10 +291,13 @@ const Telecast = (() => {
         if(cut==='celebration'){
             const x=X(group.scorer.x),z=Z(group.scorer.y),dir=group.sign;
             const t=clampv((pitch.restart.elapsed-280)/max(1,pitch.restart.celebrate-280),0,1);
-            const open=t*t*(3-2*t);
-            // Сначала лицо автора, затем вся группа. Камера остаётся на поле.
-            return {eye:[x+dir*(1.15-1.88*t),1.53+open*.39,z+dir*(3.46+open*1.93)],
-                aim:[x,1.24-.15*open,z-dir*.16],lens:min(3.04-.38*open,aspect*(3.15-.95*open))};
+            // Камера бежит перед автором и отъезжает, когда подтянутся партнёры.
+            // При ускорении сразу даём более широкий кадр, без быстрого наезда.
+            const intro=clampv((pitch.restart.celebrate-1500)/1300,0,1);
+            const arc=clampv((t-.12)/.77,0,1);
+            const open=1-intro*(1-arc*arc*(3-2*arc));
+            return {eye:[x+dir*(.67-1.22*t),1.6+open*.34,z+dir*(2.49+open*2.9)],
+                aim:[x,1.52-.43*open,z-dir*.16],lens:min(4.44-1.78*open,aspect*(4.23-2.03*open))};
         }
         if(cut==='player'){
             const hero=players.find(p=>p.focus);
@@ -371,13 +420,14 @@ const Telecast = (() => {
         return list;
     }
     function replayPlayers(run){
-        const {from,to,progress}=run.sample;
+        const {from,to,progress,carry}=run.sample;
         const {focus,moves}=FootballMotion.replay(run);
         return from.players.map((p,i)=>{
             const q=to.players[i]?.id===p.id?to.players[i]:to.players.find(x=>x.id===p.id)||p;
-            const pose=[from.pose,from.rivalPose].find(a=>a?.[0]===i);
-            return {id:p.id,x:X(p.x+(q.x-p.x)*progress),z:Z(p.y+(q.y-p.y)*progress),
-                side:p.s,gk:p.gk,n:p.n,tone:p.tone,seed:p.look??identity(p.n||i,p.s),
+            const pose=from.pose?.[0]===i?from.pose:from.rivalPose?.[0]===i?from.rivalPose:from.extraPose?.[0]===i?from.extraPose:null;
+            const onBall=carry&&carry.id===p.id;
+            return {id:p.id,x:X(p.x+(q.x-p.x)*progress+(onBall?carry.ox:0)),z:Z(p.y+(q.y-p.y)*progress+(onBall?carry.oy:0)),
+                side:p.s,gk:p.gk,n:p.n,nm:p.nm,tone:p.tone,seed:p.look??identity(p.n||i,p.s),
                 gait:p.gait,focus:p.id===focus,action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress,
                 ...moves.get(p.id)};
         });
@@ -447,7 +497,21 @@ const Telecast = (() => {
         const economy=quality.tier===0,rich=quality.tier===2;
         const ball=ballPoint(run,now,lag);
         const players=run?replayPlayers(run):livePlayers(now,lag,poseTime);
-        const cameraFrame=camera(ball,dt,run,now,players);
+        FootballMotion.shoulderPose(players);
+        gpu.players.reset();gpu.shadows.reset();
+        const hero=run?.angle==='portrait'&&players.find(p=>p.focus);
+        let cameraFrame;
+        if(hero){
+            hero.close=hero.portrait=true;
+            gpu.players.distant=false;
+            ball.radius=.113;
+            const pose=Footballers.actor(gpu,kits,states,hero,ball,motionDt);
+            cameraFrame=portrait(run,hero,pose,canvas.width/canvas.height,dt);
+        }else{
+            if(view?.hero)view=null;
+            cameraFrame=camera(ball,dt,run,now,players);
+        }
+        if(run?.portrait)run.portrait.hidden=!hero;
         // На крупном плане соблюдаем пропорции мяча и бутсы. На дальнем
         // увеличиваем силуэт плавно, иначе в движении он теряется на газоне.
         const [eyeX,eyeY,eyeZ]=cameraFrame.eye;
@@ -464,11 +528,11 @@ const Telecast = (() => {
         const clock=run?run.sample.fraction*run.duration/1000:matchClock;
         BroadcastEffects.conditions(cameraFrame,weather,venue.time,format,clock,reduced.matches);
         BroadcastEffects.particles(gpu.particles,cameraFrame,clock,economy||compact&&!rich,reduced.matches,format);
-        gpu.players.reset();gpu.shadows.reset();
         const fieldHeight=host.clientHeight;
         let head,caption='';
         detailLevels(players,cameraFrame);
         for(const p of players){
+            if(p===hero)continue;
             gpu.players.distant=p.distant;
             p.visualScale=cameraFrame.wide?FieldGuide.scale(cameraFrame,p,fieldHeight):1;
             gpu.players.anchor=gpu.shadows.anchor=p.visualScale>1?p:null;
@@ -496,6 +560,7 @@ const Telecast = (() => {
         const project=gpu.render(cameraFrame);
         // На общем плане видны сами модели. Короткий указатель не закрывает футболиста.
         host.classList.toggle('wide-air',!!cameraFrame.wide);
+        if(hero){marker.hidden=true;return;}
         if(cameraFrame.wide){
             const focus=players.find(p=>p.possession||p.focus||p.drive||!run&&p.id===pitch.holder);
             marker.hidden=!focus||!!pitch.walkout;

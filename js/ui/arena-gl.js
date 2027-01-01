@@ -58,15 +58,26 @@ const ArenaGL = (() => {
         body(a,b,rings,color,axis=sideAxis,steps=7,shirt=null,cloth=null){
             // На общем плане силуэт важнее промежуточных колец мышц.
             if(this.distant)steps=Math.max(4,Math.ceil(steps*.56));
-            const length=add(b,a,-1);
-            let z=cross(axis,length);
-            if(dot(z,z)<1e-8)z=cross(up,length);
-            z=unit(z);
-            const x=unit(cross(length,z));
+            // Локальные оси сечения. На каждом кадре строятся сотни
+            // сегментов конечностей, здесь не создаём временных массивов.
+            const lx=b[0]-a[0],ly=b[1]-a[1],lz=b[2]-a[2];
+            const len=Math.sqrt(lx*lx+ly*ly+lz*lz);
+            if(!len)return;
+            let zx=axis[1]*lz-axis[2]*ly,zy=axis[2]*lx-axis[0]*lz,zz=axis[0]*ly-axis[1]*lx;
+            let norm2=zx*zx+zy*zy+zz*zz;
+            if(norm2<1e-8){
+                // Отдельная опора для вертикального сегмента с вертикальной осью.
+                if(Math.abs(ly)>.9*len){zx=0;zy=-lz;zz=ly;}
+                else{zx=lz;zy=0;zz=-lx;}
+                norm2=zx*zx+zy*zy+zz*zz;
+            }
+            const inv=1/Math.sqrt(norm2);
+            zx*=inv;zy*=inv;zz*=inv;
+            const xx=(ly*zz-lz*zy)/len,xy=(lz*zx-lx*zz)/len,xz=(lx*zy-ly*zx)/len;
             const circle=circles[steps]??=Array.from({length:steps},(_,i)=>[Math.cos(i*2*Math.PI/steps),Math.sin(i*2*Math.PI/steps)]);
             const light=this.light||fixedLight;
-            const dx=dot(light,x),dz=dot(light,z);
-            const len=Math.sqrt(dot(length,length))||1,axial=dot(light,length)/len;
+            const dx=light[0]*xx+light[1]*xy+light[2]*xz,dz=light[0]*zx+light[1]*zy+light[2]*zz;
+            const axial=(light[0]*lx+light[1]*ly+light[2]*lz)/len;
             const wrap=shirt!==null;
             const count=steps+Number(wrap);
             let j=0;
@@ -74,7 +85,7 @@ const ArenaGL = (() => {
             for(let index=0;index<rings.length;index++){
                 if(this.distant&&rings.length>=5&&index%2&&index!==rings.length-1)continue;
                 const [t,rx,rz=rx,shade=1]=rings[index];
-                const cx=a[0]+length[0]*t,cy=a[1]+length[1]*t,cz=a[2]+length[2]*t;
+                const cx=a[0]+lx*t,cy=a[1]+ly*t,cz=a[2]+lz*t;
                 const first=this.n;
                 const lo=rings[index-1]||rings[index],hi=rings[index+1]||rings[index];
                 const slope=(lo[1]-hi[1])/Math.max(.001,(hi[0]-lo[0])*len);
@@ -86,20 +97,20 @@ const ArenaGL = (() => {
                 const turnC=cloth?Math.cos(angle):1,turnS=cloth?Math.sin(angle):0;
                 const drift=cloth?cloth.shift*loose:0;
                 for(let l=0;l<count;l++){
-                    const pair=circle[l%steps];
+                    const pair=circle[l===steps?0:l];
                     const co=pair[0]*turnC-pair[1]*turnS,si=pair[1]*turnC+pair[0]*turnS;
                     const direct=(co*dx+si*dz+slope*axial)*norm;
                     const fold=cloth?loose*(co*si*(co*co-si*si)*4)*(.12+Math.abs(drift)*3):0;
                     const lum=(.877+direct+(direct<0?-.16*direct:0)+fold*.5)*shade;
                     const u=(rx+fold*.042)*co,v=(rz+fold*.039)*si+drift;
-                    point[0]=cx+x[0]*u+z[0]*v;
-                    point[1]=cy+x[1]*u+z[1]*v;
-                    point[2]=cz+x[2]*u+z[2]*v;
+                    point[0]=cx+xx*u+zx*v;
+                    point[1]=cy+xy*u+zy*v;
+                    point[2]=cz+xz*u+zz*v;
                     this.vertex(point,color,lum,
                         wrap?2044-2040*l/steps:-2048,wrap?-2048-shirt*512-8-(1-t)*496:0);
                     if(l===steps)continue;
                     if(j){
-                        const i=first+l,k=first+(l+1)%count;
+                        const i=first+l,k=l+1===count?first:i+1;
                         this.face(i-count,k-count,k,i);
                     }
                 }

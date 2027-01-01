@@ -102,3 +102,27 @@ for(const count of [1,2,6,24])for(const pressure of [0,.5,1]){
     near(prev,1);
 }
 console.log('PASS ball accelerates after contact without reversal or overshoot');
+
+for(let technique=1;technique<=5;technique++)for(const pressure of [0,.82])for(const left of [true,false]){
+    const drive={count:6,left,control:.7,pressure,technique,arc:pressure?1.12:0};
+    const p={id:'1-3',s:'team1',n:3,gk:false,x:22,y:50,nm:'Игрок'};
+    const frames=[{players:[p],ball:{x:22,y:50},contact:[0,'drive',left?-1:1,6,.7,pressure,technique,drive.arc,1]},
+        {players:[{...p,x:39}],ball:{x:39,y:50}}];
+    const [a,b]=unpackReplayFrames(JSON.parse(JSON.stringify(packReplayFrames(frames))));
+    assert.deepEqual(a.contact,frames[0].contact);
+    let last=0;
+    for(let i=0;i<=900;i++){
+        const e=i/900,s=FootballMotion.carrySample(a,b,e);
+        assert.ok(s.x>last&&s.x<=39.00001);
+        last=s.x;
+        near(s.x,22+17*(e+FootballMotion.push(drive,e)));
+        near(s.y,50+(4*e*(1-e)*drive.arc+FootballMotion.lateral(drive,e))/.66);
+        if(pressure)assert.equal(FootballMotion.driving(drive,e,0).left,left);
+    }
+    const before=FootballMotion.carrySample(a,b,.39);
+    FootballMotion.carrySample(a,b,.75);
+    assert.deepEqual(FootballMotion.carrySample(a,b,.39),before);
+    a.contact[6]=0;
+    assert.equal(FootballMotion.carrySample(a,b,.39),null);
+}
+console.log('PASS 5 dribbling techniques, both feet, shielding, replay path and legacy data');

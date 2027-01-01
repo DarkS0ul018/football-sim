@@ -151,3 +151,44 @@ for(const fps of [30,60,120]){
     assert.ok(peak>.6&&Math.sin(last)<-.99);
 }
 console.log('PASS consistent body profiles and bounded half turn at 30, 60 and 120 fps');
+
+// Проверяем реальные варианты, которые движок сохраняет в протокол.
+for(const [action,method,height] of [
+    ['low','scoop',.26],['catch','highCatch',2.07],['spread','foot',.33],['dive','wrap',.94],
+    ['dive','wide',.81],['tip','fingertips',2.35],['parry','punch',1.72],['parry','palm',1.12]
+]){
+    for(const dir of [-1,1])for(const sign of [-1,1]){
+        state.clear();
+        const side=dir>0?'team1':'team2';
+        let last;
+        for(let i=0;i<=120;i++){
+            const save={action,method,height,sign,progress:i/60,saved:true};
+            const pose=draw({gk:true,side,save,portrait:true},1/60,{x:0,z:0,radius:.113});
+            if(i===60){
+                const ends=(method==='foot'?gpu.players.boots:gpu.players.gloves).flat();
+                const d=Math.min(...ends.map(p=>gap(p,[0,height,0])));
+                assert.ok(d<.255,method+' missed '+d);
+                assert.ok(pose.contact?.weight>.99);
+            }
+            if(i>71)assert.ok(!pose.contact,'contact after save '+method);
+            const head=pose.rig.head;
+            if(last)assert.ok(gap(last,head)<.19,'jump in '+method+' at '+i+' '+gap(last,head));
+            last=head;
+        }
+    }
+}
+console.log('PASS 8 goalkeeper techniques, left/right, both ends, contact and recovery');
+
+for(const direction of [1,-1])for(const sign of [-1,1]){
+    const runner={id:'runner',x:5,z:3};
+    const duel=motion.contest({runner:runner.id,sign,direction,action:'shoulder',impact:.77},true,0);
+    const back={x:5+.72*direction,z:3+.95*sign,duel};
+    motion.shoulderPose([back,runner]);
+    assert.ok(Math.abs((back.z-runner.z)*sign-.826)<.001);
+    assert.ok(Math.abs((back.x-runner.x)*direction-.115)<.001);
+    const far={x:8,z:7,duel};
+    motion.shoulderPose([far,runner]);
+    assert.equal(far.x,8);
+    assert.equal(far.z,7);
+}
+console.log('PASS shoulder spacing with both leading sides, no attraction outside reach');

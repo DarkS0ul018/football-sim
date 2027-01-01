@@ -63,15 +63,22 @@ const FootballMotion=(()=>{
             touch:1-smooth(Math.abs(time)/(trap ? .39:.18))};
     }
     // Сгибание коленей, толчок, полёт к створу, приземление на бок и подъём.
-    function leap(action,progress,height){
+    function leap(action,progress,height,method){
         const contact=clamp(height/2.5)*2.5;
         const side=/^(parry|dive|tip)$/.test(action);
         const high=action==='tip',low=action==='low',split=action==='spread';
         const t=clamp(progress),land=clamp(progress-1);
+        const gather=method==='scoop'||method==='wrap'||method==='highCatch';
         const launch=clamp((t-.16)/.84);
+        const cushion=gather?smooth(land/.36)*(1-smooth((land-.57)/.43)):0;
+        const sweep=(method==='palm'||method==='wide'||method==='fingertips')?
+            sin(PI*smooth((progress-.99)/.46)):0;
+        const punch=method==='punch'?smooth((t-.62)/.36)*(1-smooth(land/.26)):0;
+        const spring=method==='highCatch'||method==='fingertips'?sin(PI*launch):0;
         const push=sin(PI*clamp(t/.34))**2;
         const stand=smooth((land-.38)/.62);
         const reach=smooth(launch*1.31)*(1-stand);
+        const plant=t>=.44?0:sin(PI*smooth((t-.02)/.42))*(side||split?1:.4);
         const floor=smooth(land/(high ? .51:.37));
         const angle=high ? .79:1.47-.66*smooth(contact/2.5);
         const tilt=side?angle*smooth(launch)+(1.43-angle)*floor:0;
@@ -80,44 +87,71 @@ const FootballMotion=(()=>{
         const apex=.84+(target-.84)*smooth(launch)+arc*sin(PI*launch)-.13*push;
         const hip=apex+((side ? .25:min(.8,target))-apex)*floor;
         const brace=sin(PI*smooth((land-.27)/.6));
-        return {hip:hip+(.84-hip)*stand-.05*brace,tilt:tilt*(1-stand),push,reach,brace,
-            extend:side?1.03*sin(angle)*smooth(launch)*(1-stand):0,legs:sin(PI*launch)*.33,
+        return {hip:hip+(.84-hip)*stand-.05*brace+.105*spring-.038*plant,
+            tilt:tilt*(1-stand)+.087*plant-.083*cushion*(side?1:0),push,reach,brace,
+            cushion,sweep,punch,spring,plant,
+            extend:side?1.03*sin(angle)*smooth(launch)*(1-stand):0,legs:sin(PI*launch)*.33+.18*spring,
             arms:reach*(1-.48*floor),height:contact+(max(.32,min(contact,.54))-contact)*floor,
             contact:smooth((t-.8)/.2)*(1-smooth(land/.14))};
     }
     // Если добивают до подъёма, второй толчок начинается с опорной руки
     // и колена. Положение перчаток к моменту контакта задаёт уже новый удар.
     function keeperPose(save){
-        const pose=leap(save.action,save.progress,save.height);
+        const pose=leap(save.action,save.progress,save.height,save.method);
         const previous=save.previous;
         if(!previous||save.progress>=.65)return pose;
-        const prior=leap(previous.action,previous.progress,previous.height);
+        const prior=leap(previous.action,previous.progress,previous.height,previous.method);
         const weight=1-smooth(save.progress/.65);
-        for(const key of ['hip','tilt','extend','reach','brace','push','arms','legs','height']){
+        for(const key of ['hip','tilt','extend','reach','brace','push','arms','legs','height','cushion','sweep','punch','spring','plant']){
             const direction=(key==='tilt'||key==='extend')&&previous.sign!==save.sign?-1:1;
             pose[key]+=(prior[key]*direction-pose[key])*weight;
         }
         return pose;
     }
-    // Частота касаний зависит от техники, длины шага и оставшихся сил.
+    // Подошва остаётся над травой. Различаются длина проката, рабочая
+    // поверхность бутсы, ритм перекладок и положение корпуса.
+    const carries=[
+        {step:1,power:1,width:1,hip:0,turn:.24,rhythm:0}, // старые записи
+        {step:.81,power:.78,width:.73,hip:.027,turn:.18,rhythm:4}, // частые касания
+        {step:1.04,power:1.19,width:.79,hip:0,turn:-.17,rhythm:5}, // внешней стороной
+        {step:.92,power:.87,width:1.09,hip:.034,turn:.38,rhythm:2}, // с ноги на ногу
+        {step:1.18,power:1.27,width:.68,hip:0,turn:.05,rhythm:4}, // на скорости
+        {step:.87,power:.81,width:.93,hip:.072,turn:.27,rhythm:1} // укрывание
+    ];
     function dribble(p,distance,context={}){
         const traits=playerTraits(p);
         const {pressure=0,wet=false,side=0,scale=1}=context;
-        const control=clamp(.19+.008*traits.dribble-.0028*(100-(p.fitness??100))-(wet?.07:0));
-        const spacing=(4.3-1.94*control)*styles[gait(p)].length*
+        const pace=skillEdge(p,'pac'),ability=((p.rating??75)-75)*.26+skillEdge(p,'pas')*.55;
+        const control=clamp(.19+.008*traits.dribble+.009*ability-.0028*(100-(p.fitness??100))-(wet?.07:0));
+        const style=gait(p);
+        const technique=pressure>.62||style===3&&pressure>.32?5:
+            traits.foot==='both'?3:distance>=10&&pressure<.22&&(style===2||pace>4)?4:
+            traits.dribble>=75||ability>4?1:style===1||pace>1?2:style===3?5:3;
+        const spacing=(4.3-1.94*control)*styles[style].length*carries[technique].step*
             (1-.36*pressure)*(wet?.9:1)*(pressure<.15&&distance>8?1.14:1);
-        // В тесноте мяч ведут дальней от соперника ногой. На малом поле
-        // физическая дистанция короче, но и шаг при ведении меньше.
         const count=min(48,max(1,Math.round(distance*Math.sqrt(scale)/spacing)));
-        const left=pressure>.48 && side!==0 ? side<0 : traits.foot==='left';
-        return {count,left,control,pressure};
+        const left=pressure>.48&&side!==0?side<0:traits.foot==='both'?!!(appearance(p)&1):traits.foot==='left';
+        return {count,left,control,pressure,technique};
     }
-    // Одна фаза шага и для бутсы, и для мяча. Прибавка к скорости
-    // максимальна сразу после касания, а суммарная дистанция не меняется.
+    function otherFoot(profile,step){
+        if(profile.pressure>.48)return false;
+        const rhythm=carries[profile.technique||0].rhythm;
+        return rhythm===1?false:rhythm?step%rhythm===rhythm-1:step%3===2;
+    }
+    function lateral(profile,e){
+        if(e<=0||e>=1)return 0;
+        const style=carries[profile.technique||0],phase=e*profile.count;
+        const step=Math.floor(phase),now=otherFoot(profile,step);
+        const next=step+1<profile.count?otherFoot(profile,step+1):now;
+        const swivel=now===next?0:smooth((phase-step-.42)/.56);
+        const width=(.19+.13*profile.control)*style.width*sin(PI*e);
+        return (profile.left!==now?-1:1)*width*(1-2*swivel);
+    }
+    // Короткое ускорение сразу после касания, с монотонным продвижением.
     function push(profile,e){
         if(e<=0||e>=1)return 0;
         const w=2*PI*profile.count;
-        const power=.64-.17*profile.control-.13*profile.pressure;
+        const power=(.64-.17*profile.control-.13*profile.pressure)*carries[profile.technique||0].power;
         return power*(sin(w*e-.59*PI)+sin(.59*PI))/w;
     }
     function driving(profile,e,yaw){
@@ -125,8 +159,30 @@ const FootballMotion=(()=>{
         const step=Math.floor(cycle),phase=cycle-step;
         const tap=1-smooth(Math.abs(phase-.22)/.22);
         const weight=smooth(cycle*5)*(1-smooth((cycle-profile.count+.44)/.44));
-        return {yaw,tap:tap*weight,weight,control:profile.control,
-            left:profile.pressure>.48?profile.left:step%3===2?!profile.left:profile.left};
+        const style=carries[profile.technique||0];
+        const left=profile.left!==otherFoot(profile,step);
+        const shield=profile.technique===5?weight:0;
+        return {yaw,tap:tap*weight,weight,control:profile.control,pressure:profile.pressure||0,
+            left,turn:style.turn,lower:style.hip*weight,shield,
+            sway:(profile.left?-1:1)*(profile.technique===3?sin(PI*cycle):sin(2*PI*cycle))*.079*style.width*weight,
+            roll:style.power*(1-tap)*weight};
+    }
+    // Для повторов сохраняем манеру ведения, дугу обхода и фазу касания.
+    // Игрок и мяч проходят одну дугу, но ускорение от удара получает только мяч.
+    function carrySample(from,to,e){
+        const c=from.contact;
+        if(!c||c[1]!=='drive'||!c[6]||from===to)return null;
+        const dx=to.ball.x-from.ball.x,dy=to.ball.y-from.ball.y;
+        const d=Math.hypot(dx,dy*.66);
+        if(d<.01)return null;
+        const profile={left:c[2]<0,count:c[3],control:c[4],pressure:c[5],technique:c[6]};
+        const arc=c[7]*4*e*(1-e),slope=c[7]*(4-8*e);
+        const offset=arc+(c[8]?lateral(profile,e):0);
+        const f=e+push(profile,e);
+        return {id:from.players[c[0]].id,ox:-dy*.66*arc/d,oy:dx*arc/(.66*d),
+            yaw:Math.atan2(dx-dy*.66*slope/d,(dy+dx*slope/(.66*d))*.648),
+            x:100*clamp((from.ball.x+dx*f-dy*.66*offset/d)/100),
+            y:100*clamp((from.ball.y+dy*f+dx*offset/(.66*d))/100)};
     }
     function aerial(kind,time,yaw){
         const weight=1-smooth(Math.abs(time));
@@ -146,25 +202,48 @@ const FootballMotion=(()=>{
     }
     // Ноль — общая точка контакта. Вход, инерция и подъём занимают
     // разное время у защитника и игрока с мячом.
+    // Скольжение на бедре, мах ведущей ногой, опора рукой и выход на колено.
+    // Для игры плечом сохраняем ход вдоль поля и разделяем поперечный импульс.
     function contest(event,defender,ms){
         const {action,sign,impact,direction,stumble}=event;
-        const slide=action==='tackle',body=action==='shoulder';
+        const slide=action==='tackle'&&defender,body=action==='shoulder';
         const prepare=slide?340:body?300:215;
-        const recover=defender&&slide?760:stumble&&!defender?500:360;
+        const recover=slide?760:stumble&&!defender?500:360;
         if(ms<=-prepare||ms>=recover)return null;
         const pre=clamp(1+ms/prepare),post=clamp(ms/recover);
         const brace=smooth(pre)*(1-smooth(post));
         const recoil=sin(PI*smooth(post))*(.28+impact*.72);
         const weight=body?brace:0;
         const stretch=defender&&!body?smooth((pre-.23)/.77)*(1-smooth(post*1.52)):0;
-        return {action,defender,sign,direction,brace,impact,stretch,
-            slide:defender&&slide?smooth(pre)*(1-smooth((post-.24)/.76)):0,
+        const skid=slide?smooth((pre-.07)/.91)*(1-smooth((post-.23)/.77)):0;
+        const knee=slide?sin(PI*smooth((post-.27)/.69)):0;
+        const absorb=body?(.35+.65*impact)*sin(PI*smooth((ms+65)/257)):0;
+        const side=sign*direction*(defender?-1:1);
+        return {action,defender,sign,direction,brace,impact,stretch,slide:skid,knee,
+            opponent:body&&defender?event.runner:null,
+            support:slide?smooth((pre-.31)/.62)*(1-smooth((post-.53)/.47)):0,
             touch:defender&&!body?1-smooth(Math.abs(ms)/(slide?85:55)):0,
-            push:(defender?-1:1)*(.24*weight-.18*recoil),
-            bank:(defender?1:-1)*sign*direction*(.23*weight-.21*recoil),
-            twist:sign*direction*(defender?1:-1)*(.42*weight+.24*stretch),
+            push:(defender?-1:1)*(.075*weight-.085*absorb),
+            bank:side*(.138*weight-.17*absorb+.31*skid-.1*knee),
+            twist:side*(.34*weight+.24*stretch+.29*skid-.21*knee),
             stumble:!defender&&stumble?recoil:0,
-            slideOn:slide&&defender?recoil:0};
+            slideOn:slide?(.42+.58*impact)*smooth(post/.34)*(1-smooth((post-.34)/.66)):0};
+    }
+    // Координаты симуляции описывают запас места для шага. Сближаем
+    // плечи в локальных метрах, не меняя направление движения и точку паса.
+    function shoulderPose(players){
+        for(const p of players){
+            const d=p.duel;
+            if(d?.opponent==null||!d.brace)continue;
+            const other=players.find(q=>q.id===d.opponent);
+            if(!other)continue;
+            const x=other.x-p.x,z=other.z-p.z;
+            const range=Math.hypot(x,z);
+            if(range>1.95)continue;
+            const load=smooth(d.brace)*smooth((1.95-range)/.62);
+            p.x+=max(-.64,min(.64,x+.115*d.direction))*load;
+            p.z+=max(-.43,min(.43,z+.826*d.sign))*load;
+        }
     }
     // Встреча с верховым мячом привязана к времени его прилёта.
     // Проигравший дуэль запаздывает и не тянет мяч за головой.
@@ -285,10 +364,10 @@ const FootballMotion=(()=>{
             const end=min(frames.length-1,start+(frames[start+1]?.midFlight?2:1));
             const a=frames[start].ball,b=frames[end].ball;
             if(frames[i].contact){
-                const [index,action,sign,amount,control,pressure]=frames[i].contact;
+                const [index,action,sign,amount,control,pressure,technique]=frames[i].contact;
                 const p=frames[i].players[index];
                 const origin=action==='chest'?frames[max(0,i-1)].ball:b;
-                if(p)actions.push({id:p.id,start:i,end:i+1,action,sign,amount,control,pressure,
+                if(p)actions.push({id:p.id,start:i,end:i+1,action,sign,amount,control,pressure,technique,
                     yaw:Math.atan2(origin.x-a.x,(origin.y-a.y)*.648)});
             }
             for(const pose of [frames[i].pose,frames[i].rivalPose,frames[i].extraPose]){
@@ -327,7 +406,7 @@ const FootballMotion=(()=>{
         for(const a of actions){
             const t=pos-a.start;
             if(a.action==='drive'&&t>=0&&t<1){
-                moves.set(a.id,{drive:driving({left:a.sign<0,count:a.amount,control:a.control,pressure:a.pressure},t,a.yaw)});
+                moves.set(a.id,{drive:driving({left:a.sign<0,count:a.amount,control:a.control,pressure:a.pressure,technique:a.technique},t,run.sample.carry?.yaw??a.yaw)});
             }else if(a.action==='fall'&&t>=0&&t<1.6){
                 moves.set(a.id,{fall:tumble(t/1.6,a.amount,a.sign)});
             }else if(a.action==='aerial'&&pos>=a.end-.55&&pos<a.end+.55){
@@ -359,5 +438,5 @@ const FootballMotion=(()=>{
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,appearance,swing,boot,leap,keeperPose,dribble,driving,push,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
+    return {styles,gait,appearance,swing,boot,leap,keeperPose,dribble,driving,push,lateral,carrySample,aerial,jumpForBall,tumble,contest,shoulderPose,live,replay,shots,saves};
 })();

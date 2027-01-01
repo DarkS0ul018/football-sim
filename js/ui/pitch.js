@@ -850,6 +850,7 @@ function carryProfile(seg,d){
         const room=Math.min(seg.x,seg.fromX,100-seg.x,100-seg.fromX,
             .66*Math.min(seg.y,seg.fromY,100-seg.y,100-seg.fromY));
         const arc=side*Math.min(d*.21,Math.max(0,room-.4),pressure*(.85+1.55*drive.control));
+        drive.arc=arc;
         drive.offsetX=-dy*arc;
         drive.offsetY=dx*arc/.66;
     }
@@ -916,7 +917,7 @@ function releaseBall(seg) {
     if(seg.carrier && d>.45 && typeof FootballMotion!=='undefined' &&
         Math.hypot(seg.carrier.x-seg.fromX,(seg.carrier.y-seg.fromY)*.66)<2.2){
         seg.drive=carryProfile(seg,d);
-        recordContact(seg.carrier,'drive',seg.drive.left?-1:1,seg.drive.count,seg.drive.control,seg.drive.pressure);
+        recordContact(seg.carrier,'drive',seg.drive.left?-1:1,seg.drive.count,seg.drive.control,seg.drive.pressure,seg.drive,seg.freeCarry);
     }
     if(seg.chest)seg.chestYaw=Math.atan2(seg.fromX-seg.x,(seg.fromY-seg.y)*.648);
     // При передаче на ход точка приёма уточняется только здесь.
@@ -1043,13 +1044,7 @@ function stepBall(dtMs) {
         // Ведущий перекладывает мяч между ногами, но не уводит его
         // сквозь соперника. Начальная и конечная точки не меняются.
         if(seg.drive && seg.freeCarry && k<1){
-            const phase=e*seg.drive.count;
-            const left=seg.drive.left?-1:1;
-            const swing=phase%3;
-            const across=seg.drive.pressure>.48?0:Math.min(1,Math.max(0,
-                Math.min(swing-1.42,3-swing)*1.95));
-            const width=(.19+.13*seg.drive.control)*Math.sin(Math.PI*e);
-            const lateral=left*width*(.96-1.92*across*across*(3-2*across));
+            const lateral=FootballMotion.lateral(seg.drive,e);
             ox-=dy*.66*lateral/seg.distance;
             oy+=dx*lateral/(.66*seg.distance);
         }
@@ -1082,7 +1077,7 @@ function stepBall(dtMs) {
         if(seg.contest){
             const {back,runner,action,sign,impact,stumble,direction}=seg.contest;
             const event={action,sign,impact,stumble,direction,at:pitch.poseTime||0};
-            if(back?.el)back.el.contest3d={...event,defender:true};
+            if(back?.el)back.el.contest3d={...event,defender:true,runner};
             if(runner?.el)runner.el.contest3d={...event,defender:false};
             const frame=pitch.recording?.[recordStart];
             if(frame&&back){
@@ -1201,13 +1196,14 @@ function meetBall(player, target, delay = 0) {
     };
 }
 
-function recordContact(p,action,sign,amount=1,control=0,pressure=0){
+function recordContact(p,action,sign,amount=1,control=0,pressure=0,profile=null,free=false){
     const frame=pitch.recording?.at(-1);
     if(!frame||!p)return;
     const index=frame.players.findIndex(q=>q.s===p.side&&q.n===p.number);
     if(index>=0){
         frame.contact=[index,action,sign,amount,control];
-        if(pressure)frame.contact.push(pressure);
+        if(profile)frame.contact.push(pressure,profile.technique,profile.arc||0,Number(!!free));
+        else if(pressure)frame.contact.push(pressure);
     }
 }
 
@@ -2004,8 +2000,13 @@ function animateMinute(sim, events, ms) {
     for (const w of wps) {
         if (w.victim) {
             const defender = w.tackle || w.offender;
-            const attack = track(w, w.victim, { x: w.x - direction * 0.8, y: w.y });
-            const challenge = track(w, defender, { x: w.x + direction * 0.85, y: w.y + (w.duel?.sign || 1)*.9 });
+            // Разводим тела в метрах. При борьбе плечом бегут рядом,
+            // в подкате центр тяжести защитника остаётся за рабочей ногой.
+            const body=w.duel?.action==='shoulder',slide=w.duel?.action==='tackle';
+            const sx=100/sim.format.len,sy=(w.duel?.sign||1)*100/sim.format.wid;
+            const attack=track(w,w.victim,{x:w.x-direction*sx*(body?.43:.77),y:w.y-sy*(body?.11:.13)});
+            const challenge=track(w,defender,{x:w.x+direction*sx*(body?-.32:slide?.86:.61),
+                y:w.y+sy*(body?.61:slide?.52:.32)});
             w.motion = k => { attack(k); challenge?.(k); };
         } else if (w.planned) {
             const actor = w.receiver || w.player;
