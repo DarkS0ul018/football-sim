@@ -6,7 +6,7 @@ const WorldPyramid=(()=>{
     const eligible=name=>!replacements.some(([reserve])=>shownNameOf(reserve)===name);
     const parent=id=>id.replace(/^(rise-|cup-)/,'').replace(/2$/,'');
     function start(s){
-        const date=Date.UTC(s.year,6,25);
+        const date=Date.UTC(s.year,6,s.uefa?11:25);
         return s.nextPools?date-((new Date(date).getUTCDay()+4)%7)*86400000:date;
     }
     // Среда и суббота. Среды для лиг не пересекаются с кубками и сборными.
@@ -19,7 +19,8 @@ const WorldPyramid=(()=>{
         const weeks=[];
         for(let w=first;w<=last;w++)if(!windows.includes(w)&&!pause.includes(w))weeks.push(w);
         const slots=weeks.map(week=>({week,mid:false}));
-        for(const week of [10,30,17,6,32,13,20,5,25,4,23,24,2,40]){
+        const mid=lower||['rpl','fnl'].includes(id)?[30,17,6,32,13,20,5,25,4,23,24,2,7,40]:[30,17,32,13,20,40,25];
+        for(const week of mid){
             if(slots.length>=count)break;
             if(weeks.includes(week))slots.push({week,mid:true});
         }

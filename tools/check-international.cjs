@@ -9,7 +9,7 @@ for(const [,file] of read('index.html').matchAll(/src="(js\/(?:data|core)\/.*?\.
 let seed=6565;
 Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 applyCustomData();
-const secondTeams=Object.values(SECOND_ROSTERS).flatMap(([,rows])=>rows);
+const secondTeams=Object.values({...SECOND_ROSTERS,...QUALIFYING_ROSTERS}).flatMap(([,rows])=>rows);
 const all=Object.values(CONFEDS).flat();
 assert.equal(new Set(all).size,211);
 assert.equal(all.length,211);
@@ -67,7 +67,7 @@ for(const team of all) for(const [name,id] of playerLinks.get(team)){
     assert.ok(!linked.has(id),name+' в двух сборных');
     linked.set(id,registeredPlayer(team,name));
 }
-assert.equal(linked.size,1122+193);
+assert.equal(linked.size,1122+193+203);
 for(const [country,club,name] of [
     ['Франция','Вольфсбург','Saël Kumbedi'],
     ['Россия','Монако','Александр Головин'],['Россия','Зенит','Максим Глушенков'],

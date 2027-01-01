@@ -34,7 +34,9 @@ function internationalRating(base, line, caps, goals) {
     }
     // Ссылка по точному имени и дате только при единственном совпадении в новой лиге.
     const extra = new Map();
-    if(typeof SECOND_ROSTERS!=='undefined')for(const [,rows] of Object.values(SECOND_ROSTERS))
+    const imports=[typeof SECOND_ROSTERS==='undefined'?{}:SECOND_ROSTERS,
+        typeof QUALIFYING_ROSTERS==='undefined'?{}:QUALIFYING_ROSTERS];
+    for(const pool of imports)for(const [,rows] of Object.values(pool))
         for(const [id,name,dob] of rows)if(dob){
             const key=name+'|'+dob;
             extra.set(key,extra.has(key)?null:id);

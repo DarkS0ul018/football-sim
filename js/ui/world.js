@@ -39,7 +39,7 @@ const WorldCentre=(()=>{
             shown=active?[active]:[];tab=archive?'archive':'now';filter='';week=undefined;
             if(!active){
                 dialog.innerHTML=heading+`<div class="w-hero"><small>СЕЗОН 2026/27</small><h2>Одна неделя для всего футбола</h2>
-                    <p>12 дивизионов в шести странах. Начните во второй лиге, добейтесь повышения и поборитесь за место в еврокубках. Сборные играют в свои международные окна.</p>
+                    <p>12 дивизионов, 237 участников еврокубков и отборы сборных. Начните с летней квалификации или возглавьте клуб в разделе «Штаб». Сборные играют в свои международные окна.</p>
                     ${button('start','Начать сезон','w-primary')}${button('upload','Загрузить мир')}<input id="w-file" type="file" accept=".json,application/json" hidden></div>
                     <p>В разделе «Штаб» можно возглавить клуб и сборную. Все матчи можно смотреть в эфире или рассчитать сразу. В архиве останутся результаты, голы, передачи и награды каждого сезона.</p><p>${hint}</p>`;
             }else render();
@@ -202,6 +202,12 @@ const WorldCentre=(()=>{
         if(m.pens)order.push('Пенальти '+m.pens.join(':'));
         if(m.winner){
             const name=escapeHtml(m.winner);
+            if(r.qual&&m.route){
+                const route=k=>W.title(WorldEurope.cup(k))+' · '+WorldEurope.label(k).replace('Отбор · ','');
+                const other=m.winner===m.a?m.b:m.a;
+                order.push(name+' → '+route(m.route[0]),escapeHtml(other)+' → '+(m.route[1]?route(m.route[1]):'Вылет'));
+                return order.filter(Boolean).join(' · ');
+            }
             const status=r.bronze?'3-е место':
                 r.rise&&r.step==='final'?'Место в высшей лиге':r.id==='promotion'?'Место в РПЛ':r.id==='unlStay'?'Место в высшем из двух дивизионов':
                 r.id==='euroQ'?'Выход на Евро':r.id==='inter'&&r.slot===1?'Выход на ЧМ':
@@ -234,7 +240,7 @@ const WorldCentre=(()=>{
                 rows('Межконтинентальные стыки',q.contenders));
     }
     function knockoutTable(s){
-        const rounds=s.rounds.filter(r=>r.id===filter&&(r.ko||r.second||r.rise||r.regional&&r.regGroup==null))
+        const rounds=s.rounds.filter(r=>r.id===filter&&(r.ko||r.second||r.qual||r.rise||r.regional&&r.regGroup==null))
             .sort((a,b)=>a.week-b.week||P.slot(a)-P.slot(b));
         if(!rounds.length)return '';
         return '<h3>Матчи на вылет</h3>'+rounds.map(r=>'<details class="w-ticket"'+(rounds.length<3||r===rounds.at(-1)?' open':'')+
@@ -271,12 +277,50 @@ const WorldCentre=(()=>{
     function table(rows){
         return `<table><thead><tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>О</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}　${team(r.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}–${r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
     }
+    function associationBoard(s){
+        const {table,eps}=WorldEurope.ranking(s);
+        const prior=WorldEurope.rows(s.uefa.previous);
+        const points=n=>(n/1000).toFixed(3);
+        const year=s.year;
+        const leaders=table.filter(t=>eps.includes(t.code)&&t.current>0).sort((a,b)=>b.current-a.current);
+        const heading='<div class="w-hero"><small>УЕФА　/　'+W.season(year)+'</small><h2>Рейтинг ассоциаций</h2>'+
+            '<p>Пять сезонов определяют доступ в еврокубки через год. Два лучших результата за сезон дают дополнительные места в ЛЧ.</p>'+
+            (leaders.length?'<div class="we-eps">'+leaders.map(t=>'<b>'+UEFA_HISTORY[t.code][0]+'　'+points(t.current)+'</b>').join('')+'</div>':'')+'</div>';
+        return heading+'<p>Выберите страну, чтобы увидеть вклад клубов. В отборе победа даёт 1 очко, ничья — 0,5. С общего этапа — 2 и 1. В сумму входят бонусы за место и выход в следующий раунд.</p>'+
+            '<div class="we-grid we-head"><b>№</b><span>Страна</span><span>Сезон</span><span>5 лет</span></div>'+
+            table.map(({code,clubs,years,current,total},i)=>{
+                const [name,iso]=UEFA_HISTORY[code],before=prior.findIndex(t=>t.code===code),delta=before-i;
+                const change=delta===0?'':delta<0?' ↓'+(-delta):' ↑'+delta;
+                return '<details class="we-country"><summary class="we-grid"><span>'+(i+1)+'</span><span><img src="assets/flags/'+iso+'.svg" alt="">'+name+
+                    '<small>'+change+'</small></span><span>'+points(current)+'</span><b>'+points(total)+'</b></summary>'+
+                    '<div class="we-card"><div class="we-years">'+years.map((x,j)=>'<span><small>'+W.season(year-4+j)+'</small><b>'+points(x)+'</b></span>').join('')+'</div>'+
+                    (clubs.length?'<p>'+clubs.reduce((a,t)=>a+t.value,0)+' очк. / '+clubs.length+' клуб. · '+points(current)+'</p>'+
+                    clubs.sort((a,b)=>b.value-a.value).map(({name:n,value})=>'<div class="w-rank">'+team(n)+'<b>'+value+'</b></div>').join(''):
+                    '<p>В этом сезоне нет участников.</p>')+'</div></details>';
+            }).join('');
+    }
+    function euroHeader(s,id){
+        const routes=Object.entries(s.uefa.access).filter(([,k])=>WorldEurope.cup(k)===id);
+        const clubs=s.entrants[id];
+        const from=routes.filter(([,k])=>k[1]==='4').length;
+        return '<div class="w-hero"><small>ЕВРОКУБКИ　/　'+W.season(s.year)+'</small><h2>'+W.title(id)+'</h2>'+
+            '<p>Общий этап · '+clubs.length+' из 36　 /　Прямых мест · '+from+'</p>'+
+            '<button data-division="coefficients">Рейтинг УЕФА →</button></div>'+
+            (clubs.length&&s.week<8?'<details class="w-ticket"><summary>Уже в общем этапе · '+clubs.length+'</summary>'+
+                clubs.map(n=>'<div class="w-rank">'+team(n)+'</div>').join('')+'</details>':'')+
+            '<details class="w-ticket"><summary>Стартовые раунды · '+routes.length+'</summary>'+
+            routes.sort((a,b)=>a[1].localeCompare(b[1])).map(([n,k])=>'<div class="w-finish-row">'+team(n)+
+            '<small>'+WorldEurope.label(k)+'</small></div>').join('')+'</details>';
+    }
     function division(s,id){
         const c=WorldPyramid.parent(id);
         if(!s.nextPools||!WorldPyramid.codes.includes(c)||!s.pools[id])return '';
         const lower=id!==c,rows=s.tables[id];
-        const math=WorldPyramid.scores(s);
-        const extra=math.slice(0,2).some(q=>q.c===c),base=c==='fra'?3:4;
+        const math=s.uefa?WorldEurope.ranking(s).table.filter(t=>t.clubs.length).sort((a,b)=>b.current-a.current)
+            .map(t=>({c:t.code.toLowerCase(),score:t.current/1000})):WorldPyramid.scores(s);
+        const extra=math.slice(0,2).some(q=>q.c===c&&q.score>0);
+        const fifth=s.uefa?WorldEurope.rows(s.uefa.previous).filter(t=>TOP5_LEAGUES[t.code.toLowerCase()]).at(-1).code.toLowerCase():'fra';
+        const base=c===fifth?3:4;
         const places=base+(extra?1:0);
         const rise='rise-'+c;
         const stages=s.rounds.filter(r=>r.id===rise);
@@ -298,7 +342,7 @@ const WorldCentre=(()=>{
             if(decided){
                 if(lower&&decided.includes(n))return ['up','Выход ↑'];
                 if(!lower&&!decided.includes(n))return ['out','Вылет ↓'];
-                if(s.nextEurope)for(const cup of W.europe)if(s.nextEurope[cup].includes(n))return ['europe',W.title(cup)];
+                if(s.nextEurope)for(const cup of W.europe)if(s.nextEurope[cup].includes(n))return ['europe',W.title(cup)+(s.uefa?.next?.[n]?.[1]&&s.uefa.next[n][1]!=='4'?' · отбор':'')];
             }
             if(lower){
                 const k=ranks.findIndex(t=>t.name===n);
@@ -311,7 +355,7 @@ const WorldCentre=(()=>{
             }
             return [];
         };
-        const spots=lower?'': '<details class="w-ticket"><summary>Рейтинг сезона · два дополнительных места в ЛЧ</summary>'+
+        const spots=lower?'':s.uefa?'<button data-division="coefficients">Рейтинг УЕФА →</button>':'<details class="w-ticket"><summary>Рейтинг сезона · два дополнительных места в ЛЧ</summary>'+
             math.map(({c,score},i)=>'<div class="w-rank">'+mark(c)+escapeHtml(W.title(c))+'<b>'+score.toFixed(3)+(i<2?' · +1':'')+'</b></div>').join('')+
             '<small>Среди пяти лиг. Очки за матчи и бонусы делятся на число участников от страны. Обладатели кубков и переход мест учитываются в итогах сезона.</small></details>';
         const list=rows.map((r,i)=>{
@@ -326,9 +370,11 @@ const WorldCentre=(()=>{
     function tables(s){
         const sections=[];
         const add=(name,rows)=>sections.push(`<section class="w-block"><h3>${escapeHtml(name)}</h3>${table(rows)}</section>`);
+        if(s.uefa&&filter==='coefficients')return associationBoard(s);
+        if(s.uefa&&W.europe.includes(filter))sections.push(euroHeader(s,filter));
         const ladder=division(s,filter);
         if(ladder)sections.push(ladder);
-        else if(s.tables[filter])add(W.title(filter),s.tables[filter]);
+        else if(s.tables[filter]?.length)add(W.title(filter),s.tables[filter]);
         if(filter.startsWith('rise-')){
             const c=WorldPyramid.parent(filter);
             sections.push('<button data-division="'+c+'2">← '+escapeHtml(W.title(c+'2'))+'</button>');
@@ -407,12 +453,13 @@ const WorldCentre=(()=>{
         if(!aggregate&&shown.length>1)shown=[active];
         const s=shown[0];
         const ids=[...new Set(shown.flatMap(v=>v.rounds.map(r=>r.id)))];
+        if(s.uefa&&tab==='tables')ids.unshift('coefficients');
         if(filter&&!ids.includes(filter)){
             if(aggregate)ids.push(filter);
             else filter='';
         }
         if(tab==='tables'&&!filter)filter='eng';
-        const options=ids.map(id=>option(id,W.title(id),filter)).join('');
+        const options=ids.map(id=>option(id,id==='coefficients'?'Рейтинг УЕФА · 5 сезонов':W.title(id),filter)).join('');
         const year=shown.length>1?'any':s.year;
         const filters=tab==='now'||tab==='office'?'':`<div class="w-filters"><select aria-label="Сезон" id="w-year">${aggregate&&years.length>1?option('any','Все сезоны',year):''}${years.map(y=>option(y,W.season(y),year)).join('')}</select>
             <select aria-label="Соревнование" id="w-comp">${tab==='tables'?'':option('','Все турниры',filter)}${options}</select></div>`;

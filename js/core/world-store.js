@@ -78,7 +78,9 @@ const WorldStore=(()=>{
                 s.nextEurope[id].every(name=>typeof name==='string'&&s.rosters[name])))fail();
             FootballWorld.qualified(s);
         }
+        if(s.policies)for(const [n,k] of Object.entries(s.policies))if(!s.rosters[n]||!Object.hasOwn(WorldMarket.profiles,k))fail();
         WorldPyramid.validate(s,fail);
+        WorldEurope.validate(s,fail);
         WorldDevelopment.validate(s,fail);
         WorldClub.validate(s,fail);
         WorldCabinet.validate(s,fail);

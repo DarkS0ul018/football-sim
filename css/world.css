@@ -38,6 +38,23 @@ body:has(#world-dialog[open]) {overflow:hidden}
 .w-team {min-width:0;gap:6px;overflow-wrap:anywhere;display:inline-flex;vertical-align:middle}
 .w-team .crest {flex:none}
 .w-block {margin-bottom:20px}
+.we-grid {display:grid;grid-template-columns:2em minmax(0,1fr) 5.2em 5.5em;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+.we-head {padding:10px 6px;font-size:.81rem}
+.we-grid>:nth-last-child(-n+2){text-align:right}
+#world-dialog .we-country {border-top:1px solid var(--line);padding:0}
+#world-dialog .we-country summary {padding:14px 6px;color:var(--text);list-style:none}
+#world-dialog .we-country[open] {background:var(--surface-2);border-radius:10px}
+.we-grid img {width:21px;height:15px;object-fit:contain;vertical-align:middle;margin-right:8px}
+.we-grid small {font-size:.77em}
+.we-card {padding:4px 12px 14px}
+.we-years,.we-eps {display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.we-years span {display:grid;gap:4px;font-size:.79rem}
+.we-eps b {padding:7px 12px;border:1px solid currentColor;border-radius:8px;font-size:.88rem}
+@media(max-width:440px){
+ .we-grid {grid-template-columns:1.55em minmax(0,1fr) 4.3em 4.6em;gap:3px}
+ .we-grid img {width:17px;margin-right:5px}
+ .we-years span {font-size:.72rem}
+}
 .w-side,.w-rank {display:flex;align-items:center;gap:7px}
 .w-side {border-inline-start:3px solid transparent;padding-inline-start:6px;min-height:32px}
 .w-side>b {font-variant-numeric:tabular-nums;min-width:2ch}

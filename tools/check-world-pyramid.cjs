@@ -31,7 +31,7 @@ for(const [c,size] of Object.entries({eng:24,esp:22,ita:20,ger:18,fra:18})){
         const pairs=new Set();
         for(const r of s.rounds.filter(r=>r.id===id)){
             assert.equal(WorldCabinet.date(s,P.day(s,r)).getUTCDay(),r.mid?3:6);
-            assert.ok(![7,11,15,34,38,44].includes(r.week));
+            assert.ok(![10,11,15,34,38,44].includes(r.week));
             for(const {a,b} of r.fixtures)pairs.add(a+'|'+b);
         }
         const count=s.pools[id].length;
@@ -80,8 +80,9 @@ s.win['cup-eng']=cupWinner;
 s.win.ucl=s.tables.eng[10].name;
 s.win.uel=s.tables.eng[12].name;
 s.win.uecl=s.tables.ger2[8].name;
-s.nextEurope=D.tickets(s);
-assert.equal(new Set(Object.values(W.qualified(s)).flat()).size,108);
+s.uefa.next=WorldEurope.allocate(s);
+s.nextEurope=WorldEurope.group(s.uefa.next);
+assert.equal(new Set(Object.values(W.qualified(s)).flat()).size,237);
 assert.ok(s.nextEurope.uel.includes(cupWinner)&&s.nextEurope.uel.includes(s.win.uecl));
 for(const c of D.codes)for(const t of s.tables[c].slice(0,c==='fra'?3:4))assert.ok(s.nextEurope.ucl.includes(t.name));
 const next=W.create(WorldStore.parse(JSON.stringify(s),s.year));

@@ -13,21 +13,27 @@ let last=null,games=0;
 const snapshot=JSON.stringify(state);
 for(let i=0;i<24;i++){
     const s=W.create(last);
-    assert.equal(new Set(Object.values(s.entrants).flat()).size,108);
+    assert.equal(Object.keys(s.uefa.access).length,237);
+    for(const [club,list] of Object.entries(s.rosters)){
+        assert.equal(new Set(list.map(p=>p.number)).size,list.length,'duplicate number '+club+' '+s.year);
+        for(const p of list)if(p.id.startsWith('y')&&p.id.startsWith('y'+s.year+'-'))assert.ok(p.age>=17&&p.age<=19);
+    }
     if(last){
         const report=W.outlook(last);
-        assert.deepEqual(s.entrants,last.nextEurope,'calendar differs from sealed season');
-        for(const {id,clubs} of report.europeans)assert.deepEqual(s.entrants[id],clubs.map(c=>c.name));
+        assert.deepEqual(WorldEurope.group(s.uefa.access),last.nextEurope,'calendar differs from sealed season');
+        for(const {id,clubs} of report.europeans)assert.deepEqual(WorldEurope.group(s.uefa.access)[id],clubs.map(c=>c.name));
         assert.equal(report.changes.length%2,0);
         for(const change of report.changes){
             assert.ok(s.pools[change.to].includes(change.name));
             assert.ok(last.pools[change.from].includes(change.name));
         }
         assert.ok(s.entrants.ucl.includes(last.win.ucl)&&s.entrants.ucl.includes(last.win.uel));
-        assert.ok(s.entrants.ucl.includes(last.win.uecl)||s.entrants.uel.includes(last.win.uecl));
+        // Проигравший в 3-м раунде пути лиг попадает в общий этап ЛЕ.
+        const guaranteed=n=>['C4','E4','L2'].includes(s.uefa.access[n]);
+        assert.ok(guaranteed(last.win.uecl),last.win.uecl);
         for(const k of Object.keys(TOP5_LEAGUES)){
             assert.ok(s.entrants.ucl.includes(last.win[k]),'champion '+k);
-            assert.ok([...s.entrants.ucl,...s.entrants.uel].includes(last.win['cup-'+k]));
+            assert.ok(guaranteed(last.win['cup-'+k]),last.win['cup-'+k]);
         }
         assert.equal(s.pools.rpl.length,16);
         assert.equal(s.pools.fnl.length,18);
@@ -40,6 +46,9 @@ for(let i=0;i<24;i++){
     W.play(s,first,m,{x:1,y:0,goals:[{s:1,p:player.name,min:20}]});
     for(let n=1;n<=52;n++)W.advance(s);
     assert.equal(m.x,1);assert.equal(m.y,0);
+    if(last)for(const id of ['uecl',...Object.keys(TOP5_LEAGUES).map(k=>'cup-'+k)]){
+        assert.ok([...s.entrants.ucl,...s.entrants.uel].includes(last.win[id]),id+' '+last.win[id]);
+    }
     const occupied=new Set();
     let goals=0,passes=0;
     for(const r of s.rounds)for(const m of r.fixtures){
@@ -75,6 +84,7 @@ for(let i=0;i<24;i++){
     const totals=W.totals([s]);
     assert.equal(totals.all.reduce((v,p)=>v+p.goals,0),goals);
     assert.equal(totals.all.reduce((v,p)=>v+p.assists,0),passes);
+    assert.equal(new Set(Object.values(s.entrants).flat()).size,108);
     for(const [k,rows] of Object.entries(s.tables)){
         assert.ok(s.win[k],k);
         const count=W.europe.includes(k)?k==='uecl'?6:8:(rows.length-1)*2;

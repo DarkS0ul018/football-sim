@@ -1836,19 +1836,36 @@ class MatchSimulation {
 
     // Сканирование до паса: сможет ли принимающий продолжить атаку?
     // Подсказка не резервирует будущий пас. После касания всё оцениваем заново.
+    // Сколько пространства останется на первое касание. До реакции опекун
+    // заканчивает шаг, затем может сократить дистанцию до точки приёма.
+    receivingSpace(to,block,seconds,turn){
+        let room=14;
+        for(const [p,q] of block){
+            const dx=(q.r-to.r)*1.05,dy=(q.y-to.y)*.68;
+            if(dx*dx+dy*dy>484)continue;
+            const reaction=this.fieldRead?.players.get(p)?.sense?.reaction??.32;
+            const lead=Math.min(seconds,reaction+.13);
+            const closing=Math.min(3.8,Math.max(0,seconds+turn-reaction)*2.1);
+            const gap=Math.hypot(dx+(q.vr||0)*lead,dy+(q.vy||0)*lead)-closing;
+            if(gap<room)room=gap;
+        }
+        return Math.max(0,room);
+    }
+
     nextLane(side,from,to,field,block,seconds){
         const read=this.fieldRead;
         if(!read||read.side!==side||to.r>82)return null;
         const goalSide=side==='team1'?1:-1;
         const lead=clamp(seconds*.24,.08,.36);
+        const line=block.size>1?this.secondLast(block,lead):read.limit??96;
         let best=null;
         for(const p of field){
             if(p.number===from.n||p.number===to.n||p.position==='GK')continue;
             const info=read.players.get(p);
             if(!info)continue;
             const start=goalSide===1?p.x:100-p.x;
-            if(this.beyondLine(start,to.r,read.limit??96))continue;
             const r=clamp(start+(p.vx||0)*lead*goalSide,2,97);
+            if(this.beyondLine(r,to.r,line))continue;
             const y=clamp(p.y+(p.vy||0)*lead/.66,3,97);
             const dx=r-to.r,dy=(y-to.y)*.66,d2=dx*dx+dy*dy;
             if(dx< -5||d2<36||d2>625)continue;
@@ -1968,7 +1985,9 @@ class MatchSimulation {
                     - Math.max(0,distance - 22) * (direct ? .12 : .27)
                     + diagonal + (p.number === incoming?.n && !wall ? -4 : 0)
                     + skillEdge(p,'pas') * .15 - Math.abs(depth - r) * .3;
-                options.push({to,distance,space,change,score,view,pattern,diagonal:offset===4});
+                const facing=runner?.sense;
+                const turn=Number.isFinite(facing?.lookX)&&Number.isFinite(facing.lookY)?clamp(.17*(1+((to.r-from.r)*facing.lookX+(to.y-from.y)*.66*facing.lookY)/distance),0,.34):0;
+                options.push({to,distance,space,change,score,view,turn,pattern,diagonal:offset===4});
             }
         }
         // Сравниваем коридоры лучших вариантов с учётом времени на перехват.
@@ -1978,6 +1997,16 @@ class MatchSimulation {
         for (const option of shortlist) {
             const pace = clamp(10 + option.distance * .25 + skill * .09, 10, 25);
             option.pace=pace;
+            const room=this.receivingSpace(option.to,block,option.distance/pace,option.turn);
+            const reads=clamp(sense.focus+.12,.38,1);
+            option.score-=reads*(clamp(3.2-room,0,3.2)*2.25+option.turn*3);
+            // У лицевой ищем прострел в свободный центр за первой волной
+            // защитников. На прямом выходе к воротам бережём преимущество.
+            const central=Math.abs(option.to.y-50)<17;
+            const cutback=from.r>86&&Math.abs(from.y-50)>15&&central&&option.to.r>78&&option.to.r<from.r;
+            if(cutback&&room>2.1)option.score+=6.5*reads;
+            if(from.r>76&&gap>4&&option.to.r<from.r-8&&!cutback)option.score-=4.5;
+            option.space=Math.min(option.space,room+.6);
             option.cut = passWindow(from,option.to,block,pace,option.distance > 25);
             if (option.cut) option.score -= 5 + option.cut.margin * 1.4 + patience*4 + Math.max(0,brain.create);
             else {
@@ -1990,7 +2019,7 @@ class MatchSimulation {
                 }
             }
         }
-        if(preview||closed)shortlist.sort((a,b)=>b.score-a.score);
+        shortlist.sort((a,b)=>b.score-a.score);
         if (preview) {
             const open=shortlist.find(o=>!o.cut && o.space>3);
             return open && {...open.to,pace:open.pace};
@@ -2192,11 +2221,12 @@ class MatchSimulation {
     // соперник, включая вратаря. Учитываем отставшего защитника и положение мяча.
     // Координаты отсчитываются от своих ворот. Защитить линию может
     // любой соперник, в том числе полевой игрок за спиной вратаря.
-    secondLast(block) {
+    secondLast(block,seconds=0) {
         let first=0,second=0;
         for(const q of block.values()){
-            if(q.r>=first){second=first;first=q.r;}
-            else if(q.r>second)second=q.r;
+            const r=q.r+(q.vr||0)*seconds;
+            if(r>=first){second=first;first=r;}
+            else if(r>second)second=r;
         }
         return second;
     }

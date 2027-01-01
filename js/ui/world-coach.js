@@ -79,7 +79,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     function filters(market){
         return '<div class="wo-filters">'+
             '<label class="wo-wide">Поиск по игроку или клубу<input type="search" data-filter="query" placeholder="Имя или клуб" value="'+esc(search.query||'')+'"></label>'+
-            options('pos','Позиция',positionNames,search.pos)+options('sort','Сортировка',{rating:'Рейтинг',form:'Оценка',min:'Минуты',age:'Молодые',...(market?{price:'Дешевле',wage:'Зарплата'}:{fitness:'Готовность'})},search.sort)+
+            options('pos','Позиция',positionNames,search.pos)+options('sort','Сортировка',{rating:'Рейтинг',form:'Оценка',min:'Минуты',age:'Молодые',...(market?{fitClub:'По политике клуба',price:'Дешевле',wage:'Зарплата'}:{fitness:'Готовность'})},search.sort)+
             (market?filterNumber('maxAge','Возраст до',55)+filterNumber('minRating','Рейтинг от',99)+filterNumber('fee','До, млн €',1000)+
                 options('status','Условия',{'':'Все игроки',ready:'В бюджете',loan:'Доступны в аренду',last:'Контракт истекает',star:'Избранные'},search.status):
                 options('status','Выбор',{'':'Все игроки',selected:'Вызваны',reserve:'В резерве',fit:'Без травм'},search.status))+'</div>';
@@ -88,12 +88,14 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         const s=current(),market=page==='market';
         const q=(search.query||'').trim().toLowerCase();
         const field=search.sort||'rating';
-        const value=x=>field==='age'?x.p.age||100:field==='rating'?x.p.rating:x[field]||0;
+        const policy=market&&field==='fitClub'?WorldMarket.plan(s,s.coach.club):null;
+        const value=x=>policy?WorldMarket.score(x.p,x.price,policy,policy.needs.find(t=>t.position===x.p.position)):field==='age'?x.p.age||100:field==='rating'?x.p.rating:x[field]||0;
         const sign=['price','age','wage'].includes(field)?1:-1;
         const list=rows.filter(x=>{
             const p=x.p;
             if(q&&!(p.name+' '+(x.n||x.club||'')).toLowerCase().includes(q)||search.pos&&p.position!==search.pos)return false;
             if(market){
+                if(policy&&(!Number.isFinite(value(x))||!P.canMove(s,x.n,s.coach.club,p)))return false;
                 if(search.maxAge&&(!p.age||p.age>+search.maxAge)||search.minRating&&p.rating<+search.minRating||search.fee&&x.price>+search.fee)return false;
                 if(search.status==='loan'&&(!x.ready||!D.loanTerms(s,x.n,s.coach.club,p)))return false;
                 if(search.status==='star'&&!x.star||search.status==='last'&&p.until>s.year+1||
@@ -189,6 +191,22 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         box.textContent='После сделки · '+money(budget)+' млн €'+(type==='sell'?'':' · запас на зарплаты '+money(room)+' тыс. €/нед.');
         if(budget<-.001||type!=='sell'&&room<0)box.textContent+=' · Превышение бюджета';
     }
+    function director(s,n){
+        const {key,needs,budget,profile}=WorldMarket.plan(s,n);
+        const first=needs[0],actions=Object.entries(WorldMarket.profiles).map(([id,t])=>
+            '<button data-office="policy" data-mode="'+id+'" class="'+(id===key?'on':'')+'" aria-pressed="'+(id===key)+'">'+t.name+'</button>').join('');
+        const moves=s.market.filter(t=>t.policy).slice(-12).reverse().map(t=>
+            '<div class="w-finish-row"><span><b>'+esc(t.name)+'</b><small>'+esc(t.from)+' → '+esc(t.to)+'</small></span>'+
+            '<span>'+money(t.fee)+' млн €<small>'+esc(t.reason)+' · '+esc(WorldMarket.profiles[t.policy]?.name||'')+'</small></span></div>').join('');
+        return '<section class="w-block"><h3>Трансферная политика</h3><div class="w-actions">'+actions+'</div>'+
+            '<p>'+profile.text+'. Ориентир на одну покупку · до '+money(budget)+' млн €.</p>'+
+            '<div class="w-actions"><button data-office="recommend" class="w-primary">Подобрать · '+WorldMarket.roles[first.position]+'</button>'+
+            (search.sort==='fitClub'?'<button data-office="clearPlan">Все кандидаты</button>':'')+'</div>'+
+            '<details class="w-ticket"><summary>Глубина состава</summary>'+
+            needs.map(t=>'<div class="w-rank">'+WorldMarket.roles[t.position]+'<b>'+t.count+' из '+t.target+'</b></div>').join('')+
+            '<small>Цель зависит от текущей схемы и числа необходимых запасных. Переговоры и окончательное решение остаются за вами.</small></details>'+
+            (moves?'<details class="w-ticket"><summary>Последние сделки клубов</summary>'+moves+'</details>':'')+'</section>';
+    }
     function market(s){
         const n=s.coach.club;
         if(!n)return '<p>Для работы на трансферном рынке возглавьте клуб.</p>'+nav('teams','Мои команды');
@@ -200,7 +218,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             '<p>Зарплаты '+money(spent)+' из '+money(limit)+' тыс. €/нед. · избранных '+s.staff.watch.length+'</p></div>'+
             '<p>'+(P.windowOpen(s)?'Окно закрывается после '+(s.week<6?6:28)+'-й недели.':
                 s.week<23?'Следующее окно откроется на 24-й неделе.':'Следующее окно откроется летом.')+'</p>'+
-            contractList(s,n)+
+            director(s,n)+contractList(s,n)+
             (bids.length?'<details><summary>Предложения по моим игрокам · '+bids.length+'</summary>'+
                 bids.map(({p,to})=>'<div class="w-person"><span>'+esc(p.name)+'<small>'+esc(to)+'</small></span><button data-sell="'+
                     esc(p.id)+'" data-from="'+esc(to)+'">Обсудить · '+money(P.price(p,s.year))+' млн</button></div>').join('')+'</details>':'')+
@@ -234,6 +252,15 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     async function handle(el){
         const {desk,office:act,buy,sell,extend,from,pick,star}=el.dataset;
         const s=current();
+        if(act==='policy'&&s.coach.club&&Object.hasOwn(WorldMarket.profiles,el.dataset.mode)){
+            offset=0;
+            return updateTeam(copy=>{(copy.policies??={})[copy.coach.club]=el.dataset.mode;});
+        }
+        if(act==='recommend'||act==='clearPlan'){
+            const first=WorldMarket.plan(s,s.coach.club).needs[0];
+            search=act==='recommend'?{pos:first.position,sort:'fitClub'}:{};
+            offset=0;return navigate();
+        }
         if(el.dataset.life)return life.handle(el);
         if(el.dataset.dev)return staff.handle(el);
         if(desk==='borrow'){reset();page='market';search.status='loan';navigate();return;}

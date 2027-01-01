@@ -119,9 +119,11 @@ function WorldCoachRoom({current,desk,updateTeam,render,watch,button,team,mark,g
     function campus(s){
         const n=s.coach.club,b=L.get(s);
         if(!b)return '<p>Для развития базы возглавьте клуб.</p>'+link('teams','Выбрать команду');
+        const ground=stadiumOf(n);
         const q=L.quote(s,facility),f=L.facilities[facility],tier=b.levels[facility],current=b.project?.key===facility;
         const reason=tier>=3?'Достигнут максимальный уровень':b.project?'До открытия · '+b.project.weeks+' нед.':s.week>=52?'Сезон завершён':s.money[n]<q.cost?'Недостаточно средств':'';
         return '<div class="cb-layout cb-campus"><section class="cb-panel"><div class="cb-head"><b>'+esc(n)+' · База</b>'+link('finance',money(s.money[n]))+'</div>'+
+            '<p>'+esc(ground.name)+(ground.city?' · '+esc(ground.city):'')+' · '+ground.capacity.toLocaleString('ru-RU')+' мест</p>'+
             clubCampus(b,facility,colors(n))+'<div class="cb-links">'+Object.entries(L.facilities).map(([k,v])=>action('facility',v.name,k,'aria-pressed="'+(k===facility)+'"')).join('')+'</div></section>'+
             '<section class="cb-panel"><small>Инфраструктура · '+tier+' из 3</small><h3>'+f.name+'</h3><div class="cb-tiers">'+[1,2,3].map(i=>'<i class="'+(tier>=i?'built':current&&q.tier===i?'work':'')+'"></i>').join('')+'</div>'+
             '<p>'+esc(f.effect)+'.</p>'+(tier<3?'<b>'+money(q.cost)+' · '+q.weeks+' нед.</b><p>Содержание вырастет на 5 тыс. € в неделю.</p>':'')+

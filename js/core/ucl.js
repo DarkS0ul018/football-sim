@@ -31,6 +31,7 @@ Object.assign(CLUB_COUNTRY, {
 if(typeof SECOND_LEAGUES!=='undefined')for(const [code,league] of Object.entries(SECOND_LEAGUES))
     for(const name of league.teams)CLUB_COUNTRY[name]=code.toUpperCase();
 if(typeof SECOND_LEAGUES!=='undefined')for(const name of ['Мирандес','Уэска'])CLUB_COUNTRY[name]='ESP';
+if(typeof EURO_ACCESS!=='undefined')for(const [n,[code]] of Object.entries(EURO_ACCESS))CLUB_COUNTRY[n]=code;
 const countryOf = name => CLUB_COUNTRY[name] || (russianTeams.names.includes(name) ? 'RUS' : 'X:' + name); // своя команда — «отдельная страна»
 
 // Участники лиг сезона 2026/27. Заявки — в top5-rosters.js, проверка — в tools/check-data.html.

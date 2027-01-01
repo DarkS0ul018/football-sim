@@ -26,7 +26,22 @@ const Stadium = (() => {
         'ВЭБ Арена':[2,'kop',1,4,'#2471dc',8],
         'РЖД Арена':[2,'truss',1,5,'#39ad82',8],
         'ВТБ Арена':[2,'ring',1,8,'#458ffa',7],
-        'Фишт':[2,'wave',5,17,'#68bbff',10]
+        'Фишт':[2,'wave',5,17,'#68bbff',10],
+        'Groupama Stadium':[3,'wave',1,12,'#3252bc',8],
+        'Stadium of Light':[2,'truss',1,5,'#e12536',11],
+        'Reale Arena':[2,'ring',1,14,'#5ea5ef',10],
+        'Тумба':[1,'open',5,19,'#dadce2',13],
+        'American Express Stadium':[2,'wave',2,9,'#4698ea',8],
+        'Elland Road':[2,'kop',0,3,'#f3d63e',9],
+        'Hill Dickinson Stadium':[2,'wall',1,6,'#4171f8',12],
+        'Riverside Stadium':[2,'truss',1,6,'#d73c3b',8],
+        'London Stadium':[2,'oval',10,29,'#80c9f8',11],
+        'Estadio José Zorrilla':[2,'open',1,7,'#ad84ef',8],
+        'Stadio Luigi Ferraris':[2,'truss',0,2,'#d55940',10],
+        'Veltins Arena':[2,'ring',2,10,'#4e8bec',13],
+        'Olympic Stadium Berlin':[2,'oval',11,30,'#6497df',12],
+        'Volkswagen Arena':[2,'ring',1,6,'#86cd50',8],
+        'Stade Geoffroy Guichard':[2,'wall',0,4,'#56bb84',10]
     };
     function profile(match,venue){
         const {name,capacity,homeSide}=venue;
@@ -136,12 +151,29 @@ const Stadium = (() => {
         c.restore();
         if(!fmt.futsal&&time!=='night'&&(fmt.size===8||!fmt.rolling&&design.roof!=='open')){
             const sunset=time==='evening';
-            const shadow=c.createLinearGradient(0,0,0,fmt.size===8?260:180);
+            const reach=fmt.size===8?260:clamp(110+design.lower*design.tiers*5-design.gap*7,90,305);
+            const shadow=c.createLinearGradient(0,0,0,reach);
             shadow.addColorStop(0,'#0e203478');shadow.addColorStop(.85,'#10213b44');shadow.addColorStop(1,'#10213b00');
             c.save();c.transform(1,sunset?.052:.022,0,1,0,0);
             rect(0,-120,2048,380,shadow);
-            for(let j=0;j<20;j++)rect(j*108,0,11,fmt.size===8?240:162,'#15284020');
+            const span=design.roof==='truss'?82:122;
+            for(let j=0;j<2048;j+=span){
+                rect(j,0,9,reach*.91,'#1528401c');
+                if(design.roof==='truss'){
+                    c.save();c.transform(1,0,span/reach,1,0,0);
+                    rect(j,0,6,reach*.9,'#1528401a');c.restore();
+                }
+            }
             c.restore();
+        }else if(!fmt.rolling&&time==='night'){
+            // Рассеянные пучки прожекторов запекаются в атлас один раз.
+            const lamps=design.roof==='open'?2:4;
+            for(let i=0;i<lamps;i++)for(const y of [145,1135]){
+                const x=(i+.5)*2048/lamps;
+                const beam=c.createRadialGradient(x,y,0,x,y,510);
+                beam.addColorStop(0,'#defaff23');beam.addColorStop(1,'#e0faff00');
+                rect(x-510,y-510,1020,1020,beam);
+            }
         }
         c.restore();
         const competition=matchCompetitionIdentity(match).name;
@@ -409,6 +441,25 @@ const Stadium = (() => {
                         }
                         arch(-2.61,-2.36,front,tint);
                     }
+                }
+                // Геометрия над верхним ярусом остаётся за пределами поля.
+                if(roof==='open'&&j===0&&Math.abs(z)>extentZ*.8&&Math.abs(x)>extentX*.68){
+                    const d=back+.8;
+                    m.rod(panel(0,tower-2,d),panel(0,crest+9,d),.29,steel,5);
+                    for(let k=0;k<3;k++){
+                        const y=crest+7+k*.82;
+                        m.quad(panel(-.12,y,d),panel(.12,y,d),panel(.12,y+.65,d),panel(-.12,y+.65,d),day?rail:white);
+                    }
+                }else if(roof==='wave'||roof==='oval'||roof==='ring'){
+                    // Световая полоса и растяжки кольцевого козырька.
+                    const rimY=roof==='wave'?2.15:1.55;
+                    arch(-rimY,-rimY+.18,front,day?tint:rail);
+                    m.rod(panel(0,h(0)-rimY,front),panel(.5,h(.5),front),.065,steel,4);
+                    m.rod(panel(.5,h(.5),front),panel(1,h(1)-rimY,front),.065,steel,4);
+                    if(roof==='ring')arch(.05,.46,front,tint);
+                }else if((roof==='kop'||roof==='wall')&&end){
+                    arch(-2.2,-1.47,front,tint);
+                    arch(-2.26,-2.16,front-.05,white);
                 }
                 const lampY=roof==='truss'?-2.65:-.78;
                 if(roof!=='open'||j===0){

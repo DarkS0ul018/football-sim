@@ -41,7 +41,7 @@ const WorldCoach=(()=>{
         const seed=field.indexOf(n)+1;
         const rank=id?(seed<=2?2:seed<=5?Math.min(6,field.length):Math.min(field.length-2,seed+2)):0;
         const target=id?clamp(2.26-(rank-1)*1.48/field.length,.9,2.25):clamp(1.34+(ratingOf(n)-76)*.046,.85,2.15);
-        const cup=role==='club'?(id?'cup-'+(id==='fnl'?'rpl':WorldPyramid.parent(id)):Object.keys(s.entrants).find(k=>s.entrants[k].includes(n))):null;
+        const cup=role==='club'?(id?'cup-'+(id==='fnl'?'rpl':WorldPyramid.parent(id)):s.uefa?.access[n]?WorldEurope.cup(s.uefa.access[n]):Object.keys(s.entrants).find(k=>s.entrants[k].includes(n))):null;
         const cupTarget=cup?(id?seed<=3?4:seed<=9?8:16:ratingOf(n)>=82?8:24):0;
         return {id,rank,target:currency(target),cup,cupTarget};
     }
@@ -237,7 +237,7 @@ const WorldCoach=(()=>{
         }
     }
     // Сборная сохраняет исходную заявку даже после вызова резервиста.
-    const windows=[7,11,15,34,38,44];
+    const windows=s=>s.uefa?[10,11,15,34,38,44]:[7,11,15,34,38,44];
     const campKey=(n,week)=>n+'@'+(week>=45?'final':week);
     const nationalPool=new Map(Object.entries(NATIONAL_RESERVES).flatMap(([n,ids])=>ids.map(id=>['p'+id,n])));
     function passport(p){
@@ -245,7 +245,7 @@ const WorldCoach=(()=>{
     }
     function makeFriendly(s){
         const n=s.coach.country,w=s.week+1;
-        if(!n||s.phase||!windows.includes(w))return;
+        if(!n||s.phase||!windows(s).includes(w))return;
         const busy=new Set(s.rounds.filter(r=>r.week===w).flatMap(r=>r.fixtures.flatMap(m=>[m.a,m.b])));
         // Не занимать соперника, который ещё может получить пару во втором слоте.
         const pending=k=>Object.entries(s.routes).some(([zone,v])=>!v.direct&&confedOf(k)===zone)||
@@ -262,7 +262,7 @@ const WorldCoach=(()=>{
         const n=s.coach.country;
         if(!n||s.week>=52)return null;
         const known=matches(s,n).filter(({m,r})=>m.x==null&&r.week>s.week).sort((a,b)=>a.r.week-b.r.week||P.slot(a.r)-P.slot(b.r))[0];
-        const w=Math.min(known?.r.week||99,windows.find(w=>w>s.week)??99);
+        const w=Math.min(known?.r.week||99,windows(s).find(w=>w>s.week)??99);
         if(w===99)return null;
         return known?.r.week===w?known.r:{id:'friendlyN',stage:'Международное окно',week:w,slot:0};
     }

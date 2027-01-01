@@ -2,6 +2,7 @@
 // Домашний стадион клуба: [название, вместимость] и узор газона (как стригут поле на этом стадионе).
 // Узоры: stripes — полосы, wide — широкие полосы, checks — клетка, diagonal — диагональ, rings — круги.
 const STADIUMS = {
+    ...(typeof CLUB_GROUNDS==='undefined'?{}:CLUB_GROUNDS),
     // Европа
     'Арсенал': ['Эмирейтс', 60704, 'stripes'], 'Бавария': ['Альянц Арена', 75024, 'wide'], 'Ливерпуль': ['Энфилд', 61276, 'stripes'],
     'Барселона': ['Спотифай Камп Ноу', 99354, 'wide'], 'Реал Мадрид': ['Сантьяго Бернабеу', 83186, 'checks'],
@@ -45,7 +46,7 @@ const PITCH_PATTERNS = ['stripes', 'wide', 'checks', 'diagonal', 'rings'];
 function stadiumOf(teamName) {
     const key = (typeof TEAM_ALIAS !== 'undefined' && TEAM_ALIAS[teamName]) || teamName;
     const s = STADIUMS[key];
-    if (s) return { name: s[0], capacity: s[1], pattern: s[2] };
+    if (s) return { name: s[0], capacity: s[1], pattern: s[2], city:s[3]||null };
     const h = hashString('stadium:' + key);
     return { name: `«${teamName}» Арена`, capacity: 20000 + Math.round(h * 40000 / 1000) * 1000, pattern: PITCH_PATTERNS[Math.floor(h * PITCH_PATTERNS.length)] };
 }

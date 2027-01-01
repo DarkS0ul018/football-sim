@@ -24,6 +24,7 @@ const registeredPlayerIndex = new Map();
 const registeredPlayersByName = new Map();
 const EXTRA_EURO_SQUADS = {};
 const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS,
+    ...(typeof QUALIFYING_ROSTERS==='undefined'?{}:QUALIFYING_ROSTERS),
     ...(typeof SECOND_ROSTERS==='undefined'?{}:SECOND_ROSTERS) };
 if(typeof SECOND_ROSTERS!=='undefined'){
     for(const club of Object.keys(SECOND_ROSTERS)){
@@ -43,7 +44,7 @@ for (const [club, [clubRating, rows]] of Object.entries(REGISTERED_ROSTERS)) {
         registeredPlayersByName.get(name).push(player);
     }
     registeredPlayerIndex.set(club, players);
-    if (EURO_ROSTERS[club] && !worldTeams.names.includes(club)) EXTRA_EURO_SQUADS[club] = squad;
+    if ((EURO_ROSTERS[club] || typeof QUALIFYING_ROSTERS!=='undefined'&&QUALIFYING_ROSTERS[club]) && !worldTeams.names.includes(club)) EXTRA_EURO_SQUADS[club] = squad;
     else SQUADS[RUSSIAN_ROSTERS[club] ? 'russia' : 'world'][club] = squad;
     teamRatings[club] = clubRating;
 }

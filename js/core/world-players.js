@@ -2,7 +2,7 @@
 const WorldPlayers=(()=>{
     const slot=r=>r.slot??(r.mid?0:1);
     const day=(s,r)=>(s.year-2026)*364+((r?.week??s.week+1)-1)*7+(r?slot(r):s.phase||0)*3;
-    const clubs=s=>[...new Set([...Object.values(s.pools).flat(),...Object.values(s.entrants).flat()])];
+    const clubs=s=>[...new Set([...Object.values(s.pools).flat(),...(s.uefa?WorldEurope.guests():Object.values(s.entrants).flat())])];
     const managed=(s,name)=>name===s.coach?.club||name===s.coach?.country;
     const plan=(s,n)=>s.plans[n]||getClubTactics(n,ratingOf(n));
     const windowOpen=s=>s.week<6||s.week>=23&&s.week<28;
@@ -44,20 +44,32 @@ const WorldPlayers=(()=>{
         return {id,name,number:number(list),age:17+Math.floor(hashString(id)*3),position,
             rating:Math.round(clamp(ratingOf(n)-20+hashString('talent'+id)*14,45,82)),until:s.year+4};
     }
-    function migrate(s){
+    function uniqueNumbers(list){
+        const used=new Set();
+        for(const p of list){
+            if(!Number.isInteger(p.number)||p.number<1||p.number>99||used.has(p.number))p.number=number(list);
+            used.add(p.number);
+        }
+    }
+    function migrate(s,rollover=false){
         if(s.schema===2)return s;
         s.coach??={club:'',country:''};
         s.plans??={};s.health??={};s.lines??={};s.market??=[];s.departed??={};s.money??={};s.phase??=0;
         s.news??={retired:0,youth:0};
         for(const [name,list] of Object.entries(s.rosters)){
-            const data=new Map(base(name).map(p=>[p.id,p]));
-            for(const p of list){
-                const original=data.get(p.id);
-                p.number=original?.number||number(list);
-                p.detail=original?.detail;
-                if(!original?.age)p.age=null;
-                if(!NATIONS[name])p.until=term(s,p);
+            // Переход сезона сохраняет возраст воспитанников, номера после
+            // трансферов, амплуа и уже подписанные контракты.
+            if(!rollover){
+                const data=new Map(base(name).map(p=>[p.id,p]));
+                for(const p of list){
+                    const original=data.get(p.id);
+                    p.number??=original?.number;
+                    p.detail??=original?.detail;
+                    if(!original?.age)p.age=null;
+                    if(!NATIONS[name])p.until??=term(s,p);
+                }
             }
+            uniqueNumbers(list);
         }
         for(const n of clubs(s)){
             roster(s,n);
@@ -114,20 +126,10 @@ const WorldPlayers=(()=>{
                     if(!candidate)s.news.youth++;
                 });
                 if(!NATIONS[n])s.money[n]=round(Math.min(250,.45*prev.money[n]+clamp(22*Math.exp((ratingOf(n)-80)/6),3,175)
-                    +(s.entrants.ucl.includes(n)?25:s.entrants.uel.includes(n)?12:0)));
+                    +(s.uefa?0:s.entrants.ucl.includes(n)?25:s.entrants.uel.includes(n)?12:0)));
             }
         }
-        migrate(s);
-        if(prev){
-            for(const n of clubs(s)){
-                for(const p of [...s.rosters[n]]){
-                    if(p.until>s.year)continue;
-                    const to=clubs(s).find(t=>t!==n&&!managed(s,t)&&Math.abs(ratingOf(t)-p.rating)<=4&&canMove(s,n,t,p));
-                    if(to&&(managed(s,n)||Math.random()<.22))move(s,n,to,p.id,true);
-                    else p.until=s.year+(p.age>32?1:3);
-                }
-            }
-        }
+        migrate(s,!!prev);
         return s;
     }
     function canMove(s,from,to,p){
@@ -160,10 +162,21 @@ const WorldPlayers=(()=>{
     function offer(s,p){
         const club=s.coach.club;
         const fee=price(p,s.year);
+        if(s.uefa){
+            let buyer,best=-3;
+            for(const to of clubs(s)){
+                if(to===club||s.money[to]<fee||Math.abs(ratingOf(to)-p.rating)>6)continue;
+                const view=WorldMarket.plan(s,to);
+                const score=WorldMarket.score(p,fee,view,view.needs.find(q=>q.position===p.position));
+                if(score>best&&canMove(s,club,to,p)){buyer=to;best=score;}
+            }
+            return buyer;
+        }
         return clubs(s).filter(to=>s.money[to]>=fee&&Math.abs(ratingOf(to)-p.rating)<=5&&canMove(s,club,to,p))
             .sort((a,b)=>Math.abs(ratingOf(a)-p.rating)-Math.abs(ratingOf(b)-p.rating))[0];
     }
     function transferDay(s){
+        if(s.uefa)return WorldMarket.transferDay(s);
         if(![2,5,24,27].includes(s.week+1))return;
         const pool=shuffle(clubs(s).filter(n=>!managed(s,n)));
         for(let i=0;i<pool.length-1;i+=2){
@@ -213,7 +226,9 @@ const WorldPlayers=(()=>{
     function teamSheet(s,n,r){
         const d=matchPlan(s,r,n);
         const tactic=d?{formation:d.formation,style:d.style,line:d.line}:WorldClub.tactic(s,n,r);
-        const players=WorldCoach.matchList(s,n,r).map(p=>({...p,...condition(s,p,r),
+        const selection=WorldCoach.matchList(s,n,r);
+        if(!s.uefa)uniqueNumbers(selection);
+        const players=selection.map(p=>({...p,...condition(s,p,r),
             rating:clamp(p.rating+WorldDevelopment.adjust(s,n,p),1,99)}));
         for(const p of players)p.priority=WorldDevelopment.priority(s,n,p);
         const pool=players.filter(p=>!p.days&&!p.suspended);
@@ -319,7 +334,7 @@ const WorldPlayers=(()=>{
             const appeared=report?.[i]||xi.map(p=>({number:p.number,min:length}));
             WorldDevelopment.record(s,n,players,appeared,diff);
             for(const entry of appeared){
-                const p=players.find(q=>q.number===entry.number);
+                const p=players.find(q=>entry.id?q.id===entry.id:q.number===entry.number);
                 if(!p)continue;
                 const h=s.health[p.id]??={};
                 const minutes=entry.min;
