@@ -28,7 +28,14 @@ const MATCH_FORMATS={
     7:{size:7,label:'Малое поле',half:25,mark:6,len:55,wid:36,goalWidth:4,goalHeight:2,depth:1.4,ground:'Городской парк',capacity:480,wall:5,penalty:100-600/55,layouts:['2-3-1','3-2-1','2-2-2'],rolling:true,kickIn:true,bench:3},
     5:{size:5,label:'Мини-футбол',half:20,mark:6,len:40,wid:20,goalWidth:3,goalHeight:2,depth:1.2,ground:'Футзальный зал «Спектр»',capacity:960,wall:5,penalty:85,layouts:['1-2-1','2-1-1','1-1-2'],rolling:true,kickIn:true,futsal:true,bench:9}
 };
+// Размер дуги совпадает с разметкой арены. Координаты симуляции
+// выражены в процентах, поэтому отступы по двум осям различаются.
+function cornerSpot(fmt,y){
+    const radius=fmt.cornerRadius,dy=radius*.62*100/fmt.wid;
+    return {r:100-radius*.6*100/fmt.len,y:y<50?dy:100-dy};
+}
 for(const fmt of Object.values(MATCH_FORMATS)){
+    fmt.cornerRadius=fmt.futsal?.25:fmt.rolling?.65:1;
     if(!fmt.layouts)continue;
     fmt.shapes={};
     for(const shape of fmt.layouts){

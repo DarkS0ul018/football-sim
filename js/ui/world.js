@@ -10,12 +10,83 @@ const WorldCentre=(()=>{
         window.dispatchEvent(new Event('football-save'));
     }
     const team=n=>`<span class="w-team">${crestHtml({name:n},'xs')}<span>${escapeHtml(n)}</span></span>`;
-    const mark=id=>`<span class="w-mark">${homeCompetitionMark(WorldPyramid.parent(id))}</span>`;
+    const countries={
+        eng:['Англия','gb-eng'],esp:['Испания','es'],ita:['Италия','it'],ger:['Германия','de'],fra:['Франция','fr'],
+        por:['Португалия','pt'],ned:['Нидерланды','nl'],bel:['Бельгия','be'],tur:['Турция','tr'],
+        nor:['Норвегия','no'],swe:['Швеция','se'],rpl:['Россия','ru']
+    };
+    const flag=id=>'<img class="w-flag" alt="" width="24" height="16" src="assets/flags/'+countries[id][1]+'.svg">';
+    const mark=id=>{
+        const code=WorldPyramid.parent(id);
+        if(countries[code]&&id.startsWith('cup-'))return '<span class="w-mark w-cup">'+icon('trophy',22)+flag(code)+'</span>';
+        const emblem=countries[code]&&!HOME_COMPETITION_MARKS.has(code)?flag(code):homeCompetitionMark(code);
+        return '<span class="w-mark">'+emblem+'</span>';
+    };
+    const clean=id=>escapeHtml(W.title(id).replace(/^[^А-Яа-яЁёA-Za-z0-9]+/u,''));
+    const symbols={now:'home',office:'briefcase',calendar:'calendar',tables:'chart',players:'users',archive:'trophy'};
+    // Короткий обзор каждой национальной лиги. Данные берём из текущей
+    // таблицы, до первого матча показываем первую пару и дату старта.
+    function leagueStrip(s,compact=false){
+        const cards=Object.keys(countries).filter(id=>s.tables[id]?.length).map(id=>{
+            const rows=s.tables[id],played=rows.some(t=>t.p);
+            const start=!played&&s.rounds.find(r=>r.id===id&&r.fixtures.length);
+            const focus=filter===id||filter===id+'2';
+            const label='<span class="w-country">'+flag(id)+countries[id][0]+'</span>';
+            let info='';
+            if(!compact&&played)info=rows.slice(0,3).map((t,i)=>
+                '<span class="w-standing"><i>'+(i+1)+'</i>'+team(t.name)+'<b>'+t.pts+'</b></span>').join('');
+            if(!compact&&!played&&start){
+                const m=start.fixtures[0];
+                info='<span class="w-opening">'+team(m.a)+team(m.b)+'</span><small>Старт · '+period(s,start.week,P.slot(start)*3)+'</small>';
+            }
+            return '<button type="button" class="w-league-card" data-league="'+id+'" aria-pressed="'+focus+'">'+label+info+'</button>';
+        });
+        if(!cards.length)return '';
+        return '<section class="w-leagues'+(compact?' compact':'')+'">'+
+            (compact?'':'<div class="w-strip-title"><h3>Чемпионаты</h3><span>'+cards.length+' стран</span></div>')+
+            '<div class="w-scroller"><button data-pan="-1" aria-label="Предыдущие лиги">‹</button>'+
+            '<div class="w-strip">'+cards.join('')+'</div><button data-pan="1" aria-label="Следующие лиги">›</button></div></section>';
+    }
+    function feature(s,item){
+        const {r,m}=item;
+        const tint=name=>{
+            const c=getTeamColors({name}).primary;
+            return /^#[0-9a-f]{6}$/i.test(c)?c:'#1f607e';
+        };
+        const badge=name=>'<span class="w-crest-club">'+crestHtml({name},'lg')+'<strong>'+escapeHtml(name)+'</strong></span>';
+        return '<div class="w-feature" style="--home-kit:'+tint(m.a)+';--away-kit:'+tint(m.b)+'">'+
+            '<div class="w-fixture-label">'+mark(r.id)+'<span>'+clean(r.id)+'<small>'+escapeHtml(r.stage)+' · '+period(s,r.week,P.slot(r)*3)+'</small></span></div>'+
+            '<div class="w-faceoff">'+badge(m.a)+'<span class="w-vs">VS</span>'+badge(m.b)+'</div>'+
+            watch(r,m,mine(s,m)?'Подготовить команду':'Смотреть матч')+'</div>';
+    }
+    function seasonControl(s,rounds){
+        const games=rounds.flatMap(r=>r.fixtures),count=games.filter(m=>m.x!=null).length;
+        const total=new Set(rounds.map(r=>r.id)).size;
+        const dates=Array.from({length:5},(_,i)=>Math.min(48,Math.max(1,s.week-1))+i);
+        const current=s.week+1;
+        return '<section class="w-week"><div class="w-week-title"><b>Неделя '+current+' / 52</b><span>'+W.season(s.year)+'</span></div>'+
+            '<div class="w-progress"><i style="width:'+100*s.week/52+'%"></i></div>'+
+            '<div class="w-dates">'+dates.map(n=>'<button type="button" data-week="'+n+'" aria-label="Календарь на неделю '+n+'"'+
+                (current===n?' aria-current="date"':'')+'>'+period(s,n).replace('.','').replace(/^(\d+)\s*/, '$1<span>')+'</span></button>').join('')+'</div>'+
+            '<small>Турниры · '+total+'　 Матчи · '+count+' из '+games.length+'</small>'+
+            '<div class="w-sim">'+
+            (!s.phase&&rounds.some(r=>P.slot(r)===0)?button('day','Завершить первый день','w-day'):'')+
+            button('step','Далее на неделю →','w-primary')+button('month','+ 4 недели')+
+            button('skip','До конца сезона')+(s.coach.club||s.coach.country?button('until','До моей игры','w-day'):'')+'</div></section>';
+    }
+    function switchList(ids){
+        const domestic=ids.filter(id=>W.leagues.includes(id));
+        const cups=ids.filter(id=>id.startsWith('cup-')||id.startsWith('rise-')||id==='promotion');
+        const euro=ids.filter(id=>W.europe.includes(id)||id==='coefficients');
+        const other=ids.filter(id=>!domestic.includes(id)&&!cups.includes(id)&&!euro.includes(id));
+        return [['Чемпионаты',domestic],['Еврокубки',euro],['Кубки и стыковые матчи',cups],['Другие турниры',other]].map(([label,list])=>
+            list.length?'<optgroup label="'+label+'">'+list.map(id=>option(id,id==='coefficients'?'Рейтинг УЕФА · 5 сезонов':W.title(id),filter)).join('')+'</optgroup>':'').join('');
+    }
     const button=(act,txt,cls='')=>`<button type="button" class="${cls}" data-world="${act}">${txt}</button>`;
     const option=(id,name,selected)=>`<option value="${escapeHtml(String(id))}" ${id==selected?'selected':''}>${escapeHtml(name)}</option>`;
     const period=(s,n,offset=0)=>new Date(WorldPyramid.start(s)+((n-1)*7+offset)*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
     const caption=(s,n)=>'Неделя '+n+' · '+period(s,n);
-    const heading=`<div class="w-title"><b>Футбольный мир</b>${button('close','Закрыть ×')}</div>`;
+    const heading=`<div class="w-title"><span class="w-sigil">${icon('trophy',22)}</span><b>Футбольный мир</b>${button('close','Закрыть ×')}</div>`;
     const hint='Мир сохраняется на устройстве. Для синхронизации закройте мир и откройте «Приложение → Сохранения». Файл мира переносится отдельно через «Штаб».';
     function error(e){
         console.error(e);
@@ -38,8 +109,9 @@ const WorldCentre=(()=>{
             if(active){P.migrate(active);W.prepare(active);}
             shown=active?[active]:[];tab=archive?'archive':'now';filter='';week=undefined;
             if(!active){
-                dialog.innerHTML=heading+`<div class="w-hero"><small>СЕЗОН 2026/27</small><h2>Одна неделя для всего футбола</h2>
-                    <p>12 дивизионов, 237 участников еврокубков и отборы сборных. Начните с летней квалификации или возглавьте клуб в разделе «Штаб». Сборные играют в свои международные окна.</p>
+                dialog.innerHTML=heading+`<div class="w-hero w-welcome"><small>СЕЗОН 2026/27</small><h2>Весь сезон в одном календаре</h2>
+                    <div class="w-flags">${Object.keys(countries).map(flag).join('')}</div>
+                    <p>18 дивизионов, 237 участников еврокубков и отборы сборных. Начните с летней квалификации или возглавьте клуб в разделе «Штаб». Сборные играют в свои международные окна.</p>
                     ${button('start','Начать сезон','w-primary')}${button('upload','Загрузить мир')}<input id="w-file" type="file" accept=".json,application/json" hidden></div>
                     <p>В разделе «Штаб» можно возглавить клуб и сборную. Все матчи можно смотреть в эфире или рассчитать сразу. В архиве останутся результаты, голы, передачи и награды каждого сезона.</p><p>${hint}</p>`;
             }else render();
@@ -173,22 +245,21 @@ const WorldCentre=(()=>{
         const rounds=s.rounds.filter(r=>r.week===s.week+1);
         const item=today(s).sort((a,b)=>Number(mine(s,b.m))-Number(mine(s,a.m))||P.slot(a.r)-P.slot(b.r)||
             Number(b.r.ko||0)-Number(a.r.ko||0)||ratingOf(b.m.a)+ratingOf(b.m.b)-ratingOf(a.m.a)-ratingOf(a.m.b))[0];
-        let head=`<div class="w-hero"><small>${W.season(s.year)}　 /　 ${done?'ФИНАЛ СЕЗОНА':caption(s,s.week+1)}</small>`;
-        if(!done&&item){
-            const {r,m}=item;
-            head+=`<h2>${escapeHtml(m.a)} — ${escapeHtml(m.b)}</h2><p>${W.title(r.id)} · ${escapeHtml(r.stage)}</p>${watch(r,m,mine(s,m)?'Подготовить команду':'Смотреть матч')}`;
-            if(mine(s,m))head+='<details class="wc-opponent"><summary>Стиль соперника</summary>'+desk.life.rival(control(s,m.a)?m.b:m.a)+'</details>';
-        }else head+=`<h2>${done?'Сезон завершён':s.week===0?'Старт сезона':rounds.length?'Матчи дня сыграны':'Перерыв между турами'}</h2>`;
-        head+=done?finishCard(s):
-            (!s.phase&&rounds.some(r=>P.slot(r)===0)?button('day','Завершить первый день','w-primary'):'')+
-            button('step','Далее на неделю','w-primary')+button('month','+ 4 недели')+
-            (s.coach.club||s.coach.country?button('until','До моей игры'):'')+button('skip','До конца сезона');
-        head+='</div>';
+        let head;
+        if(done){
+            head='<div class="w-hero"><small>'+W.season(s.year)+'</small><h2>Сезон завершён</h2>'+finishCard(s)+'</div>';
+        }else{
+            const intro=item?feature(s,item):'<div class="w-intermission"><small>'+caption(s,s.week+1)+'</small><h2>'+
+                (s.week===0?'Старт сезона':rounds.length?'Матчи дня сыграны':'Перерыв между турами')+'</h2></div>';
+            head='<div class="w-overview"><div class="w-hero w-feature-wrap">'+intro+
+                (item&&mine(s,item.m)?'<details class="wc-opponent"><summary>Стиль соперника</summary>'+desk.life.rival(control(s,item.m.a)?item.m.b:item.m.a)+'</details>':'')+
+                '</div>'+seasonControl(s,rounds)+'</div>'+leagueStrip(s);
+        }
         head+=desk.announcements(s)+desk.life.preview(s);
         if(done)return head+honours(shown);
         head+='<div class="w-actions w-duty">'+button('office','Штаб')+'<span>'+([s.coach.club,s.coach.country].filter(Boolean).map(escapeHtml).join(' · ')||'Наблюдатель · выберите клуб и сборную')+'</span></div>';
         const played=s.rounds.filter(r=>r.week===s.week);
-        const packed=rs=>rs.map(r=>`<button type="button" class="w-round" data-round="${s.rounds.indexOf(r)}">${mark(r.id)}<span>${W.title(r.id)}<small>${escapeHtml(r.stage)}</small></span><b>${r.fixtures.length} ›</b></button>`).join('');
+        const packed=rs=>rs.map(r=>`<button type="button" class="w-round" data-round="${s.rounds.indexOf(r)}">${mark(r.id)}<span>${clean(r.id)}<small>${escapeHtml(r.stage)}</small></span><b>${r.fixtures.length} ›</b></button>`).join('');
         return head+`<div class="w-columns"><section><h3>На этой неделе</h3>${packed(rounds)||'<p>На этой неделе матчей нет.</p>'}</section>
             <section><h3>Последние результаты</h3>${packed(played)||'<p>Сыграйте первую неделю. Здесь появятся матчи всех соревнований.</p>'}</section></div><p>${hint}</p>`;
     }
@@ -266,17 +337,17 @@ const WorldCentre=(()=>{
         const jump=s===active&&week>s.week+1?button('jump','Доиграть до недели '+week,'w-primary'):'';
         const teamPick='<select id="w-calendar-team" aria-label="Команда в календаре">'+option('','Все команды',calendarClub)+
             pool.map(n=>option(n,n,calendarClub)).join('')+'</select>';
-        return teamPick+controls+jump+rounds.filter(r=>r.week===week).map(r=>`<section class="w-block"><h3>${mark(r.id)} ${W.title(r.id)} · ${escapeHtml(r.stage)}</h3><small>${period(s,r.week,P.slot(r)*3)}</small>${r.fixtures.filter(show).map(m=>{
+        return teamPick+controls+jump+rounds.filter(r=>r.week===week).map(r=>`<section class="w-block w-fixtures"><h3>${mark(r.id)} ${clean(r.id)} · ${escapeHtml(r.stage)}</h3><small>${period(s,r.week,P.slot(r)*3)}</small>${r.fixtures.filter(show).map(m=>{
             const available=s===active&&W.playable(s,r,m);
             const score=m.x==null?(available?watch(r,m,mine(s,m)?'Играть':'Эфир'):'—'):`<b>${m.x} : ${m.y}</b>`;
-            const goals=m.goals?.map(([i,n,a,min])=>`<div>${escapeHtml(String(min))}′ · ${escapeHtml(n)} ${a?'('+escapeHtml(a)+')':''} · ${escapeHtml(i?m.b:m.a)}</div>`).join('');
+            const goals=(m.goals||[]).map(([i,n,a,min])=>`<div>${escapeHtml(String(min))}′ · ${escapeHtml(n)} ${a?'('+escapeHtml(a)+')':''} · ${escapeHtml(i?m.b:m.a)}</div>`).join('');
             const absences=(m.absences||[]).map(([,name,reason,n])=>'<small>'+escapeHtml(name)+' · '+escapeHtml(reason)+' · '+(n>0?n+' дн.':-n+' игр.')+'</small>').join('');
             const note=matchNote(s,r,m);
             return `<div class="w-fixture" data-game="${s.rounds.indexOf(r)}-${r.fixtures.indexOf(m)}">${team(m.a)}${score}${team(m.b)}</div>${note?'<small>'+note+'</small>':''}${goals||absences?'<details><summary>Протокол матча</summary>'+goals+absences+'</details>':''}`;
         }).join('')}</section>`).join('');
     }
     function table(rows){
-        return `<table><thead><tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>О</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}　${team(r.name)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}–${r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
+        return `<table class="w-ranking"><thead><tr><th>Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>О</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td><span class="w-rank-team"><i>${i+1}</i>${team(r.name)}</span></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}–${r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}</tbody></table>`;
     }
     function associationBoard(s){
         const {table,eps}=WorldEurope.ranking(s);
@@ -447,7 +518,7 @@ const WorldCentre=(()=>{
     }
     const tabs={now:'Обзор',office:'Штаб',calendar:'Календарь',tables:'Таблицы',players:'Игроки',archive:'Архив'};
     function render(){
-        const buttons=Object.entries(tabs).map(([id,t])=>button(id,id==='now'&&WorldCabinet.enabled(active)?'Кабинет':t,id===tab?'on':'')).join('');
+        const buttons=Object.entries(tabs).map(([id,t])=>button(id,icon(symbols[id],18)+'<span>'+(id==='now'&&WorldCabinet.enabled(active)?'Кабинет':t)+'</span>',id===tab?'on':'')).join('');
         if(tab!=='calendar')calendarClub='';
         if(tab!=='players'){query='';rosterTable=[];}
         const aggregate=tab==='players'||tab==='archive';
@@ -460,12 +531,15 @@ const WorldCentre=(()=>{
             else filter='';
         }
         if(tab==='tables'&&!filter)filter='eng';
-        const options=ids.map(id=>option(id,id==='coefficients'?'Рейтинг УЕФА · 5 сезонов':W.title(id),filter)).join('');
+        const options=switchList(ids);
         const year=shown.length>1?'any':s.year;
         const filters=tab==='now'||tab==='office'?'':`<div class="w-filters"><select aria-label="Сезон" id="w-year">${aggregate&&years.length>1?option('any','Все сезоны',year):''}${years.map(y=>option(y,W.season(y),year)).join('')}</select>
             <select aria-label="Соревнование" id="w-comp">${tab==='tables'?'':option('','Все турниры',filter)}${options}</select></div>`;
         const content=tab==='office'?office():tab==='now'?cabinet.screen(active,overview):tab==='archive'?honours(shown):tab==='calendar'?calendar(s):tab==='tables'?tables(s):players(shown);
-        dialog.innerHTML=heading+`<nav>${buttons}</nav>${filters}<div class="w-content">${content}</div>`;
+        const rail=tab==='tables'||tab==='calendar'?leagueStrip(s,true):'';
+        dialog.innerHTML=heading+`<nav aria-label="Разделы мира">${buttons}</nav>${rail}${filters}<div class="w-content">${content}</div>`;
+        const current=dialog.querySelector('.w-strip [aria-pressed=true]');
+        if(current)current.parentElement.scrollLeft=current.offsetLeft-(current.parentElement.clientWidth-current.offsetWidth)/2;
         if(tab==='office')desk.dealPreview();
         dialog.scrollTop=0;
     }
@@ -583,6 +657,17 @@ const WorldCentre=(()=>{
         const el=e.target.closest('button');
         if(!el||busy)return;
         const {world:act,round,watch:fixture}=el.dataset;
+        if(el.dataset.pan){
+            const rail=el.parentElement.querySelector('.w-strip');
+            const dx=rail.firstElementChild.offsetWidth+9;
+            rail.scrollBy({left:+el.dataset.pan*dx*Math.max(1,Math.floor(rail.clientWidth/dx)),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+            return;
+        }
+        if(el.dataset.league){
+            filter=el.dataset.league;week=undefined;calendarClub='';
+            if(tab!=='calendar')tab='tables';
+            render();return;
+        }
         if(act==='close'){dialog.close();GameCloud.schedule();return;}
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
@@ -593,6 +678,7 @@ const WorldCentre=(()=>{
             if(el.dataset.division){filter=el.dataset.division;week=undefined;return render();}
             if(el.dataset.weekStep){week=+el.dataset.weekStep;return render();}
             if(el.dataset.week){
+                if(el.closest('.w-dates'))filter='';
                 week=+el.dataset.week;tab='calendar';calendarClub='';return render();
             }
             if(el.dataset.cab==='open')return reset();
@@ -625,7 +711,10 @@ const WorldCentre=(()=>{
                 years.unshift(active.year);
                 return reset();
             }else if(act==='skip'){
-                el.closest('.w-hero').innerHTML='<h2>Завершить сезон?</h2><p>Все оставшиеся матчи будут сыграны автоматически. Вернуться к предыдущей неделе будет нельзя.</p>'+button('finish','Завершить сезон','w-primary')+button('now','Отмена');
+                const panel=el.closest('.w-week, .cb-game');
+                panel.innerHTML='<h2>Завершить сезон?</h2><p>Все оставшиеся матчи будут сыграны автоматически. Вернуться к предыдущей неделе будет нельзя.</p>'+button('finish','Завершить сезон','w-primary')+button('now','Отмена');
+                panel.querySelector('[data-world="now"]').focus({preventScroll:true});
+                panel.scrollIntoView({block:'nearest'});
                 return;
             }else if(['step','day','month','until','finish','jump'].includes(act)){
                 const s=structuredClone(active);

@@ -136,3 +136,18 @@ for(let i=0;i<120;i++){
     }
 }
 console.log('PASS rig lengths, expression and cloth settling');
+
+const shape=vm.runInContext('Footballers.physique',env);
+assert.equal(new Set(Array.from({length:2048},(_,i)=>shape(i))).size,80);
+for(const fps of [30,60,120]){
+    state.clear();
+    let last=draw({}).yaw,peak=0;
+    for(let i=1;i<=fps;i++){
+        const pose=draw({},1/fps,{x:-5,z:0,radius:.113});
+        assert.ok(Math.abs(last-pose.yaw)<=10.5/fps);
+        peak=Math.max(peak,state.get(1).pivot);
+        last=pose.yaw;
+    }
+    assert.ok(peak>.6&&Math.sin(last)<-.99);
+}
+console.log('PASS consistent body profiles and bounded half turn at 30, 60 and 120 fps');

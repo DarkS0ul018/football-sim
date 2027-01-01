@@ -69,6 +69,20 @@ const assert=require('node:assert/strict');
                 const time=['day','evening','night'][i%3];
                 Stadium.build(gpu,match,{...v,time},kits);
                 for(const mesh of [gpu.stadium,gpu.net,gpu.fans])verify(mesh);
+                // Длинная грань даже при двух безопасных концах может
+                // срезать угол. Проверяем вдоль всей рекламной панели.
+                const mesh=gpu.stadium,points=mesh.vertices;
+                let ads=0;
+                for(let j=0;j+17<mesh.n*9;j+=9){
+                    if(Math.abs(points[j+1]-.91)>.001||Math.abs(points[j+10]-.91)>.001)continue;
+                    for(let k=0;k<=1;k+=.0625){
+                        const x=Math.abs(points[j]*(1-k)+points[j+9]*k);
+                        const z=Math.abs(points[j+2]*(1-k)+points[j+11]*k);
+                        check(Math.hypot(Math.max(0,x-52.5),Math.max(0,z-34))>2.5,'board inside corner at '+v.name);
+                    }
+                    ads++;
+                }
+                check(ads>10,'missing boards');
                 let home=0,away=0;
                 for(let j=7;j<gpu.fans.n*9;j+=9)gpu.fans.vertices[j]<0?home++:away++;
                 check(home>0&&away>0,'missing away sector at '+v.name);

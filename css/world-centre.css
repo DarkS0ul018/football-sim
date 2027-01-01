@@ -1,0 +1,142 @@
+/* Футбольный мир. Одинаковая навигация в карьере и в режиме наблюдения. */
+#world-dialog{
+    --world-hi:#9bf0ff;
+    --world-ink:#051c2e;
+    --world-edge:color-mix(in srgb,var(--text) 14%,transparent);
+    width:min(1130px,96vw);height:min(980px,95dvh);font-family:var(--font-body);
+    scrollbar-width:thin;scrollbar-color:var(--line) transparent
+}
+#world-dialog .w-title {z-index:6;gap:10px;padding-block:12px}
+#world-dialog .w-title b {font-family:var(--font-display);font-size:clamp(1.35rem,3vw,1.9rem);text-transform:uppercase;letter-spacing:.015em}
+#world-dialog .w-sigil {display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);width:34px;height:34px;border-radius:10px 3px}
+#world-dialog>nav {display:grid;grid-template-columns:repeat(6,1fr);padding:4px;gap:4px;background:var(--surface-2);border-radius:14px;border:1px solid var(--world-edge)}
+#world-dialog>nav button {display:flex;align-items:center;justify-content:center;gap:7px;background:transparent;color:var(--text-2);border:1px solid transparent;transition:background .18s ease,color .18s ease}
+#world-dialog>nav button:hover {color:var(--text);border-color:var(--world-edge)}
+#world-dialog>nav button.on {background:var(--accent);color:var(--accent-ink)}
+#world-dialog .w-welcome {padding:clamp(18px,5vw,64px);background:linear-gradient(95deg,#071525 8%,#07263cce 55%,#07152560),var(--stadium-photo) center/cover}
+#world-dialog .w-welcome h2 {max-width:16ch;font-size:clamp(2rem,4.2vw,3.8rem);text-transform:uppercase;font-family:var(--font-display)}
+#world-dialog .w-welcome p {max-width:54ch;color:#fff}
+.w-flags {display:flex;flex-wrap:wrap;gap:7px;margin:17px 0}
+.w-flag {width:23px;height:16px;object-fit:cover;border-radius:3px;box-shadow:0 0 0 1px #7388a54d}
+.w-overview {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(322px,1fr);gap:14px;align-items:stretch}
+#world-dialog .w-feature-wrap {padding:0;isolation:isolate;overflow:hidden;position:relative;background:var(--stadium-photo) center 65%/cover,#102437;display:flex;flex-direction:column;justify-content:center}
+.w-feature-wrap:before {content:"";position:absolute;inset:0;background:linear-gradient(0deg,#020e20f7 0%,#030f1f8c 57%,#051020ee 100%);z-index:-1}
+.w-feature {display:flex;align-items:center;justify-content:space-between;flex-direction:column;padding:21px 14px;gap:16px;flex:1}
+.w-feature:before {position:absolute;content:"";inset:0;z-index:-1;opacity:.5;background:radial-gradient(ellipse at 0% 40%,var(--home-kit),transparent 58%),radial-gradient(ellipse at 100% 40%,var(--away-kit),transparent 58%)}
+.w-feature:after {position:absolute;content:"";inset:0;z-index:-1;background:repeating-linear-gradient(120deg,transparent 0 14px,#cbf4ff0d 14px 15px);mask-image:linear-gradient(90deg,black,transparent 35% 65%,black)}
+.w-fixture-label {display:flex;max-width:100%;gap:11px;align-items:center;font-weight:750;color:white;line-height:1.24;text-shadow:0 1px 5px #020e20}
+#world-dialog .w-fixture-label small {margin:3px 0 0;color:#dfeffa;font-size:.81rem;font-weight:500}
+.w-faceoff {display:grid;grid-template-columns:1fr 50px 1fr;width:100%;align-items:start;text-align:center}
+.w-crest-club {display:grid;justify-items:center;gap:10px;overflow-wrap:anywhere;min-width:0;font:650 clamp(1.25rem,2.1vw,1.85rem)/1.1 var(--font-display);text-shadow:0 2px 6px #000b}
+#world-dialog .w-crest-club .crest {box-sizing:border-box;display:grid;place-items:center;width:78px;height:78px;padding:8px;background:linear-gradient(145deg,#fff,#e3edf6);border-radius:20px;box-shadow:0 5px 16px #020c255c,0 0 0 4px #f4fbff2d}
+#world-dialog .w-crest-club .crest :is(svg,img){width:100%;height:100%;object-fit:contain;min-height:0;max-height:62px}
+.w-vs {align-self:center;transform:translateY(-13px);font:italic 700 1.65rem var(--font-display);color:#ccf7ff;text-shadow:0 1px 4px #041327}
+#world-dialog .w-feature [data-watch]{display:flex;align-items:center;justify-content:center;width:min(270px,100%);background:var(--world-hi);color:var(--world-ink);border:0;font-size:.96rem;font-weight:800;min-height:46px;margin:0}
+#world-dialog .w-feature [data-watch]:hover {background:white}
+#world-dialog .w-feature-wrap .wc-opponent, .w-intermission{padding:18px;background:var(--surface);border-radius:12px;margin:10px}
+#world-dialog .w-intermission {background:none}
+.w-week {padding:18px 16px;display:grid;gap:10px;background:var(--surface-2);border:1px solid var(--world-edge);border-radius:17px}
+.w-week-title,.w-strip-title {display:flex;align-items:center;gap:10px}
+.w-week-title b {font:650 1.3rem var(--font-display)}
+.w-week-title span,.w-strip-title span {font-size:.84rem;color:var(--text-2);font-variant-numeric:tabular-nums;margin-left:auto}
+.w-progress {height:4px;background:var(--world-edge);overflow:hidden;border-radius:5px}
+.w-progress i {display:block;height:100%;background:var(--accent)}
+.w-dates,.w-sim {display:grid;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#world-dialog .w-dates button {padding:7px 1px;background:var(--surface);color:var(--text);border-color:transparent;font-size:1.05rem;line-height:1.15;font-variant-numeric:tabular-nums}
+#world-dialog .w-dates button span {display:block;font-weight:500;font-size:.76rem}
+#world-dialog .w-dates [aria-current=date],#world-dialog .w-dates button:hover {color:var(--accent);border-color:var(--accent)}
+#world-dialog .w-week small {margin:0;font-size:.82rem}
+.w-sim {grid-template-columns:1fr 1.25fr;align-content:end}
+#world-dialog .w-sim button {font-size:.86rem;background:var(--surface);color:var(--text);padding:6px;font-weight:700}
+.w-sim :is(.w-primary,.w-day){grid-column:1/-1}
+#world-dialog .w-sim .w-primary {color:var(--accent-ink);background:var(--accent);border-color:transparent;font-size:.95rem}
+#world-dialog .w-sim .w-day {color:var(--accent);border-color:var(--world-edge)}
+#world-dialog .w-sim button:hover {border-color:var(--accent)}
+#world-dialog .w-strip-title h3 {margin:0;font-size:1.3rem}
+.w-strip-title {margin:21px 0 9px}
+.w-leagues {margin-bottom:13px;min-width:0}
+.w-scroller {display:grid;align-items:center;gap:7px;grid-template-columns:32px minmax(0,1fr) 32px}
+#world-dialog .w-scroller [data-pan]{padding:0;font-size:1.5rem;line-height:1}
+.w-strip {position:relative;display:flex;overflow-x:auto;gap:9px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.w-strip::-webkit-scrollbar{display:none}
+#world-dialog .w-league-card {flex:0 0 192px;display:grid;gap:5px;text-align:left;scroll-snap-align:start;padding:12px 13px;background:var(--surface-2);color:var(--text);font-weight:550}
+#world-dialog .w-league-card:hover,#world-dialog .w-league-card[aria-pressed=true]{border-color:var(--accent)}
+.w-country {display:flex;gap:9px;align-items:center;font-weight:750}
+.w-league-card .w-country {border-bottom:1px solid var(--world-edge);padding-bottom:8px;margin-bottom:3px}
+.w-standing,.w-opening {display:grid;gap:6px;align-items:center;font-size:.83rem;font-variant-numeric:tabular-nums}
+.w-standing {grid-template-columns:13px minmax(0,1fr) 22px}
+.w-standing i {font-size:.75rem;color:var(--text-2);font-style:normal}
+.w-standing b {text-align:right}
+.w-league-card .w-team {min-width:0;gap:7px}
+.w-league-card .w-team>span:last-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#world-dialog .w-league-card small {font-size:.77rem;margin:3px 0 0}
+#world-dialog .w-leagues.compact .w-league-card {flex-basis:auto;padding:6px 11px;background:var(--surface);font-size:.83rem}
+#world-dialog .w-leagues.compact [aria-pressed=true] {background:var(--surface-2);color:var(--accent)}
+.w-leagues.compact .w-country{padding:0;border:none;margin:0;white-space:nowrap}
+#world-dialog .w-round {border:1px solid var(--world-edge);padding:11px}
+#world-dialog .w-round:hover {border-color:var(--accent)}
+#world-dialog .w-round b {color:var(--accent);white-space:nowrap}
+#world-dialog .w-fixtures {border:1px solid var(--world-edge);padding:0 14px 12px;border-radius:14px;margin:13px 0 8px;overflow:hidden}
+#world-dialog .w-fixtures h3 {margin:0 -14px;padding:12px 14px;background:var(--surface-2);font-family:var(--font-body);font-size:.97rem;text-transform:none}
+#world-dialog .w-fixture>b {padding:4px 7px;border-radius:7px;background:var(--surface-2);color:var(--accent);font-variant-numeric:tabular-nums}
+#world-dialog .w-filters {display:grid;grid-template-columns:minmax(95px,.55fr) minmax(0,1.7fr);gap:7px}
+#world-dialog .w-filters select {width:100%;text-overflow:ellipsis}
+@media (max-width:850px) {
+    #world-dialog>nav button {flex-direction:column;gap:3px;font-size:.77rem;padding:6px 0}
+    .w-overview{grid-template-columns:minmax(0,1.45fr) minmax(280px,1fr);gap:9px}
+    .w-week{padding:12px}
+}
+@media (max-width:680px) {
+    #world-dialog {box-sizing:border-box;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top) 12px calc(22px + env(safe-area-inset-bottom))}
+    #world-dialog .w-title {padding:7px 0}
+    #world-dialog .w-title button{font-size:.79rem;min-height:39px}
+    #world-dialog .w-sigil{width:29px;height:29px}
+    #world-dialog>nav{padding:3px;gap:1px;grid-template-columns:1fr .9fr 1.38fr 1.12fr 1fr .9fr}
+    #world-dialog>nav button {font-size:clamp(.65rem,2.85vw,.8rem);min-height:47px;font-weight:650;letter-spacing:-.02em}
+    .w-overview{grid-template-columns:minmax(0,1fr)}
+    .w-feature{padding:14px 10px;gap:14px}
+    #world-dialog .w-crest-club .crest {width:58px;height:58px;padding:6px;border-radius:14px}
+    #world-dialog .w-crest-club .crest :is(svg,img){max-height:46px}
+    .w-faceoff {grid-template-columns:1fr 32px 1fr}
+    .w-crest-club{gap:7px;font-size:1.22rem}
+    .w-vs {font-size:1.28rem}
+    .w-week{gap:8px}
+    .w-dates{gap:4px}
+    #world-dialog .w-sim {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+    #world-dialog .w-sim button {min-height:41px}
+    .w-scroller{gap:4px;grid-template-columns:26px minmax(0,1fr) 26px}
+    #world-dialog .w-league-card{flex-basis:166px;padding:10px}
+    #world-dialog .w-fixtures{padding-inline:7px}
+    #world-dialog .w-fixtures h3{margin-inline:-7px;padding:10px 8px}
+    #world-dialog .w-fixture .w-team {flex-direction:column;justify-content:center;text-align:center}
+    #world-dialog .w-filters select {padding:8px;font-size:.82rem}
+}
+@media(max-width:350px){
+    #world-dialog>nav {grid-template-columns:repeat(3,minmax(0,1fr))}
+    #world-dialog>nav button{flex-direction:row;font-size:.76rem}
+    #world-dialog .w-title b{font-size:1.14rem}
+    #world-dialog .w-title{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){
+    #world-dialog>nav button{transition:none}
+}
+
+#world-dialog .w-mark.w-cup {position:relative;background:#112746;color:#ffd782;border:1px solid #6d849e}
+#world-dialog .w-cup .w-flag {position:absolute;width:15px;height:10px;bottom:-2px;right:-3px;border:1px solid #f3f6fb;object-fit:cover}
+#world-dialog .w-rank-team {display:flex;align-items:center;gap:6px;min-width:0}
+.w-rank-team i {color:var(--text-2);font-size:.77rem;min-width:1.55em;font-style:normal;text-align:center}
+#world-dialog .w-ranking th {background:var(--surface-2);color:var(--text-2);font-size:.86em}
+#world-dialog .w-ranking :is(th,td):last-child {color:var(--accent);background:var(--surface-2)}
+#world-dialog .w-ranking tbody tr:hover {background:var(--surface-2)}
+#world-dialog :is(.w-rank-team,.w-league-card,.w-fixture) .w-team .crest {display:inline-flex;flex:none;box-sizing:border-box;width:22px;height:22px;align-items:center;justify-content:center;padding:2px;background:#f6f8fe;border-radius:6px}
+#world-dialog :is(.w-rank-team,.w-league-card,.w-fixture) .w-team .crest :is(img,svg) {width:100%;height:100%;object-fit:contain}
+#world-dialog .w-fixture .w-team .crest {width:26px;height:26px;padding:3px}
+#world-dialog .w-league-card .w-team .crest {width:20px;height:20px}
+@media (max-width:480px){
+    #world-dialog .w-ranking {font-size:.77rem}
+    #world-dialog .w-ranking :is(th,td){padding-inline:2px}
+    #world-dialog .w-ranking td:first-child {width:auto}
+    #world-dialog .w-rank-team {gap:3px}
+    .w-rank-team .w-team{gap:4px}
+    #world-dialog .w-ranking td:not(:first-child){white-space:nowrap}
+}

@@ -43,6 +43,17 @@ const Stadium = (() => {
         'Volkswagen Arena':[2,'ring',1,6,'#86cd50',8],
         'Stade Geoffroy Guichard':[2,'wall',0,4,'#56bb84',10]
     };
+    function perimeter(width,depth,radius,steps){
+        const rim=[[-3.5,-depth],[3.5,-depth]];
+        for(let edge=0;edge<4;edge++){
+            const cx=(edge<2?1:-1)*(width-radius),cz=(edge===0||edge===3?-1:1)*(depth-radius);
+            for(let k=0;k<=steps;k++){
+                const angle=(edge-1+k/steps)*Math.PI*.5;
+                rim.push([cx+radius*Math.cos(angle),cz+radius*Math.sin(angle)]);
+            }
+        }
+        return rim;
+    }
     function profile(match,venue){
         const {name,capacity,homeSide}=venue;
         const hash=hashString('arena:'+name);
@@ -142,7 +153,7 @@ const Stadium = (() => {
                 const a=Math.acos(5.5/9.15);
                 circle(41.5,0,9.15,null,Math.PI-a,Math.PI+a);
             }
-            const corner=fmt.futsal?.25:fmt.rolling?.65:1;
+            const corner=fmt.cornerRadius;
             circle(L,B,corner,null,Math.PI,1.5*Math.PI);
             circle(L,-B,corner,null,.5*Math.PI,Math.PI);
             rect(L+.12,-fmt.goalWidth/2-.15,fmt.depth,fmt.goalWidth+.3,'#07161935');
@@ -339,7 +350,8 @@ const Stadium = (() => {
             }
         }
         m.quad([-62,0,-39],[62,0,-39],[62,0,39],[-62,0,39],white,[1,1,2046,1278]);
-        m.quad([-76,-.04,-50],[76,-.04,-50],[76,-.04,50],[-76,-.04,50],rgb('#193d41'));
+        // У камеры над бровкой остаётся видимым покрытие за полем.
+        m.quad([-126,-.04,-98],[126,-.04,-98],[126,-.04,98],[-126,-.04,98],rgb('#193d41'));
         for(const sign of [-1,1]){
             const x=52.5*sign,d=x+2*sign,r=3.66;
             m.rod([x,2.44,-r],[x,2.44,r],.081,white);
@@ -363,16 +375,11 @@ const Stadium = (() => {
         const {tiers,roof,curve,gap,lower}=design;
         const tint=rgb(design.accent);
         const extentX=62+gap,extentZ=42+gap;
-        const rim=[[-3.5,-extentZ],[3.5,-extentZ]];
-        // Четыре дуги одинаковой кривизны соединены прямыми трибунами.
-        for(let edge=0;edge<4;edge++){
-            const cx=(edge<2?1:-1)*(extentX-curve),cz=(edge===0||edge===3?-1:1)*(extentZ-curve);
-            const steps=curve>14?3:2;
-            for(let k=0;k<=steps;k++){
-                const angle=(edge-1+k/steps)*Math.PI*.5;
-                rim.push([cx+curve*Math.cos(angle),cz+curve*Math.sin(angle)]);
-            }
-        }
+        // Рекламный периметр строится от поля отдельно. Уменьшенная
+        // копия овальной трибуны проходила прямо через угловые флажки.
+        const steps=curve>14?3:2;
+        const rim=perimeter(extentX,extentZ,Math.min(curve,15+2*gap),steps);
+        const boards=perimeter(58.6,38.6,Math.min(curve,8),steps);
         const home=venue.homeSide==='team1'?0:venue.homeSide==='team2'?1:-1;
         // Выделенный гостевой сектор. На нейтральном поле трибуны делятся поровну.
         function sector(x,z){
@@ -413,10 +420,14 @@ const Stadium = (() => {
                 const s=sector(center[0],center[2]);
                 const panel=(t,y,d)=>point(a+t*(b-a),y,d);
                 if(i!==0){
-                    strip(a,b,.08,.91,-3.4-gap,-3.4-gap,white,[1024*((i+j)%2)+3,1764,1018,88]);
-                    strip(a,b,.91,.98,-3.4-gap,-3.4-gap,tint);
-                    strip(a,b,.98,.98,-3.4-gap,-3.16-gap,rail);
-                    strip(a,b,.01,.025,-3.41-gap,-2.8-gap,dark);
+                    const [bx,bz]=boards[i],[ex,ez]=boards[(i+1)%boards.length];
+                    const ad=(t,h,r=0)=>[(bx+(ex-bx)*t)*(1+r/58.6),h,(bz+(ez-bz)*t)*(1+r/38.6)];
+                    const face=(low,high,col,uv,rear=0)=>
+                        m.quad(ad(a,high,rear),ad(b,high,rear),ad(b,low),ad(a,low),col,uv);
+                    face(.08,.91,white,[1024*((i+j)%2)+3,1764,1018,88]);
+                    face(.91,.98,tint);
+                    face(.98,.98,rail,undefined,.24);
+                    face(.01,.025,dark,undefined,.6);
                 }
                 let base=1.79,offset=0;
                 for(let r=0;r<rows;r++){

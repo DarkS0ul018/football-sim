@@ -70,7 +70,8 @@ function showHighlightsButton() {
 function legacyGoalPath(type, assisted, fmt=MATCH_FORMATS[11]) {
     if (type === 'penalty') return [['У', fmt.penalty, 50]];
     if (type === 'direct-freekick') return [['У', 77, 42]];
-    const start = type?.startsWith('corner') ? [99, 2] : type?.startsWith('freekick') ? [73, 24] : [72, 33];
+    const flag=cornerSpot(fmt,0);
+    const start = type?.startsWith('corner') ? [flag.r,flag.y] : type?.startsWith('freekick') ? [73, 24] : [72, 33];
     const shot = type === 'long-range' ? [76, 51] : [89, 49];
     return assisted ? [['П', ...start], ['У', ...shot]] : [['У', ...shot]];
 }
@@ -137,13 +138,21 @@ function packReplayFrames(frames) {
     if (frames.length < 2) return null;
     const roster = frames[0].players;
     const size = Math.min(frames.length, SAVED_REPLAY_FRAMES);
-    const bytes = [], flight = [], poses = [], contacts = [], contests = [],turns=[];
+    const bytes = [], flight = [], poses = [], contacts = [], contests = [],turns=[], corners=[];
     let midFlight=0;
     for (let i = 0; i < size; i++) {
         const frame = frames[Math.round(i * (frames.length - 1) / (size - 1))];
         if (frame.players.length !== roster.length || frame.players.some((p, index) => p.id !== roster[index].id)) return null;
+        // В основной записи координаты округлены до процента поля.
+        // У флажка это может вынести мяч за пределы дуги. Сохраняем
+        // точное место касания, не меняя формат координат старых повторов.
+        const {x:bx,y:by}=frame.ball;
+        if(Math.min(bx,100-bx)<1.5&&Math.min(by,100-by)<1.5){
+            corners.push([i,Math.round(bx*1000),Math.round(by*1000)]);
+        }
         if (frame.pose) poses.push([i,...frame.pose]);
         if (frame.rivalPose) poses.push([i,...frame.rivalPose]);
+        if (frame.extraPose) poses.push([i,...frame.extraPose]);
         if (frame.contact) contacts.push([i,...frame.contact]);
         if (frame.contest) contests.push([i,...frame.contest]);
         if (frame.midFlight) midFlight |= 1<<i;
@@ -161,6 +170,7 @@ function packReplayFrames(frames) {
     if (contacts.length) data[5]=contacts;
     if (contests.length) data[6]=contests;
     if(turns.length)data[7]=turns;
+    if(corners.length)data[8]=corners;
     return data;
 }
 
@@ -190,6 +200,13 @@ function unpackReplayFrames(data) {
             look:Number.isInteger(look)&&look>=0&&(look<=65535||look>=155*65536&&look<211*65536)?look:undefined,
             gait:Number.isInteger(gait)&&gait>=0&&gait<5?gait:undefined, ...point(i * stride + (j + 1) * 2) }))
     }));
+    if(Array.isArray(data[8]))for(const entry of data[8].slice(0,length)){
+        if(!Array.isArray(entry)||entry.length!==3||!entry.every(Number.isInteger))continue;
+        const [i,x,y]=entry,b=frames[i]?.ball;
+        if(b&&x>=0&&y>=0&&x<=100000&&y<=100000&&Math.round(x/1000)===b.x&&Math.round(y/1000)===b.y){
+            b.x=x/1000;b.y=y/1000;
+        }
+    }
     if(Array.isArray(data[7]))for(const t of data[7].slice(0,length)){
         if(Array.isArray(t)&&t.length===4&&Number.isInteger(t[0])&&frames[t[0]]&&
             t.every(n=>Number.isSafeInteger(n)&&Math.abs(n)<1e8)){
@@ -197,12 +214,12 @@ function unpackReplayFrames(data) {
         }
     }
     if (Array.isArray(data[3])) {
-        for (const pose of data[3].slice(0,length*2)) {
+        for (const pose of data[3].slice(0,length*3)) {
             if (!Array.isArray(pose)) continue;
             const [i,j,action,sign,left,method] = pose;
             if (!Number.isInteger(i) || !Number.isInteger(j) || !frames[i]?.players[j] ||
                 typeof action !== 'string' || (!/^(pass|strike|dive|low|spread|parry|catch|tip)$/.test(action) && !Object.hasOwn(BALL_ACTIONS,action) && !Object.hasOwn(STRIKE_NAMES,action))) continue;
-            const key = frames[i].pose ? 'rivalPose' : 'pose';
+            const key = !frames[i].pose?'pose':!frames[i].rivalPose?'rivalPose':'extraPose';
             frames[i][key] = [j,action,sign === -1 ? -1 : 1,left === 1 ? 1 : 0];
             if(['foot','punch','fingertips','palm','wide','wrap','highCatch','scoop'].includes(method))frames[i][key].push(method);
         }
@@ -468,7 +485,7 @@ function drawReplay(run, fraction) {
         if (!el) return;
         const next = to.players[i]?.id === p.id ? to.players[i] : to.players.find(q => q.id === p.id) || p;
         paint(el, p, next);
-        const pose = from.pose?.[0] === i ? from.pose : from.rivalPose;
+        const pose = from.pose?.[0]===i?from.pose:from.rivalPose?.[0]===i?from.rivalPose:from.extraPose;
         if (pose?.[0] === i && from !== to) {
             const [,action,sign,left] = pose;
             el.dataset.action = action;

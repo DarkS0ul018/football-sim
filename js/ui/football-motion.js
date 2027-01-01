@@ -112,6 +112,14 @@ const FootballMotion=(()=>{
         const left=pressure>.48 && side!==0 ? side<0 : traits.foot==='left';
         return {count,left,control,pressure};
     }
+    // Одна фаза шага и для бутсы, и для мяча. Прибавка к скорости
+    // максимальна сразу после касания, а суммарная дистанция не меняется.
+    function push(profile,e){
+        if(e<=0||e>=1)return 0;
+        const w=2*PI*profile.count;
+        const power=.64-.17*profile.control-.13*profile.pressure;
+        return power*(sin(w*e-.59*PI)+sin(.59*PI))/w;
+    }
     function driving(profile,e,yaw){
         const cycle=clamp(e)*profile.count;
         const step=Math.floor(cycle),phase=cycle-step;
@@ -253,7 +261,7 @@ const FootballMotion=(()=>{
             const left=(seg.receivingFoot||playerTraits(player).foot)==='left';
             if(next?.pass&&next.groundReceiver!==player){
                 const quick=next.quick===player;
-                const gap=receiving?0:Math.hypot((player.x-seg.x)*1.05,(player.y-seg.y)*.68);
+                const gap=receiving?0:Math.hypot((player.x-seg.x)*(pitch.sim?.format?.len||105)/100,(player.y-seg.y)*(pitch.sim?.format?.wid||68)/100);
                 return {boot:boot(quick?'quick':'pass',(elapsed-seg.dur)/(quick?100:170),
                     Math.atan2(next.x-seg.x,(next.y-seg.y)*.648),left,gap)};
             }
@@ -283,7 +291,7 @@ const FootballMotion=(()=>{
                 if(p)actions.push({id:p.id,start:i,end:i+1,action,sign,amount,control,pressure,
                     yaw:Math.atan2(origin.x-a.x,(origin.y-a.y)*.648)});
             }
-            for(const pose of [frames[i].pose,frames[i].rivalPose]){
+            for(const pose of [frames[i].pose,frames[i].rivalPose,frames[i].extraPose]){
                 if(!pose)continue;
                 const [index,action,sign,left,method]=pose;
                 const p=frames[i].players[index];
@@ -351,5 +359,5 @@ const FootballMotion=(()=>{
         }
         return {focus:subject,moves};
     }
-    return {styles,gait,appearance,swing,boot,leap,keeperPose,dribble,driving,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
+    return {styles,gait,appearance,swing,boot,leap,keeperPose,dribble,driving,push,aerial,jumpForBall,tumble,contest,live,replay,shots,saves};
 })();

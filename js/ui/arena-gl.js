@@ -161,6 +161,9 @@ const ArenaGL = (() => {
                 // Срез со стороны камеры только у геометрии арены. Игроки, мяч и ворота остаются целыми.
                 nearRim=architecture ? vec2(abs(eye.x)>bounds.x?sign(eye.x)*pos.x-bounds.x:-1.,
                     abs(eye.z)>bounds.y?sign(eye.z)*pos.z-bounds.y:-1.) : vec2(-1.);
+                // Высота луча от бровки до камеры. Сохраняем нижние ряды
+                // и рекламу только ниже луча, с запасом на наклон трибун.
+                if(architecture)nearRim*=.75*max(eye.y,.1)/max(vec2(.5),abs(eye.xz)-bounds.xy);
                 if(architecture && eye.y>bounds.w && pos.y>bounds.w)nearRim=vec2(1.);
                 surface=vec4(pos.xz/bounds.xy,pos.y,architecture&&abs(pos.y)<.005&&uv.x>=0.?1.:0.);
                 color=tint;
@@ -219,7 +222,9 @@ const ArenaGL = (() => {
             uniform vec4 flood;
             uniform vec4 turfLight;
             void main(){
-                if(max(nearRim.x,nearRim.y)>0.)discard;
+                // Камера скрывает ближнюю трибуну, но не удаляет газон и дорожку.
+                float cut=max(nearRim.x,nearRim.y);
+                if(cut>0. && surface.z>cut)discard;
                 if(tex.x<0.) gl_FragColor=color;
                 else if(tex.y<0.) gl_FragColor=texture2D(shirts,vec2(tex.x,-tex.y-1.))*color;
                 else gl_FragColor=texture2D(atlas,tex)*color;

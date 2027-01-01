@@ -8,7 +8,14 @@ applyCustomData();
 let seed=764;
 Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 const W=FootballWorld,D=WorldPyramid,P=WorldPlayers;
+// Страница аудита использует собственный список скриптов. Проверяем его
+// в чистом контексте, иначе пропущенные пакеты маскирует основной экран.
+const audit=vm.createContext({localStorage:global.localStorage,document:global.document,window:{},location:global.location});
+for(const [,file] of read('tools/check-data.html').matchAll(/src="\.\.\/(js\/.*?\.js)"/g))
+    vm.runInContext(read(file),audit,{filename:file});
 const report=validateGameData();
+const auditSummary=vm.runInContext('validateGameData().summary',audit);
+assert.deepEqual(JSON.parse(JSON.stringify(auditSummary)),JSON.parse(JSON.stringify(report.summary)));
 assert.equal(report.summary.leaguesPassed,18);
 assert.equal(report.summary.errors+report.summary.warnings+report.summary.leagueErrors+report.summary.euroErrors,0);
 assert.ok(validateTeamData('Нет формы',SQUADS.world['Мидлсбро'],71,'⚽').warnings.length>0);

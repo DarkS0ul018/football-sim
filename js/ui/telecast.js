@@ -293,6 +293,11 @@ const Telecast = (() => {
         const follow=cut==='follow'&&shot.target;
         const seg=run?null:pitch.path[0];
         const spread=seg?.pass?clampv(((seg.distance||0)-16)/22,0,1):0;
+        // На разбеге показываем дугу с исполнителем. Перед ударом
+        // начинаем открывать штрафную без скачка между планами.
+        const nearFlag=seg?.cornerSet&&!follow?
+            clampv(1-(B-abs(ball.z))/(B*.38),0,1)*clampv((L?abs(ball.x)/L:0)*6-4.9,0,1):0;
+        const corner=nearFlag*(seg?.preparingPass?clampv((seg.dur-(seg.t||0))/580,0,1):1);
         const dx=seg?clampv((X(seg.x)-ball.x)*.22,-9,9):0;
         const dz=seg?clampv((Z(seg.y)-ball.z)*.18,-6,6):0;
         // У штрафной оставляем в кадре и створ, и приближающегося форварда.
@@ -306,7 +311,7 @@ const Telecast = (() => {
         const base=small?(mobile?10+format.len*.22:13+format.len*.34):(mobile?33:47);
         const loft=clampv((ball.h-.8)/4,0,1);
         const width=follow?(small?11:15):base+(zoomOut*11+spread*17+loft*6+
-            (pitch.kickoff&&!run?8:0)-danger*(1-spread)*3.2)*scale;
+            (pitch.kickoff&&!run?8:0)-danger*(1-spread)*3.2-corner*(mobile?8:16))*scale;
         if(!view||view.cut!==cut||view.ends!==ends)view={cut,ends,x:targetX,z:targetZ,w:width,inside:targetX>0?-1:1};
         const k=1-Math.exp(-dt*(run?8:4.7+zoomOut*4.3));
         view.x+=(targetX-view.x)*k;view.z+=(targetZ-view.z)*k;
@@ -318,12 +323,14 @@ const Telecast = (() => {
             view.z=clampv(view.z,ball.z-band,ball.z+band);
         }
         const x=view.x,z=view.z;
+        view.corner=(view.corner??corner)+(corner-(view.corner??corner))*k;
         // У ближней бровки плавно обходим игрока по дуге. Сохраняем дистанцию
         // до героя и остаёмся перед рекламными щитами даже у углового флага.
         const reach=small?8:14;
         const arc=clampv((z*ends-B+reach+2)*1.33/reach,0,1.48);
         const eye=follow?[x+view.inside*reach*Math.sin(arc),3.2,ends*min(B+3,ends*z+reach*Math.cos(arc))]:
-            [x*.78,small?4.35+format.wid*.198:17+max(0,view.w-45)*.13,ends*(small?min(B+6,ends*z+B+5):min(40,ends*z+38))];
+            [x*(.78-.065*view.corner),small?4.35+format.wid*.198-2.2*view.corner:17+max(0,view.w-45)*.13-5.8*view.corner,
+                ends*(small?min(B+6,ends*z+B+5-3*view.corner):min(40,ends*z+38-14*view.corner))];
         view.lift=(view.lift||0)+(loft-(view.lift||0))*k;
         const aim=[x,follow?1.12:(small?.82:1.55)+view.lift*1.35,z];
         const distance=hypot(eye[0]-x,eye[1]-aim[1],eye[2]-z);

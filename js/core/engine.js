@@ -1087,16 +1087,48 @@ class MatchSimulation {
             }
             return best;
         };
-        const chasing=chase && players.get(chase).d < (team.style==='pressing'?19:team.style==='defense'?10:14)
-            + (same&&previous.press===chase?2:0);
+        // Если дриблёр прошёл первого защитника, передаём опеку тому,
+        // кто стоит лицом к мячу. Бывший прессингующий возвращается в центр.
+        let first=chase;
+        if(chase&&holder&&(x-chase.x)*dir>1.3){
+            const facing=choose({x:x+dir*2,y},p=>(p.x-x)*dir<.3?50:0);
+            if(facing&&facing!==chase&&(facing.x-x)*dir>0&&players.get(facing).d<Math.min(8,players.get(chase).d+3.8)){
+                first=facing;
+                players.get(chase).recover=true;
+            }
+        }
+        const chasing=first && players.get(first).d < (team.style==='pressing'?19:team.style==='defense'?10:14)
+            + (same&&previous.press===first?2:0);
         if(chasing){
-            read.press=chase;
-            free.splice(free.indexOf(chase),1);
-            const gate={x:clamp(x+dir*6,4,96),y:y+(50-y)*.34};
+            read.press=first;
+            free.splice(free.indexOf(first),1);
+            const goalDistance=dir===1?100-x:x;
+            const pressure=players.get(first);
+            const delay=goalDistance<23||team.style==='pressing'?.17:.31;
+            // Повернуться к внутренней дорожке, оставить атакующему менее
+            // опасный выход вдоль бровки. При передаче подстраховать адресата.
+            const forward=clamp(dir*(holder?.vx||0)*.25,0,7);
+            const shift=clamp((holder?.vy||0)*.25*delay,-1.7,1.7);
+            const behind=goalDistance<16?.9:team.style==='pressing'?1.32:1.9;
+            pressure.close={gap:clamp(behind+forward*delay,1,3.8),
+                y:shift+clamp((50-y)*.10,-2.5,2.5)};
+            const gate={x:clamp(x+dir*clamp(goalDistance*.26,3.4,7.6),3,97),y:y+(50-y)*.34};
+            let outlet,threat=-Infinity;
+            for(const p of attackers){
+                if(p===holder||p.position==='GK'||(p.x-x)*dir<1||players.get(p).d>24)continue;
+                const score=(p.x-x)*dir*.65-Math.abs(50-p.y)*.42+Math.min(6,players.get(p).gap);
+                if(score>threat){threat=score;outlet=p;}
+            }
+            if(outlet){
+                const t=clamp((gate.x-x)/(outlet.x-x),.16,.83);
+                const shade=y+(outlet.y-y)*t;
+                gate.y+=clamp(shade-gate.y,-6,6)*.68;
+            }
             const cover=choose(gate,p=> (p.position==='FWD'?6:0)+
                 Math.max(0,(x-p.x)*dir)*.5-(same&&previous.cover===p?3:0));
             if(cover && distance(cover,gate)<17 && free.length>1){
                 read.cover=cover;
+                players.get(cover).screen=gate;
                 free.splice(free.indexOf(cover),1);
             }
         }
@@ -1122,7 +1154,10 @@ class MatchSimulation {
             players.get(p).d<37 && (p.x-x)*dir>-14).sort((a,b)=>danger(b)-danger(a));
         for(const target of runners){
             if(!free.length)break;
-            const marker=choose(target,p=>Math.abs(p.baseY-target.y)*.11+
+            const lead=clamp(players.get(target).d/18,.15,.55);
+            const run={x:clamp(target.x+(target.vx||0)*.25*lead,2,98),
+                y:clamp(target.y+(target.vy||0)*.37*lead,3,97)};
+            const marker=choose(run,p=>Math.abs(p.baseY-target.y)*.11+
                 Math.max(0,(target.x-p.x)*dir)*.32-
                 (same&&previous.players.get(p)?.mark===target?3.5:0));
             if(distance(marker,target)>14)continue;
@@ -1135,6 +1170,7 @@ class MatchSimulation {
                     y:clamp((offer.y-target.y)*weight,-3.6,3.6)};
             }
             players.get(marker).mark=target;
+            players.get(marker).shadow=run;
             free.splice(free.indexOf(marker),1);
         }
     }
@@ -1386,7 +1422,15 @@ class MatchSimulation {
         // коридор открыт, продвигаемся сами, на следующем касании — новый обзор.
         const clearRun=carrier && carrier.position!=='GK' && space>2 && prior.r>=64 && prior.r<79 &&
             Math.abs(prior.y-50)<=15 && this.cleanBreak(prior,this.blockAtContact(this.attackingSide,prior).block);
-        if(clearRun){
+        const lane=!clearRun&&carrier&&isRealistic()&&!plannedPass&&space>7.5&&
+            prior.r>12&&prior.r<73&&carrier.position!=='GK'&&
+            this.advanceInSpace(this.attackingSide,prior,carrier);
+        if(lane){
+            const play=this.startPlay(this.attackingSide,'keep',[carrier],lane.to);
+            play.escape={...lane,drive:true,clear:true};
+            play.progression=lane.to.r-prior.r;
+            this.nextPossession=this.attackingSide;
+        }else if(clearRun){
             const to={r:Math.min(83,prior.r+10),y:prior.y+(50-prior.y)*.24};
             const play=this.startPlay(this.attackingSide,'keep',[carrier],to);
             play.escape={from:prior,to,drive:true,clear:true,sign:prior.y<50?1:-1};
@@ -2073,9 +2117,27 @@ class MatchSimulation {
             interception:interception && {n:interception.player.number,...interception.at}};
     }
 
-    escapeRoute(from,block,holder){
+    // Контролируемый первый шаг в свободный коридор. Выход партнёра
+    // за спину обороны и уже начатая стенка важнее нового ведения.
+    advanceInSpace(side,from,holder){
+        const {players,limit}=this.fieldRead;
+        const {block}=this.blockAtContact(side,from);
+        for(const mate of this.sides[side].onPitch){
+            if(mate===holder||mate.position==='GK')continue;
+            const q=players.get(mate);
+            if(!q||q.gap<3.6||q.d>27)continue;
+            const r=side==='team1'?mate.x:100-mate.x;
+            if(r>limit||r<from.r+8)continue;
+            if((r>=74||r>from.r+14)&&!passWindow(from,{r,y:mate.y},block,18))return null;
+        }
+        const route=this.escapeRoute(from,block,holder,true);
+        if(!route||route.to.r<from.r+4||route.lane<3.6||route.space<4.2)return null;
+        return route;
+    }
+
+    escapeRoute(from,block,holder,open=false){
         const skill=playerTraits(holder).dribble;
-        const stride=clamp(4.5+(skill-70)*.055-(100-(holder.fitness??100))*.018,3,6);
+        const stride=clamp((open?6.7:4.5)+(skill-70)*.055-(100-(holder.fitness??100))*.018,3,open?8:6);
         let best;
         for(const [dx,dy] of [[1,0],[.78,1],[.78,-1],[.1,1.4],[.1,-1.4],[-.44,1],[-.44,-1]]){
             const to={r:clamp(from.r+dx*stride,2,96),y:clamp(from.y+dy*stride,3,97)};
@@ -2085,7 +2147,7 @@ class MatchSimulation {
             for(const q of block.values()){
                 const u=q.r-from.r,v=(q.y-from.y)*.66;
                 const t=clamp((x*u+y*v)/len2,.2,1);
-                const lead=Math.min(.48,stride/7);
+                const lead=open?Math.min(.94,stride/7):Math.min(.48,stride/7);
                 const vx=(q.vr||0)*lead,vy=(q.vy||0)*lead;
                 lane=Math.min(lane,Math.hypot(u+(vx-x)*t,v+(vy-y)*t));
                 space=Math.min(space,Math.hypot(u+vx-x,v+vy-y));
@@ -3614,7 +3676,8 @@ class MatchSimulation {
         if (note && !delivery) parts.push(note);
         const play = this.play;
         const touches = attack => attack.points.flatMap((point, i) => {
-            const pos = i === 0 && attack.chain.length > 1 ? (attack.restart?.location || point) : point;
+            const origin=i===0&&attack.chain.length>1&&attack.restart?.location;
+            const pos=origin&&attack.kind==='corner'?cornerSpot(this.format,origin.y):origin||point;
             const num = attack.move?.route[i].n ?? attack.chain[i];
             return pos ? [[num, Math.round(pos.r * 10) / 10, Math.round(pos.y * 10) / 10]] : [];
         });
