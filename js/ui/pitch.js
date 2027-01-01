@@ -858,10 +858,13 @@ function carryProfile(seg,d){
 function preparePassStep(seg,holder,flight) {
     const {fromX:x,fromY:y,distance:d,leadMs}=seg;
     const dx=(seg.x-x)/d,dy=(seg.y-y)*.66/d;
-    const limit=Math.min(seg.openPlay?4:2.1,d*.28,leadMs*.004);
+    const attack=holder.side==='team1'?1:-1; // Координаты симуляции до отражения камеры.
+    const stride=clampv(5.1+((holder.rating||75)-75)*.045-(100-(holder.fitness??100))*.018,3,6.3);
+    const limit=Math.min(seg.openPlay?7:2.1,d*.38,leadMs*.001*stride*.78);
     const rivals=pitch.sim.sides[otherSide(holder.side)].onPitch;
     let best;
-    for(const angle of [0,.9,-.9,1.62,-1.62]){
+    const forward=Math.atan2(-dy,dx)+(attack<0?Math.PI:0);
+    for(const angle of (seg.openPlay?[forward,forward+.58,forward-.58,0,.9,-.9,1.62,-1.62]:[0,.9,-.9,1.62,-1.62])){
         const u=(dx*Math.cos(angle)-dy*Math.sin(angle))*limit;
         const v=(dy*Math.cos(angle)+dx*Math.sin(angle))*limit;
         if(x+u<1 || x+u>99 || y+v/.66<1 || y+v/.66>99)continue;
@@ -869,10 +872,13 @@ function preparePassStep(seg,holder,flight) {
         for(const q of rivals){
             const rx=q.x-x,ry=(q.y-y)*.66;
             const t=clampv((rx*u+ry*v)/(limit*limit),0,1);
-            lane=Math.min(lane,Math.hypot(rx-u*t,ry-v*t));
-            space=Math.min(space,Math.hypot(rx-u,ry-v));
+            const lead=Math.min(.36,leadMs/1000)*LIVE_DISTANCE_SCALE;
+            const a=(q.vx||0)*lead-u,b=(q.vy||0)*lead-v;
+            lane=Math.min(lane,Math.hypot(rx+a*t,ry+b*t));
+            space=Math.min(space,Math.hypot(rx+a,ry+b));
         }
-        const score=space+lane*1.6+Math.cos(angle)*1.2;
+        if(lane<1.1)continue;
+        const score=space+lane*1.6+Math.cos(angle)*1.2+(seg.openPlay?attack*u*.93:0);
         if(!best||score>best.score)best={score,u,v,space};
     }
     if(!best||best.space<1.1)return;
@@ -880,7 +886,9 @@ function preparePassStep(seg,holder,flight) {
     seg.drift={holder,x,y,drive,yaw:Math.atan2(best.u,best.v)};
     seg.fromX+=best.u;seg.fromY+=best.v/.66;
     seg.distance=Math.hypot(seg.x-seg.fromX,(seg.y-seg.fromY)*.66);
-    seg.dur=leadMs+flight*seg.distance/d;
+    const remaining=flight*seg.distance/d;
+    seg.leadMs=Math.max(leadMs,seg.dur-remaining);
+    seg.dur=seg.leadMs+remaining;
 }
 
 // Точка приёма фиксируется в момент паса. Игрок открывается на ход,
@@ -924,7 +932,7 @@ function releaseBall(seg) {
     const holder=pitch.holder;
     if(seg.pass&&seg.leadMs&&holder&&holder!==seg.groundReceiver){
         seg.waitingPasser=holder;
-        if(seg.allowStep && seg.leadMs>180 && holder.position!=='GK' && d>4 &&
+        if(seg.allowStep && seg.leadMs>130 && holder.position!=='GK' && d>4 &&
             !seg.arrivals?.some(q=>q.player===holder) &&
             Math.hypot(holder.x-seg.fromX,(holder.y-seg.fromY)*.66)<1 &&
             typeof FootballMotion!=='undefined')preparePassStep(seg,holder,flight);

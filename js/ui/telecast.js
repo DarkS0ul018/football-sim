@@ -336,7 +336,7 @@ const Telecast = (() => {
                 const p=a.player;
                 if(!a.point||a.el.style.visibility==='hidden')return [];
                 return [{id:p||a,x:X(a.point.x),z:Z(a.point.y),n:p?.number,side:p?.side||'ref',gk:p?.position==='GK',
-                    seed:p?FootballMotion.appearance(p):i,entering:true,gait:FootballMotion.gait(p),
+                    seed:p?FootballMotion.appearance(p):i,tone:p?PlayerColors.value(p):5,entering:true,gait:FootballMotion.gait(p),
                     captain:p&&pitch.sim.sides[p.side].captain===p.number}];
             });
         }
@@ -354,7 +354,7 @@ const Telecast = (() => {
                     progress:pitch.restart.elapsed/pitch.restart.celebrate,
                     distance:hypot(X(role.target.x)-X(p.x),Z(role.target.y)-Z(p.y))};
                 list.push({id:p,x:X(mix?p.x+(prev.x-p.x)*mix:p.x),z:Z(mix?p.y+(prev.y-p.y)*mix:p.y),n:p.number,side,gk:p.position==='GK',captain:team.captain===p.number,
-                    seed:FootballMotion.appearance(p),gait:FootballMotion.gait(p),party,
+                    seed:FootballMotion.appearance(p),tone:PlayerColors.value(p),gait:FootballMotion.gait(p),party,
                     action:t<1?pose.pose:'',left:pose?.left,sign:pose?.sign,t,
                     ...(!reduced.matches&&!party&&!pitch.kickoff&&FootballMotion.live(p,at))});
             }
@@ -370,7 +370,7 @@ const Telecast = (() => {
             const q=to.players[i]?.id===p.id?to.players[i]:to.players.find(x=>x.id===p.id)||p;
             const pose=[from.pose,from.rivalPose].find(a=>a?.[0]===i);
             return {id:p.id,x:X(p.x+(q.x-p.x)*progress),z:Z(p.y+(q.y-p.y)*progress),
-                side:p.s,gk:p.gk,n:p.n,seed:p.look??identity(p.n||i,p.s),
+                side:p.s,gk:p.gk,n:p.n,tone:p.tone,seed:p.look??identity(p.n||i,p.s),
                 gait:p.gait,focus:p.id===focus,action:pose?.[1],sign:pose?.[2],left:pose?.[3],t:progress,
                 ...moves.get(p.id)};
         });

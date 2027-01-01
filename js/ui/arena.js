@@ -177,6 +177,7 @@ const Stadium = (() => {
         }
         c.restore();
         const competition=matchCompetitionIdentity(match).name;
+        const derby=derbyTitle(match.team1,match.team2);
         for(let side=0;side<2;side++){
             const team=match[side?'team2':'team1'],kit=getTeamColors(team);
             const base=1024*side;
@@ -199,6 +200,20 @@ const Stadium = (() => {
                         rect(x-8,top-4,16,3,kit.primary);rect(x-6,top-4,5,3,kit.secondary);
                     }
                 }
+            }
+            if(derby){
+                // Карточки над головами складываются в цветную мозаику сектора.
+                c.save();
+                for(let r=0;r<16;r++)for(let j=0;j<60;j++){
+                    const d=Math.abs(j-30)+Math.abs(r-7)*1.45;
+                    if(d>20&&r>8)continue;
+                    rect(base+18+16*j,1293+r*19,15,16,d<6||d>10&&d<13?kit.secondary:kit.primary);
+                }
+                c.textAlign='center';c.textBaseline='middle';c.font='900 83px Arial';
+                c.lineWidth=7;c.strokeStyle='#04121d';c.fillStyle='#fff';
+                c.strokeText(teamShort(team.name),base+505,1430,295);
+                c.fillText(teamShort(team.name),base+505,1430,295);
+                c.restore();
             }
             const shade=c.createLinearGradient(0,1280,0,1664);
             shade.addColorStop(0,'#00071bbd');shade.addColorStop(1,'#0d213547');
@@ -235,6 +250,7 @@ const Stadium = (() => {
     }
     function build(g,match,venue,kits){
         const {time}=venue,design=profile(match,venue);
+        const rivalry=derbyTitle(match.team1,match.team2);
         const day=time==='day',m=g.stadium,net=g.net;
         m.reset();net.reset();g.fans.reset();
         const fmt=MATCH_FORMATS[venue.formatSize];
@@ -259,7 +275,7 @@ const Stadium = (() => {
             for(let row=0;row<liveRows;row++)for(let j=0;j<count;j++){
                 if(random()>occupancy||j%18===0)continue;
                 const t=(j+.45+row*.16)/count;
-                const phase=(1+random()*6.28)*(s?1:-1)*2048;
+                const phase=(1+(rivalry?t*4.5+row*.36+random()*.37:random()*6.28))*(s?1:-1)*2048;
                 const y=base+.12+row*.57;
                 const d=offset+row*.57*depth/(top-base)-.38;
                 const face=faces[Math.floor(random()*3)];
@@ -287,7 +303,7 @@ const Stadium = (() => {
                 const crown=band(.852,.135,.137,face,340,jaw);
                 const fringe=band(.879,.141,.138,hair,340,crown);
                 band(.974,.004,.004,hair,340,fringe);
-                const scarf=random()<.36;
+                const scarf=random()<(rivalry?.74:.36);
                 const hand=size*(scarf ? .86:.29+.37*(Math.sin(phase)+1)/2);
                 for(const sign of [-1,1]){
                     const x=sign*.29;

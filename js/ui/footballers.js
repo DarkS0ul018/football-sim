@@ -4,7 +4,7 @@ const Footballers = (() => {
     const {add,rgb,white,unit,cross}=ArenaGL;
     const {sin,cos,atan2,PI,min,max,hypot}=Math;
     const ink=rgb('#151a27'),ice=rgb('#c1f9ff'),gold=rgb('#ffcf35');
-    const skin=['#a46042','#f5bd92','#d5946c','#713e30','#eab089','#c37c52'].map(rgb);
+    const skin=KIT_PALETTE.map(rgb);
     const hair=['#201914','#322019','#17141a','#5a3927','#241e18','#aa7645'].map(rgb);
     const iris=['#65452e','#313745','#43626e','#49382b','#363f29'].map(rgb);
     const jaws=[.92,.98,1.04,1.1];
@@ -312,7 +312,7 @@ const Footballers = (() => {
         const turn=max(-turnLimit,min(turnLimit,delta*smooth));
         s.yaw+=turn;
         s.bank+=(clampv(-delta*.14*run,-.21,.21)-s.bank)*smooth;
-        s.lean+=(.026+run*.155*style.lean+.145*s.accel-s.lean)*smooth;
+        s.lean+=(.026+run*.155*style.lean+.145*s.accel-.046*brake+.014*run*sin(s.phase*2)-s.lean)*smooth;
         s.forward+=((moving?cos(direction-s.yaw):1)-s.forward)*smooth;
         s.lateral+=((moving?sin(direction-s.yaw):0)-s.lateral)*smooth;
         const cycle=style.length*(.38+.62*stature)*(1-.23*s.compact)*(1.23+run*2.21)*(1+.018*(seed%5-2))*(1-.18*brake-.12*Math.abs(s.lateral));
@@ -400,7 +400,7 @@ const Footballers = (() => {
         m.body(body(0,.593,0),body(0,.634,0),collar,kit.trim,lateral,10);
         // Независимые варианты волос, оттенка кожи и черт лица у соседних номеров.
         const variation=Math.imul(seed+31,0x9e3779b1)>>>0;
-        const tone=(variation>>>11)%skin.length;
+        const tone=PlayerColors.valid(p.tone)?p.tone:5;
         const hue=skin[tone];
         if(m.distant)m.rod(chest,body(0,.726,.012),.068,hue);
         else m.body(body(0,.58,0),body(0,.718,.006),neck,hue,lateral,9);
@@ -632,13 +632,20 @@ const Footballers = (() => {
             // Пятка, опора на плюсну, отрыв носка. В повороте носок
             // опережает таз, а при ударе направление задаётся контактом.
             const plant=step.plant*ground;
-            const yawFoot=(d*(.08+.07*ready)+.32*s.lateral+.15*s.bank)*(1-max(foot,stretchLeg));
+            const yawFoot=(d*(.08+.07*ready)+.32*s.lateral+.15*s.bank)*(1-max(foot,stretchLeg))
+                +d*(active?.36*tap:.06*brake)*ground;
             const footSide=sin(yawFoot),depth=cos(yawFoot);
             const heel=joint(u-.066*footSide,lift+roll*.32+.021*step.push*plant,reach-.066*depth);
             const toe=joint(u+.204*footSide,lift-.025-roll*.63+foot*(boot ? .025:.12)+.014*step.land*plant,reach+.204*depth);
             limb.heel=heel;limb.toe=toe;limb.plant=plant;
             heel[1]=max(.069,heel[1]);toe[1]=max(.053,toe[1]);
-            if(touch)contact={point:add(toe,front,radius-.013),weight:touch,boot:true};
+            if(touch){
+                // Ведение внутренней стороной стопы. Точка контакта смещается
+                // от носка к подъёму при развороте, не уводя пятку под газон.
+                const inside=clampv(.25+.35*Math.abs(s.lateral)+.2*brake,0,.8);
+                const instep=add(add(toe,add(heel,toe,-1),inside*.42),right,-d*.044*inside);
+                contact={point:add(instep,front,radius-.013),weight:touch,boot:true};
+            }
             if(stretchLeg&&duel.touch&&near<1.6)contact={point:add(toe,front,radius),weight:duel.touch,boot:true};
             if(spread&&save?.saved&&leap.contact&&d*home*sign<0){
                 contact={point:add(toe,front,radius),weight:leap.contact,boot:true};
@@ -649,6 +656,12 @@ const Footballers = (() => {
                 // Отделка бутсы вращается вместе со стопой, включая опорную ногу.
                 const shoeAt=(t,u,y)=>add(add(add(heel,add(toe,heel,-1),t),right,u),[0,y,0]);
                 m.rod(shoeAt(.18,d*.047,-.021),shoeAt(.72,d*.063,.012),.009,seed%5===1?ink:white,5);
+                if(p.portrait){
+                    for(const a of [-1,1])for(const t of [.16,.63,.79]){
+                        const stud=shoeAt(t,a*.035,-.036);
+                        m.rod(stud,add(stud,[0,-.013,0]),.009,ink,4);
+                    }
+                }
                 if(p.portrait)for(const t of [.38,.5,.62])
                     m.rod(shoeAt(t,-.028,.051),shoeAt(t,.028,.051),.006,white,4);
             }

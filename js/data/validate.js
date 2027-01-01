@@ -53,9 +53,9 @@ function validRegisteredPlayer(id, name, birth, position, rating, snapshot, allo
 
 // Полнота официальных составов чемпионатов 2026/27 и наличие клубных данных.
 function validateLeagueRosters() {
-    const expected = { eng: 20, esp: 20, ita: 20, ger: 18, fra: 18, eng2: 24, esp2: 22, ita2: 20, ger2: 18, fra2: 18, rpl: 16, fnl: 18 };
+    const expected = { por:18,ned:18,bel:18,tur:18,nor:16,swe:16,eng: 20, esp: 20, ita: 20, ger: 18, fra: 18, eng2: 24, esp2: 22, ita2: 20, ger2: 18, fra2: 18, rpl: 16, fnl: 18 };
     const leagueSpecs = {
-        ...TOP5_LEAGUES,
+        ...TOP5_LEAGUES,...ADDED_LEAGUES,
         rpl: { title: 'Российская Премьер-лига', teams: russianTeams.names.filter(name => !isFnlClub(name)) },
         fnl: { title: 'Первая лига', teams: russianTeams.names.filter(isFnlClub) }
     };
@@ -71,7 +71,7 @@ function validateLeagueRosters() {
         const pool = russian ? russianTeams : worldTeams;
         const squads = russian ? SQUADS.russia : SQUADS.world;
         const second=id.endsWith('2');
-        const rosters = russian ? RUSSIAN_ROSTERS : second ? SECOND_ROSTERS : TOP5_ROSTERS;
+        const rosters = russian ? RUSSIAN_ROSTERS : second ? SECOND_ROSTERS : ADDED_LEAGUES[id]?REGISTERED_ROSTERS:TOP5_ROSTERS;
         let players = 0;
         league.teams.forEach(entry => {
             const name = registeredClubKey(entry);
@@ -100,7 +100,7 @@ function validateLeagueRosters() {
                 registeredPlayers.set(playerId, name);
                 if (names.has(player)) errors.push(`повтор имени «${player}» в заявке «${name}»`);
                 names.add(player);
-                if (!validRegisteredPlayer(playerId, player, birth, PLAYER_POSITIONS[position], value, snapshot, second)) {
+                if (!validRegisteredPlayer(playerId, player, birth, PLAYER_POSITIONS[position], value, snapshot, second||!!ADDED_LEAGUES[id])) {
                     errors.push(`неверные данные «${player}» в заявке «${name}»`);
                 }
                 if (PLAYER_POSITIONS[position]) lines[PLAYER_POSITIONS[position][0]]++;

@@ -1,8 +1,8 @@
 // Единый календарь. Состояние изолировано от state, карьеры и обычного зала славы.
 const FootballWorld=(()=>{
-    const leagues=[...WorldPyramid.codes.flatMap(c=>[c,c+'2']),'rpl','fnl'];
+    const leagues=[...WorldPyramid.codes.flatMap(c=>[c,c+'2']),...Object.keys(ADDED_LEAGUES),'rpl','fnl'];
     const europe=['ucl','uel','uecl'];
-    const cups={eng:'Кубок Англии',esp:'Кубок Испании',ita:'Кубок Италии',ger:'Кубок Германии',fra:'Кубок Франции',rpl:'Кубок России'};
+    const cups={...Object.fromEntries(Object.entries(ADDED_LEAGUES).map(([k,l])=>[k,l.title.replace('Чемпионат','Кубок')])),eng:'Кубок Англии',esp:'Кубок Испании',ita:'Кубок Италии',ger:'Кубок Германии',fra:'Кубок Франции',rpl:'Кубок России'};
     const labels={friendlyN:'Товарищеские матчи сборных',rpl:'РПЛ',fnl:'Первая лига',unlStay:'Стыки Лиги наций',promotion:'Стыки за место в РПЛ',superru:'Суперкубок России',
         superuefa:'Суперкубок УЕФА',euro:'Чемпионат Европы',worldcup:'Чемпионат мира',copa:'Кубок Америки',
         unl:'Лига наций',inter:'Межконтинентальные стыки',euroQ:'Отбор на Евро'};
@@ -10,7 +10,7 @@ const FootballWorld=(()=>{
         labels[c+'2']=SECOND_LEAGUES[c].title;
         labels['rise-'+c]='Стыки · '+TOP5_LEAGUES[c].title;
     }
-    const title=id=>labels[id]||TOP5_LEAGUES[id]?.title||EURO_CUPS[id]?.title||
+    const title=id=>labels[id]||CLUB_LEAGUES[id]?.title||EURO_CUPS[id]?.title||
         (id.startsWith('cup-')?cups[id.slice(4)]:'Отбор ЧМ · '+CONFED_NAMES[id]);
     const windows=s=>s.uefa?[10,11,15,34,38,44]:[7,11,15,34,38,44];
     const euroDates=[12,14,16,19,21,22,26,27],knockDates=[29,31,33,35,37,39,41,42,45];
@@ -37,7 +37,7 @@ const FootballWorld=(()=>{
         return round;
     }
     function domestic(prev){
-        const pools=Object.fromEntries(Object.entries(TOP5_LEAGUES).map(([k,l])=>[k,l.teams.map(shownNameOf)]));
+        const pools=Object.fromEntries(Object.entries(CLUB_LEAGUES).map(([k,l])=>[k,l.teams.map(shownNameOf)]));
         for(const c of WorldPyramid.codes){
             pools[c]=prev?.nextPools?.[c]?.slice()||pools[c];
             pools[c+'2']=prev?.nextPools?.[c+'2']?.slice()||SECOND_LEAGUES[c].teams.map(shownNameOf);
@@ -147,7 +147,7 @@ const FootballWorld=(()=>{
         if(prev&&prev.week!==52)throw Error('Сезон ещё продолжается');
         const s={year:prev?prev.year+1:2026,week:0,revision:0,rounds:[],tables:{},win:{},cups:{},groups:{},regionalTables:{},
             policies:{...prev?.policies},entrants:{},routes:structuredClone(prev?.routes||{}),leagueWinners:prev?.leagueWinners||[],
-            divisions:prev?.divisions||UNL_GROUPS.map(g=>g.map(shownNameOf)),rosters:{},nextPools:{},pools:domestic(prev)};
+            divisions:prev?.divisions||nationsGroups(),rosters:{},nextPools:{},pools:domestic(prev)};
         for(const id of leagues){
             const names=s.pools[id];
             s.tables[id]=empty(names);
@@ -160,10 +160,11 @@ const FootballWorld=(()=>{
             const names=shuffle(s.pools[k]);
             const id='cup-'+k;
             // Первые матчи Кубка России играют только команды Первой лиги.
-            const lower=k==='rpl'?s.pools.fnl:s.pools[k+'2'].filter(WorldPyramid.eligible);
+            const lower=k==='rpl'?s.pools.fnl:(s.pools[k+'2']||[]).filter(WorldPyramid.eligible);
             const pool=[...shuffle(lower),...names];
             const size=2**Math.floor(Math.log2(pool.length));
             const n=(pool.length-size)*2;
+            if(!n){s.cups[id]=[];knock(s,id,cupDates(s).at(-Math.log2(size)),pool,{mid:true});continue;}
             s.cups[id]=pool.slice(n);
             schedule(s,id,cupDates(s).at(-Math.log2(size)-1),'Отбор',pairs(pool.slice(0,n)),{mid:true,ko:true});
         }
@@ -181,9 +182,11 @@ const FootballWorld=(()=>{
         }
         if(s.year%4===1)s.routes.UEFA=route(firstRegionalRound('UEFA'));
         WorldPlayers.start(s,prev);
+        WorldBoard.start(s,prev);
         for(const n of Object.keys(s.policies))if(!s.rosters[n])delete s.policies[n];
         WorldCoach.init(s,prev);
         WorldDevelopment.init(s,prev);
+        WorldBoard.arrive(s,prev);
         if(prev)WorldMarket.transferDay(s,true);
         prepare(s);
         return s;

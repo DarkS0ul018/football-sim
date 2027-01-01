@@ -9,7 +9,7 @@ let seed=764;
 Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 const W=FootballWorld,D=WorldPyramid,P=WorldPlayers;
 const report=validateGameData();
-assert.equal(report.summary.leaguesPassed,12);
+assert.equal(report.summary.leaguesPassed,18);
 assert.equal(report.summary.errors+report.summary.warnings+report.summary.leagueErrors+report.summary.euroErrors,0);
 assert.ok(validateTeamData('Нет формы',SQUADS.world['Мидлсбро'],71,'⚽').warnings.length>0);
 console.log('PASS club names, ratings, shirts and crests',report.summary);
@@ -24,7 +24,7 @@ for(const [n,[file]] of Object.entries(SECOND_IDENTITIES)){
     assert.ok(offline.has(file)&&read(file).includes('PNG'),n);
     assert.ok(s.rosters[n]?.length>=22||['Мирандес','Уэска'].includes(n),n);
 }
-assert.equal(Object.keys(s.pools).length,12);
+assert.equal(Object.keys(s.pools).length,18);
 for(const [c,size] of Object.entries({eng:24,esp:22,ita:20,ger:18,fra:18})){
     assert.equal(s.pools[c+'2'].length,size);
     for(const id of [c,c+'2']){
@@ -89,10 +89,10 @@ const next=W.create(WorldStore.parse(JSON.stringify(s),s.year));
 assert.deepEqual(next.pools.esp2,s.nextPools.esp2);
 assert.ok(next.rosters['Уэска'].length>=22);
 assert.equal(W.outlook(s).europeans[1].clubs.find(t=>t.name===cupWinner).league,'eng2');
-console.log('PASS 12 divisions, 102 entrants, cups, dates, eligibility, direct promotion, reserve replacement, holder tickets, rollover');
+console.log('PASS 18 divisions, 102 entrants, cups, dates, eligibility, direct promotion, reserve replacement, holder tickets, rollover');
 const fixtures=[...s.pools.eng.slice(0,7),...s.pools.esp.slice(0,5),...s.pools.ger.slice(0,4),
     ...s.pools.ita.slice(0,4),...s.pools.fra.slice(0,3),
-    ...s.entrants.ucl.filter(n=>!Object.values(s.pools).flat().includes(n)).slice(0,13)];
+    ...s.entrants.ucl.filter(n=>!D.codes.includes(WorldEurope.country(n).toLowerCase())).slice(0,13)];
 const teams=fixtures.map(name=>({name,rating:ratingOf(name)}));
 for(let i=0;i<20;i++){
     const days=drawEuroLeague(teams,'ucl','season');

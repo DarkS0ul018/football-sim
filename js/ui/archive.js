@@ -95,7 +95,7 @@ function legacyArchivePlayers(hall, old) {
     const count = Object.values(hall.titles || {}).reduce((n, k) => n + k, 0);
     const retired = Object.values(hall.retired || {}).reduce((n, b) => n + b.count, 0);
     const complete = count <= records.length + retired;
-    const leagues = typeof TOP5_LEAGUES === 'undefined' ? {} : TOP5_LEAGUES;
+    const leagues = typeof CLUB_LEAGUES!=='undefined'?CLUB_LEAGUES:typeof TOP5_LEAGUES!=='undefined'?TOP5_LEAGUES:{};
     const national = new Set(['worldcup', 'euro', 'copa','unl']);
     const russian = new Set(['rpl', 'fnl', 'ruscup', 'superru']);
     const possible = new Map();

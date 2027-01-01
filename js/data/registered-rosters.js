@@ -23,11 +23,11 @@ const PLAYER_POSITIONS = {
 const registeredPlayerIndex = new Map();
 const registeredPlayersByName = new Map();
 const EXTRA_EURO_SQUADS = {};
-const REGISTERED_ROSTERS = { ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS,
+const REGISTERED_ROSTERS = { ...LEAGUE_ROSTERS, ...TOP5_ROSTERS, ...RUSSIAN_ROSTERS, ...EURO_ROSTERS,
     ...(typeof QUALIFYING_ROSTERS==='undefined'?{}:QUALIFYING_ROSTERS),
     ...(typeof SECOND_ROSTERS==='undefined'?{}:SECOND_ROSTERS) };
 if(typeof SECOND_ROSTERS!=='undefined'){
-    for(const club of Object.keys(SECOND_ROSTERS)){
+    for(const club of [...Object.keys(SECOND_ROSTERS),...Object.values(ADDED_LEAGUES).flatMap(l=>l.teams)]){
         if(worldTeams.names.includes(club))continue;
         worldTeams.names.push(club);
         worldTeams.emojis.push('⚽');

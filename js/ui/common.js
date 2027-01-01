@@ -515,38 +515,50 @@ function assistLabel(setPiece) {
     return { 'угловой': 'подача с углового', 'штрафной': 'подача со штрафного', 'навес': 'навес' }[setPiece] || 'пас';
 }
 
-// ----- Окна поверх экрана закрываются кнопкой «Назад» телефона и клавишей Esc -----
-// Открылось окно — добавляем шаг в историю; «Назад» закрывает верхнее окно, а не уходит со страницы.
-(function overlayBackButton() {
-    const isOverlay = n => n.nodeType === 1 && n.classList && n.classList.contains('confirm-overlay');
-    const topOverlay = () => { const list = document.querySelectorAll('.confirm-overlay'); return list[list.length - 1] || null; };
-    let skipPop = 0;
-    const closeTop = (fromBack = false) => {
-        const top = topOverlay();
-        if (!top) return false;
-        if (fromBack) top._byBack = true; // шаг истории уже снят кнопкой «Назад»
-        const btn = top.querySelector('.pc-close') || top.querySelector('[data-r="0"]');
-        if (btn) btn.click();
-        if (top.isConnected) top.remove();
-        return true;
+// Один шаг назад для клавиатуры, браузера и Android WebView.
+function gameBack(){
+    const visible=b=>b&&!b.disabled&&b.getClientRects().length;
+    const click=selector=>{
+        const target=[...document.querySelectorAll(selector)].reverse().find(visible);
+        if(!target)return false;
+        target.click();return true;
     };
-    // Открытия и закрытия считаем пачкой: окно, перерисованное заново (вкладка, обновление), шаг истории не меняет
-    new MutationObserver(muts => {
-        let added = 0, removed = 0;
-        muts.forEach(m => {
-            m.addedNodes.forEach(n => { if (isOverlay(n)) added++; });
-            m.removedNodes.forEach(n => { if (isOverlay(n) && !n._byBack) removed++; });
-        });
-        const net = added - removed;
-        if (net > 0) {
-            for (let i = 0; i < net; i++) { try { history.pushState({ overlay: true }, ''); } catch (e) { /* ignore */ } }
-        } else if (net < 0 && history.state && history.state.overlay) {
-            skipPop++; history.back(); // окно закрыли крестиком или кнопкой — убираем и его шаг из истории
-        }
-    }).observe(document.body, { childList: true });
-    window.addEventListener('popstate', () => {
-        if (skipPop > 0) { skipPop--; return; }
-        closeTop(true);
-    });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && topOverlay()) { e.preventDefault(); closeTop(); } });
-})();
+    const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
+    if(dialog?.matches('.game-wait,[aria-busy="true"]'))return true;
+    if(dialog?.classList.contains('game-panel')){
+        dialog.close('0');return true;
+    }
+    if(typeof matchReplay!=='undefined'&&matchReplay){closeMatchReplay();return true;}
+    if(click('.report-overlay .report-close,.goal-replay-overlay [data-replay="close"]'))return true;
+    const top=[...document.querySelectorAll('.confirm-overlay')].at(-1);
+    if(top&&(!dialog||dialog.contains(top))){
+        const b=top.querySelector('.pc-close,[data-r="0"],[data-done],.calendar-close,.chron-close,.set-done');
+        if(b)b.click();else top.click();
+        if(top.isConnected)top.remove();
+        return true;
+    }
+    if(dialog&&dialog.id!=='entry-screen'){
+        if(dialog.id==='world-dialog'&&click('#world-dialog [data-world="close"]'))return true;
+        if(dialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&dialog.open)dialog.close();
+        return true;
+    }
+    if(click('#btn-manage-resume'))return true;
+    if(typeof isFieldFullscreen==='function'&&isFieldFullscreen()){exitFieldFullscreen();return true;}
+    const current=document.querySelector('.screen.active');
+    const back={'screen-setup':'#btn-setup-home','screen-editor':'#btn-editor-back','screen-picker':'#btn-picker-back',
+        'screen-team-select':'#btn-back-setup','screen-teams-list':'#btn-back-teams','screen-dashboard':'#btn-to-menu',
+        'screen-match':'.btn-back','screen-tactics':'#btn-tactics-back','screen-series':'#btn-series-home'};
+    if(current&&back[current.id]&&click('#'+current.id+' '+back[current.id]))return true;
+    if(current&&current.id!=='screen-home'&&!dialog){goHome();return true;}
+    window.InstalledGame?.quit();return true;
+}
+window.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!e.repeat)gameBack();
+},true);
+if(location.protocol.startsWith('http')&&!window.FootballDevice&&location.hostname!=='footballsim.example'){
+    const protect=()=>{try{if(!history.state?.gameBack)history.pushState({gameBack:true},'');}catch{}};
+    protect();
+    window.addEventListener('popstate',()=>{protect();gameBack();});
+}

@@ -189,6 +189,7 @@ function renderEditorForm() {
             ${isStandard ? '<button id="btn-ed-hide" class="btn-secondary" title="Команда пропадёт из списков и турниров; вернуть можно внизу списка">Убрать из игры</button>' : ''}
         </div>`;
 
+    if(!editor.isNew&&t.name)setupPlayerColors(form,buildBaseRoster(t.name,t.rating));
     const state2 = { colors: [colors[0] || '🔵', colors[1] || '⚪'] };
     let flagDirty = false; // флаг трогали — сохраняем из полей, иначе оставляем как был
     const currentEmoji = () => state2.colors.join('');
@@ -558,7 +559,7 @@ function nationFieldsHtml(t) {
         <div class="ed-cups">
             <div class="field-label">Участвует в турнирах</div>
             ${Object.entries(NATION_CUPS).map(([k, cup]) => `<label class="ed-cup-label">
-                <input type="checkbox" class="ed-cup" value="${k}" ${k==="unl"?"disabled":""} ${t.cups.includes(k) ? 'checked' : ''}>
+                <input type="checkbox" class="ed-cup" value="${k}" ${t.cups.includes(k) ? 'checked' : ''}>
                 ${cup.icon} ${cup.title} <span class="muted">(${cup.names.length} сейчас)</span></label>`).join('')}
         </div>
         <div class="editor-colors editor-kit">

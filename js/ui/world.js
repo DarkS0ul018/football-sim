@@ -164,6 +164,7 @@ const WorldCentre=(()=>{
         return '<p>'+count.toLocaleString('ru')+' матчей · Трофеи '+Object.keys(s.win).length+'</p>'+
             button('next','Начать сезон '+W.season(s.year+1),'w-primary')+
             button('archive','Архив и награды')+button('players','Статистика игроков')+
+            button('podium','Вручение трофеев')+
             (s.coach.club?'<button data-desk="market">Истекающие контракты · '+s.rosters[s.coach.club].filter(p=>p.until<=s.year+1).length+'</button>':'')+
             (s.staff.career?'<button data-desk="jobs">Мои контракты</button>':'');
     }
@@ -585,6 +586,9 @@ const WorldCentre=(()=>{
         if(act==='close'){dialog.close();GameCloud.schedule();return;}
         if(act==='retry')return open();
         if(act==='upload')return $('w-file').click();
+        if(act==='podium'&&active?.week===52)return trophyNight(Object.entries(active.win)
+            .filter(([id])=>!id.startsWith('rise-')&&id!=='promotion')
+            .map(([id,name])=>[W.title(id),{name}]));
         task(async()=>{
             if(el.dataset.division){filter=el.dataset.division;week=undefined;return render();}
             if(el.dataset.weekStep){week=+el.dataset.weekStep;return render();}
@@ -614,6 +618,7 @@ const WorldCentre=(()=>{
                 tab='calendar';filter=r.id;week=r.week;shown=[active];
             }else if(act==='start'||act==='next'){
                 if(act==='next'&&active?.week!==52||act==='start'&&active)return;
+                if(!active&&(NATION_CUPS.unl.names.length!==54||nationsSlots().includes(''))){editNationsGroups();return;}
                 const next=await withGameProgress('Составляем календарь',()=>W.create(active));
                 if(!next.rounds.some(r=>r.week===1))W.advance(next);
                 await persist(next);

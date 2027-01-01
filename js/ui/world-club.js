@@ -31,8 +31,9 @@ function WorldClubDesk({current,nav,pos,updateTeam,navigate,notice}){
             totals.set(t.category,(totals.get(t.category)||0)+t.value);
         }
         const total=b.opening+(incoming-costs)/1000;
-        const cap=WorldCoach.payroll(s,n);
+        const cap=WorldCoach.payroll(s,n),board=WorldBoard.model(n);
         return hero(n+'　 /　 Финансы','Доступно '+cash(s.money[n]),'На момент открытия счёта '+cash(b.opening)+'. Денежный остаток '+cash(total)+'. Для сделок сумма округляется вниз до 0,1 млн €.')+
+            '<section class="wc-owner"><small>Модель владения в игре</small><h3>'+board.label+'</h3><p>'+board.aim+'</p><p>Финансирование · '+Math.round(board.investment*100)+'% базового бюджета. Доход от билетов зависит от вместимости арены и уровня трибун.</p></section>'+
             '<div class="wd-stats wc-totals">'+metric('Доходы',cash(incoming/1000))+metric('Расходы',cash(costs/1000))+metric('Итог периода',cash((incoming-costs)/1000))+'</div>'+
             '<details><summary>Бюджет и операции · '+b.ledger.length+'</summary><p>Спонсоры и ТВ · '+cash(b.weekly/1000)+' в неделю. Игроки · '+cap.spent+' из '+cap.limit+' тыс. €/нед.</p>'+
             [...totals].map(([label,v])=>'<div class="wc-row"><b>'+esc(label)+'</b><span>'+cash(v/1000)+'</span></div>').join('')+

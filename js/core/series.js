@@ -7,7 +7,9 @@
 // остальное (другая лига, отбор на других континентах) считается быстро «за кадром».
 // Состояние серии хранится в её слоте сохранения (storage.js), рядом с текущим турниром. Здесь нет DOM.
 
+const CLUB_LEAGUES={...TOP5_LEAGUES,...ADDED_LEAGUES};
 const SERIES_TYPES = {
+    ...ADDED_LEAGUES,
     rpl: { title: 'РПЛ: сезон по календарю', icon: '🏟️' },
     euro: { title: 'Лига чемпионов по сезонам', icon: '★' },
     unl: { title: 'Лига наций УЕФА', icon: '🏳️' },
@@ -170,8 +172,8 @@ function createSeries(type, gameMode, userTeam = null) {
         s.qual = [...top.slice(28), ...rpl, ...pool.filter(n => !top.includes(n))].filter((n, i, a) => a.indexOf(n) === i).slice(0, 16);
         s.phase = 'qual';
         s.seasonStats = {};
-    } else if (TOP5_LEAGUES[type]) {
-        s.leagueTeams = [...TOP5_LEAGUES[type].teams];
+    } else if (CLUB_LEAGUES[type]) {
+        s.leagueTeams = [...CLUB_LEAGUES[type].teams];
         s.phase = 'league';
     } else if (['nations','worlds','euros','unl'].includes(type)) {
         s.calendar = type==='nations' ? ['unl','euro','copa','unl','wc'] : [({worlds:'wc',euros:'euro',unl:'unl'})[type]];
@@ -213,7 +215,7 @@ function seriesStageLabel(s) {
     }
     if (s.type === 'euro') return s.phase === 'qual' ? `Сезон ${s.season}: отборочные стыки` : `Сезон ${s.season}: основной турнир`;
     if (s.type === 'copa') return `Кубок Америки ${s.year}`;
-    if (TOP5_LEAGUES[s.type]) return `Сезон ${s.season}: ${TOP5_LEAGUES[s.type].title}`;
+    if (CLUB_LEAGUES[s.type]) return `Сезон ${s.season}: ${CLUB_LEAGUES[s.type].title}`;
     const confed = s.cycle === 'wc' ? (s.userTeam ? confedOf(s.userTeam) : 'UEFA') : 'UEFA';
     if (s.phase === 'qual') return `${cycleTitle(s)}: отбор (${CONFED_NAMES[confed]})`;
     if (s.phase === 'playoffs') return `${cycleTitle(s)}: стыковые матчи`;
@@ -236,8 +238,8 @@ function seriesStage(s) {
     };
 
     if (s.calendar) return internationalStage(s,make);
-    if (TOP5_LEAGUES[s.type]) {
-        const league = TOP5_LEAGUES[s.type];
+    if (CLUB_LEAGUES[s.type]) {
+        const league = CLUB_LEAGUES[s.type];
         const available = new Set(getTeamsData('world').names);
         const names = league.teams.map(shownNameOf).filter(n => available.has(n));
         return make(names, { mode: 'league', teamType: 'world', groupLegs: 2, playoffLegs: 1,
@@ -418,11 +420,11 @@ function seriesFinishStage(s) {
     const lines = [];
     const add = (icon, text) => lines.push({ icon, text });
     if (s.calendar) return finishInternationalStage(s);
-    if (TOP5_LEAGUES[s.type]) s.previousOpening=state.matches.filter(m=>m.matchday===1)
+    if (CLUB_LEAGUES[s.type]) s.previousOpening=state.matches.filter(m=>m.matchday===1)
         .map(m=>[m.team1.name,m.team2.name].sort().join('|'));
 
-    if (TOP5_LEAGUES[s.type]) {
-        const league = TOP5_LEAGUES[s.type], table = sortGroup([...state.teams]);
+    if (CLUB_LEAGUES[s.type]) {
+        const league = CLUB_LEAGUES[s.type], table = sortGroup([...state.teams]);
         const champion = table[0], runner = table[1];
         add('🏆', `${league.title}: чемпион — ${champion ? champion.name : '—'}.`);
         if (runner) add('🥈', `Второе место — ${runner.name}.`);

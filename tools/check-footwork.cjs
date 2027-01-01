@@ -7,7 +7,7 @@ const env=vm.createContext({
     clampv:(x,a,b)=>Math.max(a,Math.min(x,b)),
     hexToRgb:()=>[0,0,0]
 });
-for(const f of ['arena-gl','football-motion','footballers']){
+for(const f of ['../data/model-colors','arena-gl','football-motion','footballers']){
     vm.runInContext(fs.readFileSync(path.resolve(__dirname,'..','js','ui',f+'.js'),'utf8'),env,{filename:f});
 }
 const {actor,motion}=vm.runInContext('({actor:Footballers.actor,motion:FootballMotion})',env);

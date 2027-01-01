@@ -11,8 +11,12 @@ function seriesTeamEmoji(name) {
 // ----- Старт с главной -----
 function checkNationalPool(type) {
     // В сериях размер сетки задан регламентом, скрытую команду нельзя молча заменить другой.
+    if(['nations','unl'].includes(type)&&(NATION_CUPS.unl.names.length!==54||nationsSlots().includes(''))){
+        editNationsGroups(type);
+        return false;
+    }
     const needs=type==='worlds'||type==='nations'?Object.values(CONFEDS).flat():
-        type==='euros'?CONFEDS.UEFA:type==='unl'?UNL_GROUPS.flat():[];
+        type==='euros'?CONFEDS.UEFA:type==='unl'?nationsSlots():[];
     const missing=needs.filter(n=>!NATIONS[shownNameOf(n)]);
     if(missing.length) {
         notify('Для отбора верните скрытые сборные в настройках. Отсутствуют ' + missing.slice(0,4).join(', '));
@@ -31,6 +35,7 @@ function openSeriesStart(type) {
     const text = {
         rpl: '16 клубов РПЛ и 18 клубов Первой лиги. Отбор худших мест Первой лиги в Кубок России, стыки, подъём и Суперкубок каждый сезон.',
         euro: 'Формат Лиги чемпионов: 36 клубов. 28 лучших остаются, 8 мест — через отборочные стыки, где играет и тройка РПЛ.',
+        ...HOME_SERIES_SUBS,
         nations: HOME_SERIES_SUBS.nations, worlds:HOME_SERIES_SUBS.worlds, euros:HOME_SERIES_SUBS.euros, unl:HOME_SERIES_SUBS.unl,
         copa: 'Отдельный цикл Кубка Америки с собственной историей; новый турнир каждые четыре года.',
         eng: 'Сезонная таблица английских клубов из базы игры · два круга.',
@@ -40,6 +45,7 @@ function openSeriesStart(type) {
         fra: 'Сезонная таблица французских клубов из базы игры · два круга.'
     }[type];
     openHomeSheet(`${t.icon} ${t.title}`, [
+        ...(type==='unl'||type==='nations'?[nationsOption(type)]:[]),
         { icon: '📺', title: 'Смотреть серию', text, run: () => beginSeries(type, 'simulator', null) },
         { icon: national ? '🎽' : '👔', title: national ? 'Играть за сборную' : 'Играть за клуб',
           text: 'Вы ведёте свою команду через все этапы', run: () => pickSeriesTeam(type) }
@@ -49,8 +55,8 @@ function openSeriesStart(type) {
 function seriesTeamPool(type) {
     if (type === 'rpl') return [...getTeamsData('russia').names, ...getTeamsData('fnl').names];
     if (type === 'euro') return [...getTeamsData('world').names, ...getTeamsData('russia').names];
-    if (TOP5_LEAGUES[type]) return TOP5_LEAGUES[type].teams.map(shownNameOf);
-    if (type==='unl') return UNL_GROUPS.flat().map(shownNameOf);
+    if (CLUB_LEAGUES[type]) return CLUB_LEAGUES[type].teams.map(shownNameOf);
+    if (type==='unl') return nationsGroups().flat();
     if (type==='euros') return confedMembers('UEFA');
     if (type === 'copa') return [...NATION_CUPS.copa.names];
     return Object.keys(CONFEDS).flatMap(confedMembers);

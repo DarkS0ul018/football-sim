@@ -12,7 +12,39 @@ const UNL_GROUPS = [
 NATION_CUPS.unl={title:'Лига наций УЕФА',icon:'🏳️',count:54,names:UNL_GROUPS.flat(),mode:'groups'};
 DEFAULT_DATA.cups.unl=[...NATION_CUPS.unl.names];
 function divisionLabel(index) {return 'ABCD'[Math.floor(index/4)]+(index%4+1);}
-function leagueOfNationsSettings(groups=UNL_GROUPS.map(g=>g.map(shownNameOf))) {
+function nationsSlots(reset=false) {
+    const original=UNL_GROUPS.flat().map(shownNameOf);
+    const order=reset?null:readCustomData().nationsOrder;
+    const pool=new Set((reset?original:NATION_CUPS.unl.names).filter(n=>Object.hasOwn(NATIONS,n)));
+    const slots=original.map((name,i)=>{
+        const n=Array.isArray(order)&&typeof order[i]==='string'?shownNameOf(order[i]):name;
+        return pool.delete(n)?n:'';
+    });
+    const extra=[...pool];
+    return slots.map(n=>n||extra.shift()||'');
+}
+function nationsGroups() {
+    const slots=nationsSlots();
+    if(slots.includes('')||NATION_CUPS.unl.names.length!==54)throw Error('Для Лиги наций выберите ровно 54 сборные.');
+    let start=0;
+    return UNL_GROUPS.map(g=>slots.slice(start,start+=g.length));
+}
+function saveNationsSlots(slots) {
+    if(slots.length!==54||new Set(slots).size!==54||slots.some(n=>!Object.hasOwn(NATIONS,n)))return false;
+    const data=readCustomData(),current=effectiveTeams();
+    const before=new Set(NATION_CUPS.unl.names);
+    for(const n of new Set([...before,...slots])){
+        if(before.has(n)===slots.includes(n))continue;
+        const key=originalTeamName(n);
+        const cups=Object.keys(NATION_CUPS).filter(k=>k==='unl'?slots.includes(n):NATION_CUPS[k].names.includes(n));
+        data.teams[key]={...current[key],type:'national',cups};
+    }
+    data.nationsOrder=slots.map(originalTeamName);
+    if(!writeCustomData(data))return false;
+    applyCustomData();
+    return true;
+}
+function leagueOfNationsSettings(groups=nationsGroups()) {
     return {mode:'groups',teamType:'unl',competitionId:'unl',title:'Лига наций УЕФА',nationsLeague:true,
         groupLegs:2,playoffLegs:1,presetGroups:groups,count:54,simMode:'realistic',teamPick:'random'};
 }

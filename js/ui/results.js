@@ -174,6 +174,14 @@ function showResults(champion) {
     renderChronicleButton();
     renderAchievements();
     showScreen('results');
+    $('trophy-ceremony')?.remove();
+    if(!state.settings.stageOnly&&champion&&typeof trophyNight==='function'){
+        const button=document.createElement('button');
+        button.type='button';button.id='trophy-ceremony';button.className='btn-secondary';
+        button.textContent='Вручение трофея';
+        button.onclick=()=>trophyNight([[state.settings.title||'Победитель турнира',champion]]);
+        $('champion-name').after(button);
+    }
 }
 
 // ----- «Что дальше» после отдельного турнира: следующий сезон, цикл сборных, серия -----

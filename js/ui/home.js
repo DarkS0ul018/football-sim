@@ -37,6 +37,7 @@ const HOME_MODES = {
 };
 
 const HOME_SERIES_SUBS = {
+    ...Object.fromEntries(Object.entries(ADDED_LEAGUES).map(([id,l])=>[id,l.teams.length+' клубов · таблица и два круга'])),
     rpl: 'Переходы между лигами, отбор Первой лиги в Кубок России и Суперкубок каждый сезон',
     euro: 'Лига чемпионов по сезонам: квалификация и основной этап в общей статистике',
     nations: 'Лига наций → Евро → Кубок Америки → Лига наций → ЧМ',
@@ -54,6 +55,7 @@ const HOME_SERIES_SUBS = {
 const HOME_CUP_GROUPS = { europe: 'Еврокубки', nations: 'Сборные', russia: 'Россия', other: 'Другие турниры' };
 const HOME_SEASON_GROUPS = [
     { title: 'Национальные лиги', ids: ['eng', 'esp', 'ita', 'ger', 'fra', 'rpl'] },
+    { title: 'Другие чемпионаты Европы', ids: Object.keys(ADDED_LEAGUES) },
     { title: 'Еврокубки', ids: ['euro'] },
     { title: 'Сборные', ids: ['nations','worlds','euros','unl','copa'] }
 ];
@@ -328,6 +330,7 @@ function startHomePreset(cup, gameMode) {
 function openCupSheet(cup) {
     const modes = ['simulator', 'career', 'duo'];
     openHomeSheet(cup.title, [
+        ...(cup.id==='unl'?[nationsOption()]:[]),
         ...modes.map(m => ({ ...HOME_MODES[m], ...(cup.nations && m === 'career' ? { title: 'Играть за сборную', text: 'Выберите сборную: состав, тактика, решения по ходу матча' } : {}), run: () => startHomePreset(cup, m) })),
         ...(cup.nations ? [{icon:'📅',title:'По сезонам',text:'Отдельная серия турнира',run:()=>openSeriesStart(({worldcup:'worlds',euro:'euros'})[cup.id]||cup.id)},
           {icon:'🌍',title:'Все турниры сборных',text:HOME_SERIES_SUBS.nations,run:()=>openSeriesStart('nations')}] : []),

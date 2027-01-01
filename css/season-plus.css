@@ -1,0 +1,59 @@
+.season-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.unl-editor{width:min(94vw,540px);max-height:92dvh;overflow:auto;text-align:left}
+.unl-editor select,.unl-editor button{min-height:44px;min-width:0;max-width:100%;border-radius:11px;padding:8px 12px;border:1px solid #718999;background:#193047;color:#fff;font:inherit}
+.unl-editor #unl-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.unl-editor #unl-nation{display:block;width:100%;margin:7px 0 16px}
+.unl-editor button:is([aria-pressed=true],[data-apply]){background:#9befcf;color:#052f34;font-weight:bold}
+.unl-editor h2{margin:0}
+.unl-editor button{cursor:pointer;overflow-wrap:anywhere}
+
+/* В матче табло занимает собственную строку и не проезжает под общим меню. */
+body:has(#screen-match.active) > .topbar{position:relative;inset:auto;z-index:auto}
+body:has(.broadcast.fs-on) > :is(.topbar,.bottom-nav){display:none}
+#screen-match .broadcast-scoreboard{isolation:isolate;min-width:0;max-width:100%;height:auto}
+#screen-match .broadcast.fs-on{padding-top:max(5px,env(safe-area-inset-top));padding-bottom:max(4px,env(safe-area-inset-bottom));box-sizing:border-box}
+#screen-match .broadcast.fs-on .broadcast-scoreboard{position:relative;inset:auto;z-index:2;flex-wrap:wrap}
+#screen-match .broadcast-team,#screen-match .broadcast-scoreline,#air-stats{min-width:0}
+#screen-match #air-stats{flex-wrap:wrap;row-gap:5px}
+.broadcast-replay:not(.is-archive),.broadcast-replay.is-archive{
+    position:fixed;inset:0;z-index:10100;display:flex;flex-direction:column;justify-content:flex-start;
+    align-items:center;overflow:auto;overscroll-behavior:contain;
+    padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+}
+.broadcast-replay .broadcast-replay-card{margin:auto;min-width:0;flex:none;box-sizing:border-box}
+.broadcast-replay .broadcast-replay-head{position:sticky;top:0;z-index:10;background:#102032;padding:4px;min-width:0;border-radius:8px}
+.broadcast-replay .broadcast-replay-head .broadcast-brand{min-width:0}
+.broadcast-replay .broadcast-replay-head [data-replay="close"]{display:grid;place-items:center;flex:none;background:#f1fff8;color:#142538;font-size:1.15rem;min-width:44px;min-height:44px;border-radius:12px}
+@media(max-height:500px){
+ .broadcast-replay .broadcast-replay-competition,.broadcast-replay .broadcast-replay-description{display:none}
+ .broadcast-replay .broadcast-replay-head{padding:1px}
+ .broadcast-replay .broadcast-replay-card{width:min(96vw,max(270px,calc((100dvh - 140px)*1.54)))}
+}
+
+.season-colors{margin:12px 0;padding:12px;border:1px solid #6887a6;border-radius:12px}
+.season-colors select{width:100%;margin-top:12px;min-height:44px}
+.season-colors .season-row{justify-content:flex-start;padding:12px 0}
+.season-colors .season-row button{height:42px;width:42px;padding:0;border:2px solid #101c29;border-radius:50%}
+.season-colors .season-row button[aria-pressed=true]{outline:3px solid #37bade}
+
+.wc-owner{border:1px solid #768dab65;padding:12px;border-radius:12px;margin:12px 0;background:linear-gradient(110deg,#5fbcb916,transparent)}
+.trophy-night{width:min(94vw,560px);max-height:92dvh;overflow:auto}
+.trophy-night select,.trophy-night>.btn-primary{width:100%;margin-top:12px;min-height:44px}
+.ceremony-stage{isolation:isolate;text-align:center;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,var(--club),#071325 80%);padding:22px 10px 24px;color:#fff;border-radius:16px;margin-top:12px}
+.trophy-rays{position:absolute;inset:-70%;background:repeating-conic-gradient(from 13deg,#fff1 0 4deg,transparent 6deg 18deg);z-index:-1;animation:night-turn 28s linear infinite}
+.trophy-gold{display:block;width:min(42%,24dvh);margin:18px auto;filter:drop-shadow(0 5px 16px #f4d36747);animation:night-lift 1.4s cubic-bezier(.16,.78,.26,1.14) both}
+.trophy-club{display:flex;align-items:center;justify-content:center;gap:14px;position:relative;font-size:clamp(1.2rem,4vw,2rem);text-shadow:0 2px 6px #000;background:#051122c2;border-radius:15px;padding:12px;animation:night-lift .9s .5s both}
+.ceremony-stage i{position:absolute;width:6px;height:13px;top:-30px;background:var(--trim);animation:night-fall 2.8s linear both}
+.ceremony-stage i:nth-child(odd){background:#ffdf8a}
+@keyframes night-turn{to{transform:rotate(360deg)}}
+@keyframes night-lift{from{transform:translateY(60px) scale(.8);opacity:0}}
+@keyframes night-fall{to{transform:translate(24px,560px) rotate(540deg)}}
+@media(prefers-reduced-motion:reduce){.ceremony-stage *{animation:none!important}}
+
+body:has(#screen-match.active) #mobile-nav{display:none!important}
+@media(max-width:480px){
+    .broadcast:not(.fs-on) .broadcast-toolbar{gap:4px;padding-block:4px}
+    .broadcast:not(.fs-on) :is(#btn-sim-match,#btn-instant-match,#btn-pause-match,#btn-fs-manage){order:-2}
+    .broadcast:not(.fs-on) #btn-fullscreen{order:-1;margin-left:auto}
+    .broadcast:not(.fs-on) #btn-hl-mode{margin-left:auto}
+}

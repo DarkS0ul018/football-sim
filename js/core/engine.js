@@ -2030,14 +2030,20 @@ class MatchSimulation {
             shortlist.splice(0,shortlist.length,...safe.slice(0,4));
         }
         if (!shortlist.length) return this.fieldRead?{from,carry:true}:null;
-        // Есть место под рывок. Дриблёр может сам стянуть защитника,
-        // но не отказывается от свободного партнёра в ударной зоне.
-        if(!closed && this.fieldRead?.side===side && !plan && brain.carry>.3 &&
-            gap>4.5 && from.r>32 && from.r<76 && holder.position!=='DEF' &&
-            !shortlist.some(o=>o.to.r>76 && !o.cut && o.space>4) &&
-            Math.random()<brain.carry*(.23-.13*patience)){
+        // Перед первым касанием смотрим за ближнего защитника. Если партнёр
+        // ещё закрыт, продвигаем мяч до следующей линии, затем снова читаем поле.
+        if(!closed && this.fieldRead?.side===side && gap>4.2 && from.r>13 && from.r<79 &&
+            !shortlist.some(o=>!o.cut && o.space>3.5 && (o.to.r>78||o.pattern==='wall'))){
             const route=this.escapeRoute(from,block,holder);
-            if(route.to.r>from.r+2 && route.space>3)return {from,carry:true,route};
+            const forwardPass=shortlist.some(o=>!o.cut&&o.to.r>from.r+7&&o.space>3.2);
+            const turning=plan?.incoming&&plan.incoming.r>from.r+3;
+            const drive=clamp(.19+brain.carry*.25+(gap>8?.22:0)+(forwardPass?-.31:.28)-
+                patience*.16-(turning?.13:0)-(holder.position==='DEF'?.1:0),.02,.92);
+            if(route.to.r>=from.r+2.6&&route.space>3.4&&route.lane>2.6&&
+                ((!forwardPass&&gap>8&&!turning)||Math.random()<drive)){
+                route.clear=route.space>=5&&route.lane>3.8;
+                return {from,carry:true,route};
+            }
         }
         // Нет безопасного продолжения, но впереди достаточно места для ведения.
         if (!closed && this.fieldRead?.side===side && gap>5 && from.r<76 &&
@@ -2079,11 +2085,13 @@ class MatchSimulation {
             for(const q of block.values()){
                 const u=q.r-from.r,v=(q.y-from.y)*.66;
                 const t=clamp((x*u+y*v)/len2,.2,1);
-                lane=Math.min(lane,Math.hypot(u-x*t,v-y*t));
-                space=Math.min(space,Math.hypot(u-x,v-y));
+                const lead=Math.min(.48,stride/7);
+                const vx=(q.vr||0)*lead,vy=(q.vy||0)*lead;
+                lane=Math.min(lane,Math.hypot(u+(vx-x)*t,v+(vy-y)*t));
+                space=Math.min(space,Math.hypot(u+vx-x,v+vy-y));
             }
             const value=1.6*lane+space+x*.72-Math.max(0,Math.abs(to.y-50)-39)*.58;
-            if(!best||value>best.value)best={from,to,space,sign:y>=0?1:-1,value};
+            if(!best||value>best.value)best={from,to,space,lane,sign:y>=0?1:-1,value};
         }
         return best;
     }

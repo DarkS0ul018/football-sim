@@ -7,6 +7,7 @@ const HISTORY_COMPETITIONS = {
     ucl: 'Лига чемпионов', uel: 'Лига Европы', uecl: 'Лига конференций',
     unl: 'Лига наций УЕФА', euro: 'Чемпионат Европы', worldcup: 'Чемпионат мира', copa: 'Кубок Америки', clubwc: 'Клубный чемпионат мира',
     rpl: 'РПЛ', fnl: 'Первая лига', ruscup: 'Кубок России', superru: 'Суперкубок России', superuefa: 'Суперкубок УЕФА',
+    ...Object.fromEntries(Object.entries(typeof ADDED_LEAGUES==='undefined'?{}:ADDED_LEAGUES).map(([k,l])=>[k,l.title])),
     eng: 'Чемпионат Англии', esp: 'Чемпионат Испании', ita: 'Чемпионат Италии', ger: 'Чемпионат Германии', fra: 'Чемпионат Франции'
 };
 

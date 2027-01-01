@@ -1,5 +1,6 @@
 // Эмблема и код флага. Источники указаны в assets/football-identities.md.
 const TEAM_IDENTITIES = {
+    ...LEAGUE_KITS,
     ...(typeof QUALIFYING_KITS==='undefined'?{}:QUALIFYING_KITS),
     ...(typeof SECOND_IDENTITIES==='undefined'?{}:SECOND_IDENTITIES),
     "Арсенал": ["assets/crests/arsenal-fc.png","gb-eng"],

@@ -193,10 +193,10 @@ const WorldDevelopment=(()=>{
         return (s.development?.loans||[]).reduce((sum,l)=>sum+(l.returned?0:l.from===n?l.retained:l.to===n?-l.retained:0),0);
     }
     function space(s,n){
-        return s.rosters[n].length+(s.development?.loans||[]).filter(l=>!l.returned&&l.from===n).length<34;
+        return s.rosters[n].length+(s.precontracts||[]).filter(c=>c.to===n).length+(s.development?.loans||[]).filter(l=>!l.returned&&l.from===n).length<34;
     }
     function enoughAfterReturn(s,club,p){
-        const signed=s.rosters[club].filter(t=>!active(s,t.id));
+        const signed=s.rosters[club].filter(t=>!active(s,t.id)&&!WorldBoard.signed(s,t.id));
         return signed.length>19&&signed.filter(t=>t.position===p.position).length>({GK:2,DEF:6,MID:5,FWD:3})[p.position];
     }
     function loanTerms(s,from,to,p){
@@ -212,7 +212,7 @@ const WorldDevelopment=(()=>{
         const retained=Math.round(C.wage(p)*(100-pct)/100);
         const salary=C.wage(p)-retained;
         const cap=C.payroll(s,to);
-        if(fee>s.money[to]||salary>cap.limit-cap.spent)return null;
+        if(fee>s.money[to]||salary>cap.limit-cap.spent-cap.reserve)return null;
         return {id:p.id,name:p.name,from,to,fee,pct,retained,salary,role,week:s.week+1};
     }
     function borrowers(s,p){

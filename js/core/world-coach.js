@@ -377,14 +377,15 @@ const WorldCoach=(()=>{
     const wage=p=>p.wage||Math.max(1,Math.round(34*Math.exp((p.rating-80)/6)));
     function payroll(s,n){
         const spent=s.rosters[n].reduce((sum,p)=>sum+wage(p),WorldDevelopment.payrollDelta(s,n));
-        const limit=s.staff.limits[n]??Math.ceil(spent*1.17+Math.max(10,s.money[n]*1.4));
-        return {spent,limit};
+        const reserve=(s.precontracts||[]).reduce((a,c)=>a+(c.to===n?c.salary:0),0);
+        const limit=s.staff.limits[n]??Math.ceil(spent+(.17*spent+Math.max(10,s.money[n]*1.4))*WorldBoard.model(n).wages);
+        return {spent,limit,reserve};
     }
     function terms(s,type,id,other){
         const n=s.coach.club,buy=type==='buy',sale=type==='sell',renew=type==='renew';
         const from=buy?other:n,to=sale?other:n;
         const p=s.rosters[from]?.find(p=>p.id===id);
-        if(!n||!p||!(buy||sale||renew)||s.week===52&&(!renew||p.until>s.year+1))return null;
+        if(!n||!p||WorldBoard.signed(s,id)||!(buy||sale||renew)||s.week===52&&(!renew||p.until>s.year+1))return null;
         if(renew){
             if(p.until>s.year+2||WorldDevelopment.active(s,id))return null;
         }else if(!P.windowOpen(s)||!P.canMove(s,from,to,p))return null;
@@ -394,12 +395,13 @@ const WorldCoach=(()=>{
         const want=Math.max(1,Math.ceil(wage(p)*((p.age>=33?.94:1.08)+drop*.026)));
         const years=p.age>=34?1:p.age>=31?2:p.age<=23?4:3;
         const cap=payroll(s,n);
-        const room=cap.limit-cap.spent+(renew?wage(p):0);
+        const room=cap.limit-cap.spent-cap.reserve+(renew?wage(p):0);
         const premium=hashString(p.id+n+s.year)*.1;
-        const low=currency(fee*(p.until===s.year+1?.86:.93)+fee*premium);
+        const competing=buy&&s.uefa?WorldBoard.rivals(s,from,p):[];
+        const low=Math.max(competing[0]?.fee||0,currency(fee*(p.until===s.year+1?.86:.93)+fee*premium));
         const high=currency(Math.min(s.money[to],fee*(1.07+premium)));
         const agent=WorldDevelopment.agent(s,p,n,want);
-        return {p,type,id,key,from,to,fee,want,years,room,low,high,cap,agent,previous:s.staff.talks[key]};
+        return {p,type,id,key,from,to,fee,want,years,room,low,high,cap,agent,competing,previous:s.staff.talks[key]};
     }
     function negotiate(s,type,id,other,fee,salary,years,role,bonus){
         const t=terms(s,type,id,other);

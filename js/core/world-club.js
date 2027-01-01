@@ -86,7 +86,7 @@ const WorldClub=(()=>{
         const wage=C.payroll(s,n).spent;
         const b={levels:last?{...last.levels}:{school:0,base:0,medical:0,stands:0},
             project:last?.project?{...last.project}:null,kids:[],focus:'',ledger:[],opening:s.money[n],carry:0,
-            weekly:Math.round(wage*.91+Math.max(10,ratingOf(n)-48)*1.6),start:s.week};
+            weekly:Math.round((wage*.91+Math.max(10,ratingOf(n)-48)*1.6)*WorldBoard.model(n).revenue),start:s.week};
         if(last){
             b.kids=last.kids.filter(k=>k.age<18).map(k=>({...k,age:k.age+1,gain:0}));
             if(b.kids.some(k=>k.id===last.focus))b.focus=last.focus;
@@ -136,7 +136,7 @@ const WorldClub=(()=>{
         const n=s.coach.club,cap=C.payroll(s,n);
         const pay=Math.max(1,Math.round(C.wage(k)*.65)),cost=Math.max(.1,round(pay*.01));
         const why=s.week>=52?'Сезон завершён':k.age<16?'С 16 лет':!D.space(s,n)?'Заявка заполнена':
-            cap.spent+pay>cap.limit?'Нет места в фонде зарплат':cost>s.money[n]?'Недостаточно средств':'';
+            cap.spent+cap.reserve+pay>cap.limit?'Нет места в фонде зарплат':cost>s.money[n]?'Недостаточно средств':'';
         return {pay,cost,why};
     }
     function graduate(s,id){
@@ -247,7 +247,7 @@ const WorldClub=(()=>{
             if(!get(s,n))continue;
             if(n===m.a&&!r.neutral){
                 const interest=clamp((ratingOf(rival)-65)/35,.2,1);
-                const tickets=clamp(1.65*Math.exp((ratingOf(n)-87)/7),.045,4.5)*(1+.15*level(s,n,'stands'))*(.75+.45*interest);
+                const tickets=clamp(1.65*Math.exp((ratingOf(n)-87)/7),.045,4.5)*WorldBoard.model(n).gate*(1+.15*level(s,n,'stands'))*(.75+.45*interest);
                 post(s,n,'Билеты',tickets,'Матч с '+rival,r.week);
             }
             if(m.winner===n&&r.stage==='Финал')post(s,n,'Призовые',({ucl:12,uel:7,uecl:4})[r.id]||1.5,FootballWorld.title(r.id),r.week);

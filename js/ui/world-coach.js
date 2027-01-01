@@ -109,9 +109,10 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         return buttons+list.slice(offset,offset+max).map(x=>{
             const {p}=x;
             const id=esc(p.id);
+            const pre=market&&WorldBoard.preOffer(s,x.n,p);
             const picked=!market&&draft.ids.includes(p.id);
             const badge='<span class="wo-rating">'+p.rating+'<small>'+pos[p.position]+'</small></span>';
-            const info='<span class="wo-player"><b>'+esc(p.name)+'</b><small>'+esc(x.n||x.club||'Без клубной карточки')+' · '+(p.age||'—')+' лет'+
+            const info='<span class="wo-player"><b>'+esc(p.name)+(p.lastChange?' · '+(p.lastChange>0?'+':'')+p.lastChange:'')+'</b><small>'+esc(x.n||x.club||'Без клубной карточки')+' · '+(p.age||'—')+' лет'+
                 (p.detail&&PLAYER_POSITIONS[p.detail]?' · '+PLAYER_POSITIONS[p.detail][1]:'')+'</small><small>'+
                 (x.days?'Травма · '+x.days+' дн.':x.suspended?'Дисквалификация · '+x.suspended:'Готовность '+x.fitness+'%')+
                 ' · '+(x.min||0)+' мин'+(x.form?' · оценка '+x.form:'')+'</small>'+
@@ -119,6 +120,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             return '<div class="wo-player-row'+(picked?' picked':'')+'">'+badge+info+(market?
                 '<button data-star="'+id+'" aria-label="Избранное" aria-pressed="'+x.star+'">'+(x.star?'★':'☆')+'</button>'+
                 '<div class="wd-buttons">'+staff.scoutButton(s,p.id)+staff.loanButton(D.loanTerms(s,x.n,s.coach.club,p),'Аренда')+
+                (pre?'<button data-office="precontract" data-player="'+id+'" data-from="'+esc(x.n)+'">Предконтракт</button>':'')+
                 (P.windowOpen(s)&&x.ready?'<button data-buy="'+id+'" data-from="'+esc(x.n)+'">Переговоры</button>':'<small>'+(x.ready?'Вне окна':'Недоступен')+'</small>')+'</div>':
                 '<button data-pick="'+id+'" aria-pressed="'+picked+'" '+(draft.locked||x.days&&!picked?'disabled':'')+'>'+(picked?'Убрать':'Вызвать')+'</button>')+'</div>';
         }).join('');
@@ -162,6 +164,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         return '<section class="w-office"><h3>'+esc(title)+'</h3><h3>'+esc(p.name)+' · '+p.rating+'</h3>'+
             '<p>'+pos[p.position]+' · '+(p.age||'—')+' лет · действующий контракт до лета '+p.until+'</p>'+
             '<p>'+(sale?'Покупатель предлагает ':'Запрашивают ')+money(fee)+' млн €'+(sale?'':' · зарплата '+want+' тыс. € в неделю · срок '+years+' г.')+'</p>'+
+            (t.competing.length?'<p class="wc-owner">Другие предложения · '+t.competing.map(b=>esc(b.to)+' · '+money(b.fee)+' млн €').join(' / ')+'</p>':'')+
             (!sale?'<p>Бюджет '+money(s.money[s.coach.club])+' млн € · доступно на зарплату '+t.room+' тыс. €/нед.</p>':'')+
             (previous?.blocked>C.when(s)?'<p>Вернитесь к переговорам через неделю.</p>':'<div class="w-actions">'+
                 field('fee',renew?'Бонус, млн €':'Цена, млн €',previous?.fee||fee,.1,1000,.1)+
@@ -197,7 +200,7 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
             '<button data-office="policy" data-mode="'+id+'" class="'+(id===key?'on':'')+'" aria-pressed="'+(id===key)+'">'+t.name+'</button>').join('');
         const moves=s.market.filter(t=>t.policy).slice(-12).reverse().map(t=>
             '<div class="w-finish-row"><span><b>'+esc(t.name)+'</b><small>'+esc(t.from)+' → '+esc(t.to)+'</small></span>'+
-            '<span>'+money(t.fee)+' млн €<small>'+esc(t.reason)+' · '+esc(WorldMarket.profiles[t.policy]?.name||'')+'</small></span></div>').join('');
+            '<span>'+money(t.fee)+' млн €<small>'+esc(t.reason)+(t.bidders>1?' · заявок '+t.bidders:'')+' · '+esc(WorldMarket.profiles[t.policy]?.name||'')+'</small></span></div>').join('');
         return '<section class="w-block"><h3>Трансферная политика</h3><div class="w-actions">'+actions+'</div>'+
             '<p>'+profile.text+'. Ориентир на одну покупку · до '+money(budget)+' млн €.</p>'+
             '<div class="w-actions"><button data-office="recommend" class="w-primary">Подобрать · '+WorldMarket.roles[first.position]+'</button>'+
@@ -211,13 +214,16 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
         const n=s.coach.club;
         if(!n)return '<p>Для работы на трансферном рынке возглавьте клуб.</p>'+nav('teams','Мои команды');
         if(pendingDeal)return negotiations(s);
-        const {spent,limit}=C.payroll(s,n);
+        const {spent,limit,reserve}=C.payroll(s,n);
         const bids=P.windowOpen(s)?s.rosters[n].map(p=>({p,to:P.offer(s,p)})).filter(b=>b.to):[];
         rows=C.scout(s);
         return '<div class="w-hero"><small>'+esc(n)+' · '+(P.windowOpen(s)?'Окно открыто':'Окно закрыто')+'</small><h2>'+money(s.money[n])+' млн €</h2>'+
-            '<p>Зарплаты '+money(spent)+' из '+money(limit)+' тыс. €/нед. · избранных '+s.staff.watch.length+'</p></div>'+
+            '<p>Зарплаты '+money(spent)+(reserve?' + резерв '+money(reserve):'')+' из '+money(limit)+' тыс. €/нед. · избранных '+s.staff.watch.length+'</p></div>'+
             '<p>'+(P.windowOpen(s)?'Окно закрывается после '+(s.week<6?6:28)+'-й недели.':
                 s.week<23?'Следующее окно откроется на 24-й неделе.':'Следующее окно откроется летом.')+'</p>'+
+            '<details class="wc-owner"><summary>Предконтракты · '+(s.precontracts||[]).filter(c=>c.to===n).length+'</summary>'+
+            '<p>С 27-й недели можно договориться с игроками, чей контракт закончится летом. Выберите фильтр по истекающим контрактам. Комиссия списывается сразу, место и зарплата резервируются до перехода.</p>'+
+            (s.precontracts||[]).filter(c=>c.to===n).map(c=>'<p>'+esc(c.name)+' · '+esc(c.from)+' → '+c.year+' · '+c.salary+' тыс. €/нед.</p>').join('')+'</details>'+
             director(s,n)+contractList(s,n)+
             (bids.length?'<details><summary>Предложения по моим игрокам · '+bids.length+'</summary>'+
                 bids.map(({p,to})=>'<div class="w-person"><span>'+esc(p.name)+'<small>'+esc(to)+'</small></span><button data-sell="'+
@@ -252,6 +258,16 @@ function WorldOffice({current,team,button,option,pos,navigate,updateTeam}){
     async function handle(el){
         const {desk,office:act,buy,sell,extend,from,pick,star}=el.dataset;
         const s=current();
+        if(act==='precontract'){
+            const id=el.dataset.player;
+            const t=WorldBoard.preOffer(s,from,s.rosters[from]?.find(p=>p.id===id));
+            if(!t)return;
+            const details=t.name+' · переход летом '+t.year+' без трансферной выплаты. Срок договора · '+t.years+' г. Зарплата · '+t.salary+' тыс. €/нед. Комиссия · '+t.bonus+' млн €.'+
+                (t.offers.length?' Также заинтересованы '+t.offers.map(b=>b.to).join(', ')+'.':'');
+            if(!t.ok){await askConfirm(details+' Условия по зарплате, бюджету или уровню клуба не подходят.',{ok:'Понятно'});return;}
+            if(await askConfirm(details,{ok:'Подписать'}))return updateTeam(copy=>WorldBoard.agree(copy,from,id));
+            return;
+        }
         if(act==='policy'&&s.coach.club&&Object.hasOwn(WorldMarket.profiles,el.dataset.mode)){
             offset=0;
             return updateTeam(copy=>{(copy.policies??={})[copy.coach.club]=el.dataset.mode;});

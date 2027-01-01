@@ -30,7 +30,7 @@ const WorldMarket=(()=>{
             const score=clamp(short,-2,3)*3+clamp(base-starter,-4,12)+Math.max(0,base-5-backup)*.42+old*1.6;
             return {position,score,starter,backup,first,count:line.length,target,old};
         }).sort((a,b)=>b.score-a.score);
-        return {key,profile,base,needs,spare:cap.limit-cap.spent,budget:Math.floor(cash*profile.share*10)/10};
+        return {key,profile,base,needs,spare:cap.limit-cap.spent-cap.reserve,budget:Math.floor(cash*profile.share*10)/10};
     }
     function score(p,fee,plan,need){
         const age=p.age??27,young=age<24;
@@ -67,27 +67,56 @@ const WorldMarket=(()=>{
                 market[p.position].push({p,from,fee,starter,last});
             }
         }
+        // Директор составляет короткий список до ответа продавцов. При
+        // конкуренции за одного игрока остальные возвращаются к запасным целям.
+        const offers=[];
         for(const to of clubs){
             if(!WorldDevelopment.space(s,to))continue;
             const profile=plan(s,to),need=profile.needs[0];
             if(need.score<0||profile.spare<1||Math.random()>(summer?.57:.28))continue;
-            let best=null,high=-2;
+            const targets=[];
             for(const bid of market[need.position]){
                 const {p,from,fee,starter,last}=bid;
                 if(from===to||sold.has(p.id)||Math.abs(profile.base-p.rating)>6)continue;
                 if(starter&&ratingOf(from)>profile.base+2&&!s.development.people[p.id]?.request)continue;
                 const value=score(p,fee,profile,need);
                 if(!Number.isFinite(value))continue;
+                const counter=last||expired?0:Math.min(.13,Math.max(0,value)*.012);
+                const bidPrice=Math.round(fee*(1+counter)*10)/10;
+                if(bidPrice>profile.budget)continue;
                 const rank=value+Math.random()*2+(last?.7:0)+(countryOf(from)===countryOf(to)?.8:0);
-                if(rank>high&&P.canMove(s,from,to,p)){best=bid;high=rank;}
+                if(rank<=-2||targets.length===3&&targets[2].rank>=rank||!P.canMove(s,from,to,p))continue;
+                const salary=Math.min(profile.spare,Math.ceil(wage(p)*(1+Math.min(.10,Math.max(0,rank)*.006))));
+                targets.push({p,from,to,fee:bidPrice,salary,rank,policy:profile.key,need});
+                targets.sort((a,b)=>b.rank-a.rank);
+                if(targets.length>3)targets.pop();
             }
-            if(!best)continue;
-            const {p,from,fee}=best;
-            s.staff.limits[to]??=WorldCoach.payroll(s,to).limit;
-            P.move(s,from,to,p.id,expired,fee);
-            sold.add(p.id);
-            Object.assign(s.market.at(-1),{policy:profile.key,line:need.position,
-                reason:expired?'Свободный агент':need.count<need.target?'Глубина состава':need.old&&p.age<25?'Смена поколений':'Усиление основы'});
+            if(targets.length)offers.push(targets);
+        }
+        const filled=new Set();
+        for(let stage=0;stage<3;stage++){
+            const byPlayer=new Map();
+            for(const batch of offers){
+                const bid=batch[stage];
+                if(!bid||filled.has(bid.to)||sold.has(bid.p.id))continue;
+                if(!byPlayer.has(bid.p.id))byPlayer.set(bid.p.id,[]);
+                byPlayer.get(bid.p.id).push(bid);
+            }
+            for(const bids of byPlayer.values()){
+                bids.sort((a,b)=>b.fee-a.fee||b.salary-a.salary||b.rank-a.rank);
+                for(const {p,from,to,fee,salary,policy,need} of bids){
+                    if(fee>s.money[to]||!P.canMove(s,from,to,p))continue;
+                    const cap=WorldCoach.payroll(s,to);
+                    if(salary>cap.limit-cap.spent-cap.reserve)continue;
+                    s.staff.limits[to]??=cap.limit;
+                    P.move(s,from,to,p.id,expired,fee);
+                    p.wage=salary;
+                    filled.add(to);sold.add(p.id);
+                    Object.assign(s.market.at(-1),{policy,line:need.position,bidders:bids.length,
+                        reason:expired?'Свободный агент':need.count<need.target?'Глубина состава':need.old&&p.age<25?'Смена поколений':'Усиление основы'});
+                    break;
+                }
+            }
         }
         // Продлеваем оставшиеся договоры после одновременного поиска клуба.
         if(expired)for(const n of all)for(const p of s.rosters[n]){

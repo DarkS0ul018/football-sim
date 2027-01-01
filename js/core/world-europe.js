@@ -56,6 +56,8 @@ const WorldEurope=(()=>{
         const {eps,points}=ranking(s);
         const order=rows(s.uefa.previous).map(r=>r.code).filter(c=>c!=='RUS');
         const domestic=order.map(c=>c.toLowerCase()).filter(c=>top.includes(c));
+        // В новых лигах сохраняем число путёвок ассоциации, меняем клубы
+        // по таблице. Кубок даёт приоритет после мест в Лиге чемпионов.
         const pool=guests(),used=new Map(),remaining={...quota};
         const assign=(name,k)=>{
             if(!name||used.has(name)||!remaining[k])return false;
@@ -69,6 +71,21 @@ const WorldEurope=(()=>{
             listings.get(code).push(n);
         }
         for(const [code,list] of listings)if(!top.includes(code.toLowerCase())){
+            const c=code.toLowerCase(),rows=s.tables[c];
+            if(ADDED_LEAGUES[c]&&rows?.length){
+                const ordered=rows.map(t=>t.name),winner=s.win['cup-'+c];
+                const guaranteed=[s.win.ucl,s.win.uel,s.win.uecl,winner].filter(n=>ordered.includes(n));
+                const limit=list.length;
+                const picks=[...new Set([ordered[0],...guaranteed,...ordered])].slice(0,limit);
+                const result=ordered.filter(n=>picks.includes(n));
+                if(result.indexOf(winner)>2){
+                    result.splice(result.indexOf(winner),1);result.splice(2,0,winner);
+                }
+                for(const n of list)pool.splice(pool.indexOf(n),1);
+                pool.push(...result);
+                listings.set(code,result);
+                continue;
+            }
             list.sort((a,b)=>(points.get(b)||0)-(points.get(a)||0)||ratingOf(b)-ratingOf(a));
             // Обладатель ЛК имеет гарантированное место в общем этапе ЛЕ.
             if(list[0]===s.win.uecl&&list.length>1)[list[0],list[1]]=[list[1],list[0]];

@@ -102,11 +102,9 @@ const WorldPlayers=(()=>{
                         retired.add(p.id);vacant.push(p);continue;
                     }
                     if(!growth.has(p.id)){
-                        const dev=hashString(p.id+s.year);
-                        const delta=!p.age?0:p.age<24?Math.floor(dev*2+Math.min(1.8,(minutes[p.id]||0)/1300)):
-                            p.age>30+late?-Math.floor(dev*1.6+(p.age-30-late)*.38):dev<.16?1:dev>.88?-1:0;
-                        const trained=prev.development?.people[p.id]?.growth||0;
-                        growth.set(p.id,clamp(p.rating+(delta>0?Math.max(0,delta-Math.ceil(trained/2)):delta),40,Math.max(p.potential||96,p.rating)));
+                        const delta=WorldBoard.growth(p,minutes[p.id]||0,prev);
+                        growth.set(p.id,clamp(p.rating+delta,40,Math.max(p.potential||96,p.rating)));
+                        p.lastChange=growth.get(p.id)-p.rating;
                     }
                     p.rating=growth.get(p.id);
                     list.push(p);
@@ -134,7 +132,7 @@ const WorldPlayers=(()=>{
     }
     function canMove(s,from,to,p){
         const src=s.rosters[from],dst=s.rosters[to];
-        return !!(src&&dst&&p&&src.includes(p)&&to!==from&&!NATIONS[from]&&!NATIONS[to]&&
+        return !!(src&&dst&&p&&src.includes(p)&&!WorldBoard.signed(s,p.id)&&to!==from&&!NATIONS[from]&&!NATIONS[to]&&
             !s.market.some(t=>t.id===p.id)&&WorldDevelopment.space(s,to)&&!dst.some(t=>t.name===p.name||t.id===p.id)
             &&!(s.departed[to]||[]).some(t=>t.name===p.name)
             &&WorldDevelopment.enoughAfterReturn(s,from,p));
@@ -156,7 +154,7 @@ const WorldPlayers=(()=>{
     }
     function extend(s,p){
         const n=s.coach.club,cost=extendCost(s,p);
-        if(WorldDevelopment.active(s,p.id)||!s.rosters[n]?.includes(p)||p.until>s.year+2||cost>s.money[n]||s.week===52)throw Error('Продление недоступно');
+        if(WorldBoard.signed(s,p.id)||WorldDevelopment.active(s,p.id)||!s.rosters[n]?.includes(p)||p.until>s.year+2||cost>s.money[n]||s.week===52)throw Error('Продление недоступно');
         p.until+=p.age>=32?1:3;WorldClub.post(s,n,'Продление',-cost,p.name);
     }
     function offer(s,p){

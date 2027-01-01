@@ -271,7 +271,7 @@ function applyCustomData() {
                 if (o.playerNumbers) PLAYER_NUMBER_OVERRIDES[name] = { ...o.playerNumbers };
                 // Участие в турнирах сборных
                 if (Array.isArray(o.cups)) Object.entries(NATION_CUPS).forEach(([k, c]) => {
-                    if (k==='unl') return;
+
                     const has = c.names.includes(name), want = o.cups.includes(k);
                     if (want && !has) c.names.push(name);
                     if (!want && has) c.names = c.names.filter(x => x !== name);
