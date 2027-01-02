@@ -35,7 +35,7 @@ showScreen = function (name) {
 
 // ----- Интро перед матчем: команды «въезжают» с двух сторон -----
 function showMatchIntro(m, done) {
-    if (reduceMotion) { done(); return; }
+    if (reduceMotion || isFieldFullscreen()) { done(); return; }
     const kits = getMatchKits(m);
     const sim = currentSim && currentSim.match === m ? currentSim : null;
     const intro = document.createElement('div');
@@ -48,14 +48,14 @@ function showMatchIntro(m, done) {
     const side = (name, team, players, key) => `<section class="mi-side mi-${key}" style="--kit:${key === 'home' ? 'var(--kit1)' : 'var(--kit2)'};--kit-alt:${key === 'home' ? 'var(--kit1b)' : 'var(--kit2b)'}">
         <header class="mi-team-head">${crestHtml(team, 'sm')}<div><b>${escapeHtml(team.name)}</b><small>${key === 'home' ? 'Хозяева' : 'Гости'} · ${players.length} игроков</small></div></header>
         <div class="mi-players">${players.map((p, i) => `<div class="mi-player" style="--i:${i}"><span class="mi-shirt" aria-hidden="true">${p.number}</span><b>${escapeHtml(p.name)}</b><small>${p.position}</small></div>`).join('')}</div>
-        <div class="mi-form">Форма · ${teamFormHtml(team) || '—'}</div>
+        <div class="mi-form">Схема · ${escapeHtml(sim?.sides[key==='home'?'team1':'team2']?.formation||'')} ${teamFormHtml(team)||''}</div>
     </section>`;
     const home = sim ? sim.sides.team1.onPitch : [];
     const away = sim ? sim.sides.team2.onPitch : [];
     intro.innerHTML = `<div class="mi-stadium" aria-hidden="true"><i></i><b></b><i></i></div>
-        <div class="mi-heading"><span>ВЫХОД КОМАНД</span><h2>Игроки выходят на поле</h2><small>${escapeHtml(stage)}</small></div>
+        <div class="mi-heading"><span>ПЕРЕД МАТЧЕМ</span><h2>Стартовые составы</h2><small>${escapeHtml(stage)}</small></div>
         <div class="mi-lineups">${side('home', m.team1, home, 'home')}<div class="mi-mid"><span>VS</span></div>${side('away', m.team2, away, 'away')}</div>
-        <footer class="mi-anthem">🏟️ ${escapeHtml(teamShort(m.team1.name))} <span>·</span> ${escapeHtml(teamShort(m.team2.name))} · Гимн и приветствие</footer>`;
+        <footer class="mi-anthem">🏟️ ${escapeHtml(teamShort(m.team1.name))} <span>·</span> ${escapeHtml(teamShort(m.team2.name))} · Выход команд</footer>`;
     document.body.appendChild(intro);
     later(done, 1850);                   // команды успевают выйти и выстроиться
     later(() => intro.remove(), 2600);

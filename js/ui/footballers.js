@@ -239,6 +239,7 @@ const Footballers = (() => {
     class PlayerRig {
         constructor(){
             this.limbs=[{},{}];
+            this.channels=Object.create(null);
             this.cloth={shift:0,speed:0,bend:0,turn:0};
             this.face={effort:0,joy:0,pain:0};
         }
@@ -266,15 +267,54 @@ const Footballers = (() => {
             return this.joint(lateral+curve*h,this.hip+h*this.vertical-curve*lateral,
                 v*c-u*s+this.lean*h*(.84+.16*w));
         }
+        // При смене действия затухает только разница с предыдущей позой.
+        // Дальнейший шаг и момент удара не отстают от траектории мяча.
+        begin(action,dt){
+            this.changed=this.action!==action;
+            this.action=action;
+            this.dt=dt;
+            this.decay=Math.exp(-dt*26);
+        }
+        follow(key,value,limit,lock=0){
+            const q=this.channels[key];
+            if(!q){this.channels[key]={value,error:0};return value;}
+            if(this.changed)q.error=clampv(q.value-value,-limit,limit);
+            q.error*=this.decay;
+            if(Math.abs(q.error)<.0001||lock>=1)q.error=0;
+            q.value=value+q.error*(1-lock);
+            return q.value;
+        }
         solve(bone,a,goal,pole,upper,lower){
             const diff=add(goal,a,-1),dist=hypot(...diff);
             const axis=dist>1e-6?add([0,0,0],diff,1/dist):[0,-1,0];
             const length=clampv(dist,Math.abs(upper-lower)+.008,upper+lower-.001);
             const along=(length*length+upper*upper-lower*lower)/(2*length);
-            let across=add(pole,axis,-ArenaGL.dot(axis,pole));
-            if(ArenaGL.dot(across,across)<1e-8)across=cross(axis,Math.abs(axis[0])<.9?[1,0,0]:[0,0,1]);
+            // Плоскость сгиба переносим на новую ось кости. Когда направляющая
+            // почти параллельна конечности, сохраняем прежний сгиб, иначе колено
+            // или локоть перескакивает на противоположную сторону за один кадр.
+            const dot=ArenaGL.dot;
+            let across=add(pole,axis,-dot(axis,pole));
+            const weight=dot(across,across);
+            let bend=weight>1e-8?unit(across):null;
+            if(bone.bend){
+                const prior=add(bone.bend,axis,-dot(axis,bone.bend));
+                if(dot(prior,prior)>1e-7){
+                    const from=unit(prior);
+                    if(weight<.0036)bend=from;
+                    else if(dot(bend,from)<.9999){
+                        const tangent=cross(axis,from);
+                        const angle=atan2(dot(tangent,bend),dot(from,bend));
+                        const limit=(this.dt??1/60)*(6+min(1,weight*7)*16);
+                        if(Math.abs(angle)>limit){
+                            const step=clampv(angle,-limit,limit),c=cos(step),s=sin(step);
+                            bend=[from[0]*c+tangent[0]*s,from[1]*c+tangent[1]*s,from[2]*c+tangent[2]*s];
+                        }
+                    }
+                }
+            }
+            bone.bend=bend||unit(cross(axis,Math.abs(axis[0])<.9?[1,0,0]:[0,0,1]));
             bone.start=a;
-            bone.mid=add(add(a,axis,along),unit(across),Math.sqrt(max(0,upper*upper-along*along)));
+            bone.mid=add(add(a,axis,along),bone.bend,Math.sqrt(max(0,upper*upper-along*along)));
             bone.end=length===dist?goal:add(a,axis,length);
             return bone;
         }
@@ -397,8 +437,11 @@ const Footballers = (() => {
         const kick=blow?blow.weight:boot?boot.weight:kicks.test(action)?pulse:0;
         const facing=leap?s.yaw+atan2(sin(home*PI/2-s.yaw),cos(home*PI/2-s.yaw))*leap.reach:s.yaw;
         const yaw=facing+feint*.44+(action==='turn'?sign*.69*pulse:0);
+        const rig=s.rig;
+        rig.begin(fall?'fall':leap?'save':duel?.action||action||(air?'air':drive?'carry':party?'cheer':bump?'bump':'run'),dt);
+        const lock=max(tap,boot?.touch||0,blow?max(0,1-Math.abs(strike.time)*6):0,leap?.contact||0,air?.contact||0);
         const leanAway=bump?shock*(bump.nz*sin(yaw)-bump.nx*cos(yaw))*.27:0;
-        const tilt=leap?leap.tilt*home*sign:(s.bank+(drive?.sway||0)+(drive?.shield||0)*(left?-.13:.13)+(duel?.bank||0)+leanAway)*(1-down)+.21*feint+(left?-1:1)*.14*kick+(fall?.tilt||0);
+        const tilt=rig.follow("tilt",leap?leap.tilt*home*sign:(s.bank+(drive?.sway||0)+(drive?.shield||0)*(left?-.13:.13)+(duel?.bank||0)+leanAway)*(1-down)+.21*feint+(left?-1:1)*.14*kick+(fall?.tilt||0),.34,lock);
         // Позиция розыгрыша — центр мяча. При замахе таз смещается за
         // опорную стопу. У штрафного разбег уже создаёт нужный зазор.
         const plant=blow?max(0,.68-strike.gap)*blow.weight:boot?max(0,.63-boot.gap)*kick:
@@ -410,11 +453,13 @@ const Footballers = (() => {
         const scale=cm?1.037*stature:1.008+(seed%7)*.012+(gk ? .035:0);
         const cosY=cos(yaw),sinY=sin(yaw),cosT=cos(tilt),sinT=sin(tilt);
         const right=[cosY*cosT,sinT,-sinY*cosT],front=[sinY,0,cosY];
-        const stride=run*(1-.21*s.compact)*(1-max(slide,jump,Math.abs(dive),kick*.92,spread,leap?.reach||0,joined,fall?.brace||0,air?.weight||0));
+        const stride=clampv(rig.follow('stride',run*(1-.21*s.compact)*(1-max(slide,jump,Math.abs(dive),kick*.92,spread,leap?.reach||0,joined,fall?.brace||0,air?.weight||0)),.52,lock),0,1);
         const beat=2*PI*s.phase;
-        const weightShift=.022*stride*cos(beat-1.03)*(1-.68*Math.abs(s.lateral));
+        const weightShift=(.032-.015*run)*stride*cos(beat-1.03)*(1-.68*Math.abs(s.lateral));
+        const compression=stride*max(0,cos(2*beat-1.08))**2*(.009+.016*brake+.014*s.compact);
+        const counterStep=bump?shock*(bump.nz*cosY+bump.nx*sinY):0;
         const ready=.11*s.ready*(1-.68*run)+s.compact*.047*(1-down);
-        const drop=(drive?.lower||0)+.043*s.pivot+.69*slide+.095*(duel?.knee||0)+.31*low+.27*spread+.15*stumble+ready+.70*down+(fall?.tuck||0)+.058*brake+
+        const drop=compression+(drive?.lower||0)+.043*s.pivot+.69*slide+.095*(duel?.knee||0)+.31*low+.27*spread+.15*stumble+ready+.70*down+(fall?.tuck||0)+.058*brake+
             (.1*press+.075*shock+.12*(duel?.stretch||0))*(1-max(slide,down));
         const hop=party&&joined>.6&&party.index!==1&&party.index!==2?
             .145*cheer*max(0,sin(party.time*8.6+party.index)):0;
@@ -434,18 +479,18 @@ const Footballers = (() => {
                 hip+=min(0,highest-hip)*support;
             }
         }
+        hip=rig.follow('hip',hip,.115,lock);
         const root=hip*scale;
         const wind=clampv(s.omega*.026,-.21,.21)*(1-max(down,slide,kick,jump));
         const pelvis=.126*stride*cos(beat+.27)+wind*.39+(drive?.sway||0)*.79;
-        const twist=wind-(drive?.sway||0)*1.32+(drive?.shield||0)*(left?.26:-.26)+stride*.23*style.turn*cos(beat+.35)+.25*feint+(left?-1:1)*(blow?.rotation??(.32*kick))+(duel?.twist||0);
+        const twist=rig.follow('twist',wind-(drive?.sway||0)*1.32+(drive?.shield||0)*(left?.26:-.26)+stride*.23*style.turn*cos(beat+.35)+.25*feint+(left?-1:1)*(blow?.rotation??(.32*kick))+(duel?.twist||0),.25,lock);
         function joint(u,h,v){
             const r=(u*cosT-(h-hip)*sinT)*scale;
             return [baseX+r*cosY+v*scale*sinY, max(.035,root+(u*sinT+(h-hip)*cosT)*scale), baseZ-r*sinY+v*scale*cosY];
         }
         const slideAngle=.63*slide-.3*(duel?.knee||0);
-        const lean=(leap?.push||0)*.24+(leap?.brace||0)*.27+s.lean*(1-(leap?.reach||0))*(1-slide)+(blow?.load||0)*.14-.07*cheer+low*.28+stumble*.29+(air?air.lean:jump*.13)-sin(slideAngle)+ready*.8+.06*tap+(fall?.tuck||0);
+        const lean=rig.follow("lean",.16*counterStep+(leap?.push||0)*.24+(leap?.brace||0)*.27+s.lean*(1-(leap?.reach||0))*(1-slide)+(blow?.load||0)*.14-.07*cheer+low*.28+stumble*.29+(air?air.lean:jump*.13)-sin(slideAngle)+ready*.8+.06*tap+(fall?.tuck||0),.18,lock);
         const breath=.009*sin(s.clock*2.55)*(1-stride);
-        const rig=s.rig;
         rig.pose(joint,hip,pelvis,twist,lean,cos(slideAngle)+breath,
             .026*stride*sin(beat+.35)-weightShift+.038*feint-.033*press*sign);
         rig.dynamics(dt,-.013*run-.012*s.accel+.005*stride*sin(2*beat),s.bank*.4-.05*feint,
@@ -619,15 +664,16 @@ const Footballers = (() => {
             }
             // Сначала подводим ботинок к точке удара. Контакт в эфире
             // ограничен по времени и расстоянию, мяч не тянет за собой ногу.
-            const touch=near<1.12&&active?(tap||boot?.touch||(blow?max(0,1-Math.abs(strike.time)/.13):0)):0;
-            if(touch&&near<1.1){
+            const strikeTouch=blow?max(0,1-Math.abs(strike.time)/(strike.time>0?.078:.16)):0;
+            const touch=near<1.1&&active?(tap||boot?.touch||strikeTouch*strikeTouch*(3-2*strikeTouch)):0;
+            if(touch){
                 const lateral=((ball.x-baseX)*cosY-(ball.z-baseZ)*sinY)/scale;
                 const along=((ball.x-baseX)*sinY+(ball.z-baseZ)*cosY-radius)/scale;
                 const side=(lateral*cosT+(lift-hip)*sinT);
                 u+=clampv(side-u,-.17,.17)*touch;
                 const cushion=boot?.action==='trap'?.046:tap?.03:0;
                 reach+=clampv(along-.204+cushion-reach,-.19,.19)*touch;
-                const targetLift=(ball.h||0)+radius+.015;
+                const targetLift=(ball.h||0)+radius+.013-(boot?.action==='trap'?.024:0);
                 lift+=clampv(targetLift/scale-lift,-.06,.095)*touch;
             }
             if(fall){
@@ -681,6 +727,17 @@ const Footballers = (() => {
                 lift+=.045*slide;
                 reach+=.24*(duel?.knee||0);
             }
+            // Свободная нога делает компенсирующий шаг в сторону толчка.
+            if(bump&&shock>0&&!touch){
+                const outward=d*(bump.nx*cosY-bump.nz*sinY);
+                const catchStep=(.24+.76*max(0,outward))*(1-step.plant);
+                u+=d*.125*catchStep*shock;
+                reach+=.105*catchStep*counterStep;
+                lift+=.07*shock*catchStep;
+            }
+            const fixed=max(lock,step.plant*ground);
+            reach=rig.follow(d>0?'leftReach':'rightReach',reach,.18,fixed);
+            lift=rig.follow(d>0?'leftLift':'rightLift',lift,.13,fixed);
             const length=hypot(u-d*.10,lift-hip,reach-.07*swing);
             if(length>.9){
                 const k=.9/length;
@@ -725,16 +782,34 @@ const Footballers = (() => {
                 +d*(active?(drive?.turn??.30)*tap+openFoot*foot:.06*brake)*ground
                 +d*(active?.19:-.37)*slide;
             const footSide=sin(yawFoot),depth=cos(yawFoot);
-            const heel=joint(u-.066*footSide,lift+roll*.32+.021*step.push*plant,reach-.066*depth);
-            const toe=joint(u+.204*footSide,lift-.025-roll*.63+foot*(boot ? .025:.12)+.014*step.land*plant,reach+.204*depth);
-            limb.heel=heel;limb.toe=toe;limb.plant=plant;
+            // Поворот и перекат вокруг голеностопа, без растяжения стопы.
+            const slope=clampv((-.025-.95*roll+foot*(boot?.025:.12)+.014*step.land*plant-.021*step.push*plant)/.27,-.84,.6);
+            const flatFoot=Math.sqrt(1-slope*slope);
+            const axis=[(cosY*footSide+sinY*depth)*flatFoot,slope,(cosY*depth-sinY*footSide)*flatFoot];
+            const pivot=[ankle[0],ankle[1]-.006*scale,ankle[2]];
+            const heel=add(pivot,axis,-.066*scale),toe=add(pivot,axis,.204*scale);
             heel[1]=max(.069,heel[1]);toe[1]=max(.053,toe[1]);
+            // При перекате точка опоры переходит к носку. Удерживаем её
+            // на газоне до отталкивания, отпускаем при срыве опоры или ударе.
+            if(plant>.65&&toe[1]<.093&&!touch&&step.push<.92){
+                const anchor=limb.anchor??={x:toe[0],z:toe[2]};
+                const dx=anchor.x-toe[0],dz=anchor.z-toe[2];
+                const shift=clampv((.075-hypot(dx,dz))/.04,0,1);
+                heel[0]+=dx*shift;heel[2]+=dz*shift;
+                toe[0]+=dx*shift;toe[2]+=dz*shift;
+                toe[1]+=(.053-toe[1])*shift;
+            }else limb.anchor=null;
+            limb.heel=heel;limb.toe=toe;limb.plant=plant;
             if(touch){
-                // Ведение внутренней стороной стопы. Точка контакта смещается
-                // от носка к подъёму при развороте, не уводя пятку под газон.
-                const inside=clampv((drive?.turn??.25)+.35*Math.abs(s.lateral)+.2*brake,-.18,.8);
-                const instep=add(add(toe,add(heel,toe,-1),inside*.42),right,-d*.044*inside);
-                contact={point:add(instep,front,radius-.013),weight:touch,boot:true};
+                // Касание внутренней стороной при передаче, подъёмом при ударе.
+                // Ось бутсы задают фактические пятка и носок после решения суставов.
+                const inside=boot?.action==='trap'?.74:boot?.action==='pass'?.55:
+                    action==='curl'||action==='placed'?.41:tap?clampv(.25+(drive?.turn||0)*.35,.15,.67):.06;
+                const instep=add(toe,add(heel,toe,-1),inside*.28);
+                const normal=unit(add(front,right,-d*inside*.61));
+                const point=add(instep,normal,radius+.014);
+                point[1]=max(radius,instep[1]+(boot?.action==='trap'?.027:.012));
+                contact={point,weight:touch,boot:true};
             }
             if(stretchLeg&&duel.touch&&near<1.6)contact={point:add(toe,front,radius),weight:duel.touch,boot:true};
             if(spread&&save?.saved&&leap.contact&&d*home*sign<0){
@@ -839,6 +914,7 @@ const Footballers = (() => {
             }else{
                 const armPose=limb.arm??={};
                 armPose.start=shoulder;armPose.mid=elbow;armPose.end=hand;
+                armPose.bend=null;
             }
             if(fall||slide){elbow[1]=max(.07,elbow[1]);hand[1]=max(.09,hand[1]);}
             if(leap){

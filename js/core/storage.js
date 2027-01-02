@@ -98,6 +98,7 @@ function serializeMatch(m) {
     return {
         id: m.id, t1: m.team1.id, t2: m.team2.id, legs: m.legs, stage: m.stage,
         roundName: m.roundName, roundIndex: m.roundIndex,
+        ...(m.formatSize ? {formatSize:m.formatSize} : {}),
         isFinished: m.isFinished, isFinal: m.isFinal, isThirdPlace: !!m.isThirdPlace, isStageOnly: !!m.isStageOnly,
         leg1: m.leg1, leg2: m.leg2, currentLeg: m.currentLeg,
         score1: m.score1, score2: m.score2, penalties: m.penalties,
@@ -110,6 +111,9 @@ function serializeMatch(m) {
 
 function deserializeMatch(d, teamById) {
     const m = new Match(d.id, teamById(d.t1), teamById(d.t2), d.legs, d.stage, d.roundName, d.roundIndex);
+    // Загружаемый турнир может отличаться от предыдущего открытого.
+    if([5,7,8,11].includes(d.formatSize))m.formatSize=d.formatSize;
+    else delete m.formatSize;
     Object.assign(m, {
         isFinished: d.isFinished, isFinal: d.isFinal, isThirdPlace: !!d.isThirdPlace, isStageOnly: !!d.isStageOnly,
         leg1: d.leg1, leg2: d.leg2, currentLeg: d.currentLeg,

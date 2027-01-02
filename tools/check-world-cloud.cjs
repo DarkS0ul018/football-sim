@@ -48,8 +48,15 @@ const {createHash}=require('node:crypto');
             else document.querySelector('[data-resolve='+type+']').click();
         },type);
         if(await p.locator('.game-confirm[open]').count()){
+            // close приходит асинхронно. При загрузке процессора 30 мс не
+            // гарантируют даже запуск sync, и !busy могло быть истинно до него.
+            await p.evaluate(()=>{
+                window.confirmClosed=new Promise(resolve=>{
+                    document.querySelector('.game-confirm[open]').addEventListener('close',()=>resolve(true),{once:true});
+                });
+            });
             await p.click('.game-confirm [data-r="1"]');
-            await p.waitForTimeout(30);
+            await p.evaluate(()=>window.confirmClosed);
         }
         await p.waitForFunction(()=>!GameCloud.busy);
         return p.evaluate(()=>$('cloud-status').textContent);

@@ -25,6 +25,31 @@ function previewSide(sim, side) {
     </div>`;
 }
 
+// Первые кадры эфира. Управление принадлежит обычному экрану матча,
+// поэтому нет дополнительного таймера между выходом и свистком.
+function openStadiumShot(match,sim){
+    const stage=$('match-opening'),v=sim.venue||describeVenue(sim);
+    const fmt=sim.format,home=match.team1,away=match.team2;
+    const label=v.neutral&&!fmt.rolling?(match.isFinal?'Финал':'Арена турнира'):v.name;
+    const tint=team=>{
+        const color=getTeamColors(team).primary;
+        return /^#[0-9a-f]{6}$/i.test(color)?color:'#105991';
+    };
+    const club=team=>'<div class="opening-club">'+crestHtml(team,'lg')+'<b>'+escapeHtml(team.name)+'</b></div>';
+    stage.style.setProperty('--first',tint(home));
+    stage.style.setProperty('--second',tint(away));
+    stage.innerHTML='<div class="opening-place"><strong>'+escapeHtml(label)+'</strong><span>'+
+        v.crowd.toLocaleString('ru-RU')+' зрителей · '+(fmt.futsal?'В зале':escapeHtml(WEATHER[sim.weather].label))+'</span></div>'+
+        '<div class="opening-slate"><div class="opening-contest"><span>'+escapeHtml(match.roundName||'Матч')+
+        '</span><strong>'+fmt.size+'×'+fmt.size+'　2 × '+fmt.half+' мин</strong></div>'+
+        '<div class="opening-pair">'+club(home)+'<em>VS</em>'+club(away)+'</div></div>'+
+        '<button type="button" class="opening-play">'+icon('play',16)+'Смотреть матч</button>';
+    stage.querySelector('button').onclick=()=>$('btn-sim-match').click();
+    pitch.opening=performance.now();
+    stage.hidden=false;
+    $('field-viewport').classList.add('before-walkout');
+    Telecast.invalidate();
+}
 function renderMatchPreview(m, sim) {
     const box = $('match-preview');
     if (!box) return;
@@ -52,6 +77,11 @@ function renderMatchPreview(m, sim) {
 }
 
 function hideMatchPreview() {
+    pitch.opening=null;
+    $('field-viewport').classList.remove('before-walkout');
+    $('match-opening').hidden=true;
+    $('match-opening').replaceChildren();
+    Telecast.invalidate();
     const box = $('match-preview');
     if (box) box.style.display = 'none';
 }

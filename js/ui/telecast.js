@@ -271,9 +271,12 @@ const Telecast = (() => {
             frame.eye[0]*=ends;frame.eye[2]*=ends;
             return frame;
         }
-        if(!run&&cut==='tv'&&pitch.kickoff&&!simStep){
+        if(!run&&pitch.opening!=null&&pitch.kickoff&&!simStep){
             // Перед выходом команд даём общий план чаши со стороны углового флага.
-            return {eye:[-38*scale,22*scale,B],aim:[0,5*scale,-6*depth],lens:min(1.6,aspect*1.23)};
+            const t=clampv((now-pitch.opening)/5600,0,1);
+            const move=t*(2-t);
+            return {eye:[(-42+20*move)*scale,(24-9*move)*scale,B*(.85+.08*move)],
+                aim:[5*scale,3*scale,-6*depth],lens:min(1.57+move*.2,aspect*1.25)};
         }
         if(cut==='entry'){
             const t=(now-pitch.walkout.start)/1000;
@@ -482,7 +485,10 @@ const Telecast = (() => {
         if(prefs.view3d===false||failed)return;
         if(run)attach(run.field.parentElement,run.match,run.clip,run.clip.leg||1);
         else attach($('field-viewport'),pitch.sim.match,pitch.sim,pitch.sim.leg);
-        if(!run&&!dirty&&last&&(isPaused||!simStep||pitch.sim.match.isFinished)&&!pitch.walkout)return;
+        const establishing=!run&&pitch.opening!=null&&pitch.kickoff&&!pitch.walkout&&!simStep;
+        const sweep=establishing&&!reduced.matches&&cameraOn()&&now-pitch.opening<5600;
+        if(!run&&!dirty&&last&&(isPaused||!simStep||pitch.sim.match.isFinished)&&!pitch.walkout&&
+            (!sweep||now-last<32))return;
         if(dirty&&!resize())return;
         const gap=last?(now-last)/1000:0,dt=clampv(gap,0,.15);
         // Поступательное движение и шаги ног используют одно время поля.
@@ -500,16 +506,23 @@ const Telecast = (() => {
         if(!run&&!isPaused&&!document.hidden&&quality.sample(gap))dirty=true;
         const economy=quality.tier===0,rich=quality.tier===2;
         const ball=ballPoint(run,now,lag);
-        const players=run?replayPlayers(run):livePlayers(now,lag,poseTime);
+        const players=establishing?[]:run?replayPlayers(run):livePlayers(now,lag,poseTime);
         FootballMotion.shoulderPose(players);
+        // В турнирах с обратными заменами за матч накапливались десятки
+        // старых скелетов со ссылками на удалённые элементы игрового поля.
+        if(!run&&!pitch.walkout&&states.size>players.length+4){
+            const active=new Set(players.map(p=>p.id));
+            for(const id of states.keys())if(!active.has(id))states.delete(id);
+        }
         gpu.players.reset();gpu.shadows.reset();
         const hero=run?.angle==='portrait'&&players.find(p=>p.focus);
-        let cameraFrame;
+        let cameraFrame,primaryContact=null;
         if(hero){
             hero.close=hero.portrait=true;
             gpu.players.distant=false;
             ball.radius=.113;
             const pose=Footballers.actor(gpu,kits,states,hero,ball,motionDt);
+            primaryContact=pose.contact;
             cameraFrame=portrait(run,hero,pose,canvas.width/canvas.height,dt);
         }else{
             if(view?.hero)view=null;
@@ -546,27 +559,30 @@ const Telecast = (() => {
             gpu.players.anchor=gpu.shadows.anchor=null;
             // Привязка только на короткой фазе контакта. Не двигаем мяч
             // симуляции и не притягиваем к игроку уже улетевший пас.
-            if(pose?.contact&&!cameraFrame.wide){
-                const {point:[x,y,z],weight}=pose.contact;
-                const dx=x-ball.x,dy=Math.max(0,y-ball.radius)-ball.h,dz=z-ball.z;
-                const limit=(pose.contact.boot||pose.contact.glove) ? .36 : 1.12;
-                const blend=weight*clampv((limit-hypot(dx,dy,dz))/(limit*.5),0,1);
-                ball.x+=dx*blend;ball.h+=dy*blend;ball.z+=dz*blend;
-            }
+            if(pose?.contact&&(!primaryContact||pose.contact.weight>primaryContact.weight))primaryContact=pose.contact;
             if(!run&&p.id===pitch.holder&&!pitch.walkout){
                 head=pose.head;caption=p.n+'  '+p.id.name.split(' ').at(-1);
-                if(!p.drive&&!p.air&&!p.strike&&!p.save&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
+                if(!p.drive&&!p.air&&!p.strike&&!p.save&&!pose?.contact&&ball.h<.2&&hypot(ball.x-p.x,ball.z-p.z)<.33){
                     const carry=.42*p.visualScale*(1-(p.boot?.weight||0));
                     ball.x+=Math.sin(pose.yaw)*carry;ball.z+=Math.cos(pose.yaw)*carry;
                 }
             }
         }
         gpu.players.distant=false;
-        Footballers.football(gpu,ball,spin);
+        // Во всех ракурсах один контакт. Не подталкиваем мяч дважды,
+        // когда нападающий и защитник одновременно тянутся к нему.
+        if(primaryContact&&!cameraFrame.wide&&!ball.hit){
+            const {point:[x,y,z],weight,boot,glove}=primaryContact;
+            const dx=x-ball.x,dy=max(0,y-ball.radius)-ball.h,dz=z-ball.z;
+            const limit=boot?.31:glove?.36:1.12;
+            const blend=weight*clampv((limit-hypot(dx,dy,dz))/(limit*.48),0,1);
+            ball.x+=dx*blend;ball.h+=dy*blend;ball.z+=dz*blend;
+        }
+        if(run||!establishing&&!pitch.walkout)Footballers.football(gpu,ball,spin);
         const project=gpu.render(cameraFrame);
         // На общем плане видны сами модели. Короткий указатель не закрывает футболиста.
         host.classList.toggle('wide-air',!!cameraFrame.wide);
-        if(hero){marker.hidden=true;return;}
+        if(hero||establishing){marker.hidden=true;return;}
         if(cameraFrame.wide){
             const focus=players.find(p=>p.possession||p.focus||p.drive||!run&&p.id===pitch.holder);
             marker.hidden=!focus||!!pitch.walkout;

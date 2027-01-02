@@ -60,6 +60,7 @@ internal sealed class GameWindow : Form {
     static string Mime(string path) {
         switch (Path.GetExtension(path).ToLowerInvariant()) {
             case ".js": return "application/javascript; charset=utf-8";
+            case ".woff2": return "font/woff2";
             case ".css": return "text/css; charset=utf-8";
             case ".json": case ".webmanifest": return "application/json";
             case ".html": return "text/html; charset=utf-8";

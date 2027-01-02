@@ -296,7 +296,7 @@ function protocolReplay(match, entry, score) {
         }
     }
     return {
-        frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
+        frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side, MATCH_FORMATS[match.formatSize]||MATCH_FORMATS[11]),
         score, type:entry.pen ? 'penalty' : entry.type, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[display],doubleSave:entry.doubleSave,
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
         label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type,entry.style), player: entry.p,

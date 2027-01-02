@@ -104,6 +104,7 @@ public final class GameActivity extends Activity {
 
     private static String mime(String file) {
         if (file.endsWith(".js")) return "application/javascript";
+        if (file.endsWith(".woff2")) return "font/woff2";
         if (file.endsWith(".css")) return "text/css";
         if (file.endsWith(".json") || file.endsWith(".webmanifest")) return "application/json";
         if (file.endsWith(".html")) return "text/html";
@@ -140,7 +141,7 @@ public final class GameActivity extends Activity {
                     && path.startsWith("/") && !path.contains("..") && !path.contains("\\")) {
                 try {
                     String type = mime(path);
-                    return new WebResourceResponse(type, type.startsWith("image/") ? null : "UTF-8",
+                    return new WebResourceResponse(type, type.startsWith("image/") || type.startsWith("font/") ? null : "UTF-8",
                         200, "OK", Collections.singletonMap("Cache-Control", "no-store"),
                         getAssets().open(path.substring(1)));
                 } catch (IOException ignored) { }

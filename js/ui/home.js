@@ -249,7 +249,7 @@ function renderHome() {
     const modes = [
         { id: 'career', icon: 'briefcase', title: 'Новая карьера', sub: 'Управлять клубом или сборной' },
         { id: 'duo', icon: 'users', title: 'Вдвоём', sub: 'Две команды на одном устройстве' },
-        { id: 'custom', icon: 'sliders', title: 'Свой турнир', sub: 'Формат и участники на ваш выбор' },
+        { id: 'custom', icon: 'sliders', title: 'Свой турнир', sub: 'Лиги и кубки · 11×11, 8×8, 7×7, 5×5' },
         { id: 'editor', icon: 'edit', title: 'Редактор команд', sub: 'Составы, рейтинги и эмблемы' },
         { id: 'settings', icon: 'gear', title: 'Настройки', sub: 'Тема, звук и резервные копии' },
         { id: 'exit', icon: 'exit', title: 'Выход из игры', sub: 'Завершить сеанс' }
@@ -297,6 +297,7 @@ function setSelect(id, value) {
 
 // Заполняет экран «Свой турнир» под выбранный турнир
 function applyHomePreset(cup, gameMode) {
+    setTournamentSize(11);
     setSelect('team-type', cup.type);
     onTeamTypeChange();                     // для сборных сам ставит настоящий формат
     const s = cup.settings || { groupLegs: 1, playoffLegs: 1 };

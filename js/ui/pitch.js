@@ -23,7 +23,8 @@ const pitch = {
 // Тактические координаты всегда отсчитываются от своих ворот. Поворот
 // на 180° в координатах стадиона сохраняет правый и левый фланг команды.
 function endsForMinute(minute,format=MATCH_FORMATS[11]){
-    return minute>105 || (minute>format.half && minute<=90)?-1:1;
+    const regular=2*format.half;
+    return minute>regular+(format.extraHalf||15) || (minute>format.half && minute<=regular)?-1:1;
 }
 function stadiumCoord(value,sign=pitch.ends){
     return sign<0?100-value:value;
@@ -640,6 +641,7 @@ function advanceRunner(p, dt, scale, sprint, target=p) {
 function shoulderContact(a,b,dt,scale) {
     const dx = a.x-b.x, dy = (a.y-b.y)*.66;
     if (Math.abs(dx)>1.65 || Math.abs(dy)>1.65) return;
+    if(dt<=0||scale<=0)return;
     const d = Math.hypot(dx,dy);
     if (d>=1.65) return;
     const free = p => p!==pitch.holder && !pitch.overrides?.has(p) && p.position!=='GK';
@@ -655,13 +657,17 @@ function shoulderContact(a,b,dt,scale) {
     if(a.side!==b.side&&d<1.38&&closing>4*scale&&a.position!=='GK'&&b.position!=='GK'){
         const at=pitch.poseTime||0;
         const recoil=(p,weight)=>{
-            if(!p.el||!weight||at-(p.el.bump3d?.at??-500)<320)return;
+            if(!p.el||!weight||at-(p.el.bump3d?.at??-500)<390)return;
             p.el.bump3d={at,nx:nx*Math.sign(weight),nz:ny*Math.sign(weight),
                 force:clampv(closing*Math.abs(weight)/(22*scale),.14,.86)};
         };
         recoil(a,wa);recoil(b,-wb);
     }
-    const impulse = Math.max(0,closing + Math.min(scale*3,(1.65-d)*7))/(wa+wb);
+    // Погашение встречной скорости зависит от глубины контакта.
+    // Касание на ходу оставляет касательную скорость, без резкого отскока.
+    const overlap=1.65-d;
+    const cushion=Math.min(scale*2.35,overlap*(4.4+2.6*overlap));
+    const impulse=Math.max(0,closing+cushion)/(wa+wb);
     const slip=((b.vy||0)-(a.vy||0))*nx-((b.vx||0)-(a.vx||0))*ny;
     // При обычном контакте плечом сохраняем продольный ход обоих.
     const friction=clampv(Math.sign(slip)*Math.max(0,Math.abs(slip)-3)*.13,-impulse*.18,impulse*.18);
@@ -671,7 +677,7 @@ function shoulderContact(a,b,dt,scale) {
         // Контакт в момент разворота чаще вынуждает уступить позицию.
         // Импульс при равных параметрах остаётся симметричным.
         const turning=(p.tx-p.x)*p.vx+(p.ty-p.y)*.66*p.vy<0;
-        const nudge = Math.min(.5,(1.65-d)*dt*(turning?12:10))*w/(wa+wb);
+        const nudge = Math.min(.38,overlap*(1-Math.exp(-dt*(turning?12:10))))*w/(wa+wb);
         p.x = clampv(p.x + nudge*nx,0,100);
         p.y = clampv(p.y + nudge*ny/.66,0,100);
     };

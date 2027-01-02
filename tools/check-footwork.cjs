@@ -31,6 +31,24 @@ function draw(q,dt=1/60,ball={x:45,z:0,radius:.113}){
     }
     return result;
 }
+{
+    const {rig}=draw({}),bone={};
+    const bend=pole=>rig.solve(bone,[0,1,0],[0,.19,0],pole,.45,.45);
+    rig.begin('run',1/60);
+    bend([0,0,1]);
+    bend([0,-1,0]);
+    assert.ok(bone.bend[2]>.999,'lost bend at singularity');
+    bend([0,0,-1]);
+    assert.ok(bone.bend[2]>.90,'knee reversed in one frame');
+    rig.follow('test',0,1);
+    rig.begin('duel',1/60);
+    const first=rig.follow('test',1,1);
+    assert.ok(first>0&&first<.5,'abrupt action change');
+    for(let i=0;i<20;i++){rig.begin('duel',1/60);rig.follow('test',1,1);}
+    assert.ok(rig.channels.test.value>.999,'persistent offset');
+    rig.begin('kick',1/60);
+    assert.equal(rig.follow('test',0,1,1),0,'late contact');
+}
 for(const fps of [30,60,120,144]){
     for(const gait of [0,1,2,3,4]){
         state.clear();

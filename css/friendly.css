@@ -119,3 +119,51 @@
     .phase-panel { font-size:.78rem;padding:9px; }
     .phase-vs .phase-line { grid-template-columns:2ch 1fr minmax(88px,42%) 1fr 2ch; }
 }
+
+/* Режим соревнования. Расстановка на каждой схеме совпадает со стартовой схемой поля. */
+#friendly-tournament {min-height:40px;padding:8px 14px;font-size:.88rem;margin:0 0 5px}
+.size-options {--trim:#89eefe;--court:#0e584e;background:#081c35;color:#f5fbff;border:1px solid #33516c;border-radius:17px;margin:0 0 18px;overflow:hidden}
+.size-options[data-format="5"]{--trim:#ffdb88}
+#tournament-sizes {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px}
+#tournament-sizes button {
+    display:flex;align-items:center;text-align:left;justify-content:center;gap:12px;min-width:0;
+    border-radius:10px;border:1px solid #466079;color:#f3f8ff;background:linear-gradient(124deg,#1d364f,#10243b);
+    padding:13px 6px;cursor:pointer;line-height:1.13
+}
+#tournament-sizes button:hover {border-color:var(--trim)}
+#tournament-sizes button[aria-pressed=true] {
+    background:linear-gradient(125deg,#135470,#142b47 88%);color:var(--trim);border-color:var(--trim);box-shadow:inset 0 -3px var(--trim)
+}
+#tournament-sizes b {font:700 clamp(1.05rem,2.1vw,1.56rem) var(--font-display)}
+#tournament-sizes small {display:block;color:#e3effe;font-size:clamp(.72rem,1.28vw,.89rem);padding-top:2px}
+.size-pitch {
+    display:block;position:relative;width:min(8vw,95px);aspect-ratio:1.5;flex:none;border:1px solid #b2ecff99;
+    background:linear-gradient(90deg,transparent 49%,#ffffff59 49% 51%,transparent 51%),
+      repeating-linear-gradient(90deg,#ffffff06 0 10%,#ffffff10 10% 20%),var(--court);border-radius:3px
+}
+.size-pitch:before,.size-pitch:after{content:"";position:absolute;top:50%;transform:translateY(-50%);border:1px solid #ffffff59}
+.size-pitch:before {width:22%;aspect-ratio:1;left:39%;border-radius:50%}
+.size-pitch:after {height:52%;width:17%;left:0;border-left:0}
+[data-format="5"]>.size-pitch{--court:#82461f;background:repeating-linear-gradient(#ffffff09 0 2px,#ffffff20 2px 4px),var(--court)}
+[data-format="5"]>.size-pitch:after {border-radius:0 50% 50% 0}
+.size-pitch i {position:absolute;width:7%;aspect-ratio:1;left:var(--x);top:var(--y);transform:translate(-50%,-50%);background:#dffaff;border-radius:50%;box-shadow:0 1px 3px #001c2e}
+.size-pitch i.keeper{background:#ffdf53}
+.size-rules {padding:10px 17px 14px;font-size:.86rem;line-height:1.52;color:#c3d6ee;background:linear-gradient(115deg,#18385373,transparent)}
+.size-rules strong,.size-rules span:not([hidden]){display:block}
+.size-rules strong{color:white}
+#size-futsal{color:#ffdc94}
+@media (max-width:900px){
+    #tournament-sizes button{flex-direction:column;gap:5px;text-align:center}
+    .size-pitch{width:min(14vw,80px)}
+}
+@media (max-width:560px){
+    #tournament-sizes{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}
+    #tournament-sizes button{flex-direction:row;gap:7px;text-align:left;min-height:69px;padding:6px 4px}
+    .size-rules{font-size:.8rem;padding:9px 11px}
+    #tournament-sizes small{font-size:.72rem;overflow-wrap:anywhere}
+    .size-pitch{width:min(12vw,63px)}
+}
+@media(prefers-reduced-motion:no-preference){
+    #tournament-sizes button[aria-pressed=true] i {animation:formationEntry .36s backwards cubic-bezier(.15,.83,.3,1) calc(var(--n)*22ms)}
+    @keyframes formationEntry{from{left:5%;top:50%;opacity:0}}
+}

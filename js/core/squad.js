@@ -35,6 +35,10 @@ function cornerSpot(fmt,y){
     return {r:100-radius*.6*100/fmt.len,y:y<50?dy:100-dy};
 }
 for(const fmt of Object.values(MATCH_FORMATS)){
+    // Домашний регламент малых полей. В футзале дополнительное время 2 × 5.
+    fmt.extraHalf=fmt.rolling?5:15;
+    fmt.regulation=fmt.half*2;
+    fmt.fullTime=fmt.regulation+2*fmt.extraHalf;
     fmt.cornerRadius=fmt.futsal?.25:fmt.rolling?.65:1;
     if(!fmt.layouts)continue;
     fmt.shapes={};
@@ -47,7 +51,8 @@ for(const fmt of Object.values(MATCH_FORMATS)){
     }
 }
 function gameFormat(){
-    return state.settings?.quickMatch&&Object.hasOwn(MATCH_FORMATS,state.settings.formatSize)?
+    const s=state.settings;
+    return (s?.quickMatch||s?.smallTournament)&&Object.hasOwn(MATCH_FORMATS,s.formatSize)?
         MATCH_FORMATS[state.settings.formatSize]:MATCH_FORMATS[11];
 }
 // Стили: attackShare — доля атак; ownFinish — реализация своих моментов;

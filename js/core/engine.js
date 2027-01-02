@@ -585,7 +585,7 @@ class MatchSimulation {
         this.leg = leg;
         this.minute = 0;
         this.format=gameFormat();
-        this.maxMinute = this.format.half*2;
+        this.maxMinute = this.format.regulation;
         this.halfFouls={team1:0,team2:0};
         this.exclusions={team1:[],team2:[]};
         this.breaks={team1:'ready',team2:'ready'};
@@ -605,7 +605,7 @@ class MatchSimulation {
         // Доп. время возможно только в решающей игре плей-офф
         this.allowExtraTime = match.world ? match.world.ko && !match.world.noExtra && (match.world.id!=='copa'||match.world.stage==='Финал')
             : match.stage === 'playoff' && (match.legs === 1 || leg === 2)
-            && !(state.settings.teamType === 'copa' && !state.settings.stageOnly && !match.isFinal);
+            && !(!this.format.rolling && state.settings.teamType === 'copa' && !state.settings.stageOnly && !match.isFinal);
         this.stats = {
             possession: { team1: 50, team2: 50 },
             shots: { team1: 0, team2: 0 },
@@ -1289,7 +1289,7 @@ class MatchSimulation {
     }
 
     requestTimeout(side){
-        if(!this.format.futsal||this.isOver||this.breaks[side]!=='ready')return false;
+        if(!this.format.futsal||this.phase!=='regular'||this.isOver||this.breaks[side]!=='ready')return false;
         this.breaks[side]='pending';
         return true;
     }
@@ -1389,9 +1389,10 @@ class MatchSimulation {
             this.nextPossession = this.periodKick;
             this.periodKick = null;
         }
-        if(this.format.futsal)for(const side of ['team1','team2']){
-            this.restoreStrength(side);
-            for(const p of this.sides[side].bench)p.fitness=Math.min(100,p.fitness+.42);
+        if(this.format.rolling)for(const side of ['team1','team2']){
+            if(this.format.futsal)this.restoreStrength(side);
+            const recovery=this.format.futsal?.55:.31;
+            for(const p of this.sides[side].bench)p.fitness=Math.min(100,p.fitness+recovery);
         }
         this.aiCoach();
     }
@@ -1502,7 +1503,7 @@ class MatchSimulation {
         this.weatherShift();
 
         // Конец тайма: сначала судья добавляет время, потом свисток
-        const interval = this.minute === this.format.half || (this.phase === 'extra' && this.minute === 105);
+        const interval = this.minute === this.format.half || (this.phase === 'extra' && this.minute === this.format.regulation+this.format.extraHalf);
         const periodEnd = interval ? this.minute : (this.minute >= this.maxMinute ? this.maxMinute : null);
         if (periodEnd && !this.stoppageLeft) {
             if (!this.stoppageDone[periodEnd]) {
@@ -1516,7 +1517,7 @@ class MatchSimulation {
             }
             if (interval) {
                 if(periodEnd===this.format.half)this.halfFouls={team1:0,team2:0};
-                this.breaks={team1:'ready',team2:'ready'};
+                if(this.phase==='regular')this.breaks={team1:'ready',team2:'ready'};
                 this.periodKick = otherSide(periodEnd === this.format.half ? this.firstKick : this.extraKick);
                 const title = periodEnd === this.format.half ? 'Перерыв' : 'Перерыв в дополнительное время';
                 this.log('half', null, `${title}: ${this.score.t1}:${this.score.t2}`, { periodEnd });
@@ -1528,7 +1529,10 @@ class MatchSimulation {
     // Сколько добавить: замены, голы, карточки, травмы в этом тайме
     stoppageFor(end) {
         if(this.format.futsal||this.format.size===7)return 0;
-        if(this.format.size===8)return Math.min(3,Math.floor(this.events.filter(e=>e.minute>end-30&&['injury','goal','card-red'].includes(e.type)).length/2));
+        if(this.format.size===8){
+            const duration=this.phase==='extra'?this.format.extraHalf:this.format.half;
+            return Math.min(3,Math.floor(this.events.filter(e=>e.minute>end-duration&&e.minute<=end&&['injury','goal','card-red'].includes(e.type)).length/2));
+        }
         const from = end === 45 ? 0 : (end === 90 ? 45 : end - 15);
         const ev = this.events.filter(e => e.minute > from && e.minute <= end);
         const count = type => ev.filter(e => e.type === type).length;
@@ -4061,7 +4065,12 @@ class MatchSimulation {
         s.bench = s.bench.filter(p => p !== inPlayer);
         if(this.format.rolling){
             s.subbedOff=s.subbedOff.filter(p=>p.number!==inPlayer.number);
-            if(!s.injured.has(out.number)&&isAvailable(out))s.bench.push({...out,position:out.natPos});
+            s.lastRotation=this.minute;
+            if(!s.injured.has(out.number)&&isAvailable(out)){
+                // Не переносим DOM-узел и скорость предыдущей смены на скамейку.
+                const {el,vx,vy,tx,ty,...rest}=out;
+                s.bench.push({...rest,position:out.natPos,restSince:this.minute});
+            }
         }
         s.subbedOff.push(out);
         s.subsUsed++;
@@ -4138,11 +4147,17 @@ class MatchSimulation {
             const s = this.sides[side];
             if (!s.autoSubs) return;
             if(this.format.rolling){
-                if(this.minute<(this.format.futsal?4:13)||Math.random()>(this.format.futsal?.42:.16))return;
-                const out=s.onPitch.filter(p=>p.position!=='GK'&&!this.inAction(p)&&this.minute-(p.cameOn||0)>=4).sort((a,b)=>a.fitness-b.fitness)[0];
+                const futsal=this.format.futsal,shift=futsal?3:this.format.size===7?6:8;
+                if(this.minute<shift||this.minute>=this.maxMinute||this.pendingRestart||this.pendingShot)return;
+                const since=this.minute-(s.lastRotation||0);
+                if(since<(futsal?1:2)||since<shift&&Math.random()>(futsal?.52:.32))return;
+                const out=s.onPitch.filter(p=>p.position!=='GK'&&!this.inAction(p)&&this.minute-(p.cameOn||0)>=shift).sort((a,b)=>a.fitness-b.fitness||(a.cameOn||0)-(b.cameOn||0))[0];
                 if(out){
-                    const sub=this.bestBenchFor(side,out);
-                    if(sub)this.substitute(side,out,sub,'ротация');
+                    // Сначала восстановившиеся игроки с подходящей позицией.
+                    const options=s.bench.filter(p=>this.canSubstitute(side,out,p)&&this.minute-(p.restSince??-shift)>=(futsal?2:3));
+                    const score=p=>p.fitness+(p.natPos===out.position?6:0)+p.rating*.21+Math.min(5,(this.minute-(p.restSince||0))*.26);
+                    const sub=options.sort((a,b)=>score(b)-score(a))[0];
+                    if(sub&&sub.fitness>=out.fitness-.5)this.substitute(side,out,sub,'ротация');
                 }
                 return;
             }
@@ -4181,7 +4196,8 @@ class MatchSimulation {
     endOfPeriod() {
         if (this.phase === 'regular' && this.allowExtraTime && this.aggregateTied()) {
             this.phase = 'extra';
-            this.maxMinute = 120;
+            this.maxMinute = this.format.fullTime;
+            if(this.format.futsal)this.breaks={team1:'used',team2:'used'};
             this.extraKick = this.periodKick = Math.random() < 0.5 ? 'team1' : 'team2';
             this.log('half', null, 'Ничья — назначено дополнительное время');
             return;
@@ -4208,12 +4224,15 @@ class MatchSimulation {
             s.appeared.forEach(num => this.addStat(s.team.id, num, 'matches'));
             // Свежесть, восстановление, дисквалификации, форма и мораль — в состав команды
             const all = [...s.onPitch, ...s.subbedOff, ...s.sentOff];
+            const endFitness=new Map(all.map(p=>[p.number,p.fitness]));
+            // На скамейке после обратной замены игрок продолжает восстанавливаться.
+            if(this.format.rolling)for(const p of s.bench)if(s.appeared.has(p.number))endFitness.set(p.number,p.fitness);
             const my = this.score[SIDE_KEY[side]], their = this.score[SIDE_KEY[otherSide(side)]];
             const goals = new Map();
             this.events.forEach(e => { if (e.type === 'goal' && e.side === side && e.player) goals.set(e.player.number, (goals.get(e.player.number) || 0) + 1); });
             s.newBans = applyPostMatch(s.team, {
                 served: s.served,
-                endFitness: new Map(all.map(p => [p.number, p.fitness])),
+                endFitness,
                 redCards: new Map(s.sentOff.map(p => [p.number, p.banLen || 1])),
                 yellowCards: s.yellowed,
                 ratings: new Map(ratings.filter(r => r.side === side).map(r => [r.number, r.rating])),

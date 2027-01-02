@@ -35,6 +35,7 @@ class Match {
         this.team1 = t1;
         this.team2 = t2;
         this.legs = legs;
+        if(state.settings?.smallTournament)this.formatSize=state.settings.formatSize;
         this.stage = stage;           // 'group' | 'playoff'
         this.roundName = roundName;
         this.roundIndex = roundIndex;

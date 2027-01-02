@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://api.github.com https://darks0ul018.github.io; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://api.github.com https://darks0ul018.github.io; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#091428">
     <meta name="description" content="Футбольные турниры, карьера и кубок: живые матчи, тактика, статистика.">
@@ -15,9 +15,7 @@
     <title>Football Sim Pro</title>
     <script src="js/entry.js"></script>
     <link rel="icon" href="icons/favicon-32.png" type="image/png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/fonts.css">
     <link rel="preload" as="image" href="assets/stadium-tunnel.jpg">
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/motion.css">
@@ -81,6 +79,7 @@
                 <div class="friendly-formats" role="group" aria-label="Формат матча">
                     <div id="friendly-formats"></div>
                     <p id="format-rules" aria-live="polite"></p>
+                    <button id="friendly-tournament" type="button" class="btn-secondary">Создать турнир →</button>
                 </div>
                 <div class="friendly-banner">
                     <div class="friendly-pair" aria-live="polite">
@@ -207,6 +206,14 @@
                 <p class="subtitle">Выберите формат, команды и режим — дальше можно играть каждый матч вживую.</p>
             </div>
 
+            <section class="size-options" id="size-options" aria-label="Состав команд">
+                <div id="tournament-sizes" role="group" aria-label="Игроков на поле"></div>
+                <div class="size-rules" aria-live="polite">
+                    <strong id="size-details"></strong>
+                    <span id="size-extra"></span>
+                    <span id="size-futsal" hidden>Футзал · 4 секунды на ввод. С шестого накопленного фола за тайм — удар без стенки, в штрафной — пенальти. Фолы второго тайма переходят в дополнительное время.</span>
+                </div>
+            </section>
             <div class="setup-grid">
                 <div class="card">
                     <div class="form-row">
@@ -424,7 +431,7 @@
             <div class="screen-header">
                 <span class="kicker">Жеребьёвка</span>
                 <h1>Участники турнира</h1>
-                <p class="subtitle">Команды отсортированы по рейтингу.</p>
+                <p class="subtitle" id="entrants-format">Команды отсортированы по рейтингу.</p>
                 <button id="btn-start-tournament" class="btn-primary" type="button">
                     <span class="btn-text">Начать турнир</span>
                     <span class="btn-icon" aria-hidden="true">→</span>
@@ -647,6 +654,7 @@
                             <div id="fan-band" class="fan-band" aria-hidden="true"></div>
                             <div class="field-viewport" id="field-viewport">
                                 <div id="interlude" class="interlude" style="display:none"></div>
+                                <section id="match-opening" class="match-opening" aria-label="Перед выходом команд" hidden></section>
                                 <div id="field-hud" class="field-hud"></div>
                                 <div class="broadcast-goal" id="goal-ticker" aria-live="polite" hidden></div>
                                 <section class="broadcast-moments" id="broadcast-moments" aria-labelledby="broadcast-moments-title" hidden>
@@ -1029,7 +1037,7 @@
                 <details id="android-options">
                     <summary>Приложение для Android</summary>
                     <p>Откройте скачанный APK и подтвердите установку. Игра и эмблемы уже внутри. Для обновления установите новую версию поверх прежней.</p>
-                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=78" download="FootballSimPro.apk">Скачать для Android · APK</a>
+                    <a class="windows-download" href="downloads/FootballSimPro.apk?v=79" download="FootballSimPro.apk">Скачать для Android · APK</a>
                     <p>Перенесите историю и турниры через вкладку «Сохранения».</p>
                 </details>
             </section>
@@ -1041,7 +1049,7 @@
                 <details id="windows-options">
                     <summary>Установщик для Windows</summary>
                     <p>Откройте скачанный файл. Ярлыки Football Sim Pro появятся на рабочем столе и в меню «Пуск».</p>
-                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=78" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
+                    <a class="windows-download" href="downloads/FootballSimPro-Setup.msi?v=79" download="FootballSimPro-Setup.msi">Скачать для Windows · MSI</a>
                     <p>Перед обновлением закройте игру. При повторном запуске файла выберите «Восстановить игру» или «Удалить».</p>
                     <p>Игра работает в собственном окне. Нужен компонент Microsoft Edge WebView2. Для переноса прогресса из браузера используйте вкладку «Сохранения».</p>
                     <small>Установщик без цифровой подписи. Windows может показать предупреждение о неизвестном издателе.</small>

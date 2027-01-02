@@ -3,8 +3,32 @@
 let careerTeamsPool = []; // команды, показанные на экране выбора (в карьере турнир играется именно ими)
 let pickedTeamName = null;
 
+// Состав поля не зависит от числа участников турнирной сетки.
+let tournamentSize=11;
+function setTournamentSize(size){
+    if(!Object.hasOwn(MATCH_FORMATS,size))return;
+    tournamentSize=Number(size);
+    const fmt=MATCH_FORMATS[size],root=$('tournament-sizes');
+    if(!root.childElementCount){
+        root.innerHTML=[11,8,7,5].map(n=>{
+            const f=MATCH_FORMATS[n],shape=f.layouts?.[0]||'4-3-3';
+            const players=f.shapes[shape].map(([pos,x,y],i)=>
+                '<i style="--x:'+Math.min(91,x*1.38)+'%;--y:'+y+'%;--n:'+i+'" class="'+(pos==='GK'?'keeper':'')+'"></i>').join('');
+            return '<button type="button" data-format="'+n+'"><span class="size-pitch" aria-hidden="true">'+players+
+                '</span><span><b>'+n+' × '+n+'</b><small>'+f.label+'</small></span></button>';
+        }).join('');
+    }
+    for(const btn of root.children)btn.setAttribute('aria-pressed',String(+btn.dataset.format===tournamentSize));
+    const details=['2 × '+fmt.half+' мин',fmt.len+' × '+fmt.wid+' м',fmt.rolling?'Обратные замены без лимита':'До 5 замен',
+        fmt.rolling?'Без офсайда':'С офсайдом',fmt.kickIn?'Аут ногой':'Аут руками','Пенальти с '+fmt.mark+' м'];
+    setText('size-details',details.join(' · '));
+    setText('size-extra','При ничьей в решающей игре — 2 × '+fmt.extraHalf+' мин, затем пенальти.');
+    $('size-futsal').hidden=!fmt.futsal;
+    $('size-options').dataset.format=size;
+}
 function readSettings() {
     return {
+        ...(tournamentSize===11?{}:{formatSize:tournamentSize}),
         count: parseInt($('team-count').value),
         mode: $('tournament-mode').value,
         teamType: $('team-type').value,
@@ -19,6 +43,7 @@ function readSettings() {
 
 function validateSettings() {
     const { count, mode, teamType, playoffSize } = readSettings();
+    $('size-extra').hidden=mode==='league';
     const warning = $('warning-msg');
     const startBtn = $('btn-start');
     const maxTeams = getTeamsData(teamType).names.length;
@@ -170,6 +195,7 @@ function showTeamSelect(settings, pool, firstPick = null) {
 
 // ----- Список участников -----
 function renderTeamsList() {
+    setText('entrants-format',state.settings.smallTournament?state.settings.title+' · '+state.teams.length+' команд':'Команды отсортированы по рейтингу.');
     renderEuroPots($('entry-euro-pots'));
     const container = $('teams-list-container');
     const sorted = [...state.teams].sort((a, b) => b.rating - a.rating);
@@ -332,6 +358,11 @@ function renderHallTab(tab) {
 }
 
 function initSetupScreens() {
+    setTournamentSize(11);
+    $('tournament-sizes').onclick=e=>{
+        const el=e.target.closest('button[data-format]');
+        if(el)setTournamentSize(+el.dataset.format);
+    };
     renderHall();
     ['team-count', 'tournament-mode', 'team-type', 'playoff-size'].forEach(id => $(id).addEventListener('change', validateSettings));
     validateSettings();

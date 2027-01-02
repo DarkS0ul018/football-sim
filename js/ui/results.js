@@ -116,6 +116,7 @@ function openNextNationTournament(teamName) {
 
 function startNationCareer(cup, teamName) {
     applyHomePreset(cup, 'career');
+    if(state.settings?.smallTournament)setTournamentSize(state.settings.formatSize);
     const settings = readSettings();
     startNewSlot();
     const pool = pickRandomTeams(settings.teamType, getTeamsData(settings.teamType).names.length);
@@ -197,20 +198,38 @@ function renderWhatsNext() {
     try { tileId = localStorage.getItem('footballSimPro.lastTile'); } catch (e) { /* ignore */ }
     const tile = HOME_CUPS.find(c => c.id === tileId);
     const opts = [];
-    if (nationCup && mode !== 'duo') {
+    if (st.smallTournament) opts.push({id:'small',icon:'↻',title:'Новый турнир '+st.formatSize+'×'+st.formatSize,text:'Изменить участников и правила или повторить розыгрыш'});
+    const classic = !st.smallTournament;
+    if (classic && nationCup && mode !== 'duo') {
         const next = HOME_SERIES_SUBS.nations;
         opts.push({ id: 'nations', icon: '🌍', title: 'Продолжить цикл сборных', text: next });
     }
-    if (st.euroCup === 'ucl' && mode !== 'duo') opts.push({ id: 'ucl', icon: '★', title: 'Лига чемпионов по сезонам', text: 'Отборочные стыки, общий этап, плей-офф — сезон за сезоном' });
-    if (st.teamType === 'russia' && (st.originalMode || st.mode) === 'league' && mode !== 'duo')
+    if (classic && st.euroCup === 'ucl' && mode !== 'duo') opts.push({ id: 'ucl', icon: '★', title: 'Лига чемпионов по сезонам', text: 'Отборочные стыки, общий этап, плей-офф — сезон за сезоном' });
+    if (classic && st.teamType === 'russia' && (st.originalMode || st.mode) === 'league' && mode !== 'duo')
         opts.push({ id: 'rpl', icon: '🏟️', title: 'РПЛ: сезон по календарю', text: 'Чемпионат и Кубок, вылет и стыки, Суперкубок и еврокубки для лучших' });
-    if (tile && mode === 'simulator') opts.push({ id: 'again', icon: '🔁', title: `Следующий сезон: ${tile.title}`, text: 'Новая жеребьёвка, рекорды и музей сохраняются' });
+    if (classic && tile && mode === 'simulator') opts.push({ id: 'again', icon: '🔁', title: `Следующий сезон: ${tile.title}`, text: 'Новая жеребьёвка, рекорды и музей сохраняются' });
     if (!opts.length) { card.style.display = 'none'; return; }
     card.innerHTML = `<div class="hr-label">Что дальше</div>
         <div class="next-opts">${opts.map(o => `<button type="button" class="next-opt" data-next="${o.id}"><span class="no-icon">${o.icon}</span><span><b>${escapeHtml(o.title)}</b><small class="muted">${escapeHtml(o.text)}</small></span></button>`).join('')}</div>`;
     card.style.display = '';
     card.querySelectorAll('[data-next]').forEach(b => b.onclick = () => {
         const id = b.dataset.next;
+        if (id === 'small') {
+            setTournamentSize(st.formatSize);
+            setSelect('team-type',st.teamType);
+            onTeamTypeChange();
+            setSelect('tournament-mode',st.originalMode||st.mode);
+            setSelect('team-count',st.count);
+            setSelect('game-mode',mode);
+            setSelect('group-legs',st.groupLegs);
+            setSelect('playoff-legs',st.playoffLegs);
+            setSelect('playoff-size',st.playoffSize);
+            setSelect('team-pick',st.teamPick);
+            setSelect('sim-mode',st.simMode);
+            validateSettings();
+            showScreen('setup');
+            return;
+        }
         if (id === 'again') { startHomePreset(tile, 'simulator'); return; }
         if (id === 'ucl') { beginSeries('euro', mode, user); return; }
         if (id === 'rpl') { beginSeries('rpl', mode, user); return; }

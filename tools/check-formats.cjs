@@ -89,3 +89,71 @@ for(const size of [5,7,8,11]){
 }
 state.settings.quickMatch=false;state.settings.formatSize=5;
 assert.equal(gameFormat().size,11);
+
+// Проверяем весь путь до чемпиона, включая смену этапа и двусторонние встречи.
+const pool=['Барселона','Реал Мадрид','Ливерпуль','Арсенал','Челси','Интер','Милан','Бавария'].map(name=>({name,rating:86,emoji:''}));
+for(const size of [5,7,8]){
+    const extra=create(size);
+    extra.allowExtraTime=true;
+    extra.minute=extra.format.regulation;
+    extra.halfFouls.team2=5;
+    extra.endOfPeriod();
+    assert.equal(extra.maxMinute,extra.minute+10);
+    if(size===8){
+        extra.events.push({type:'goal',minute:53},{type:'goal',minute:57});
+        assert.equal(extra.stoppageFor(65),0);
+        extra.events.push({type:'goal',minute:61},{type:'injury',minute:64});
+        assert.equal(extra.stoppageFor(65),1);
+    }
+    if(size===5){
+        assert.ok(!extra.requestTimeout('team1'));
+        const p=extra.sides.team1.onPitch[2],spot={r:55,y:50};
+        extra.startPlay('team1','keep',[p],spot);
+        extra.foul('team1',p,spot);
+        assert.equal(extra.pendingRestart.noWall,true);
+        assert.deepEqual(extra.pendingRestart.location,{r:75,y:50});
+        const area=create(5);
+        area.halfFouls.team2=5;
+        const q=area.sides.team1.onPitch[2],inside={r:95,y:50};
+        area.startPlay('team1','keep',[q],inside);
+        area.foul('team1',q,inside);
+        assert.equal(area.pendingRestart.type,'penalty');
+    }
+    let count=0,rotations=0,extraPlayed=0;
+    for(const mode of ['league','knockout','groups','leaguePlayoff']){
+        createTournament({formatSize:size,mode,teamType:'world',count:8,gameMode:'simulator',
+            simMode:'realistic',groupLegs:1,playoffLegs:2,playoffSize:4},pool);
+        assert.equal(gameFormat().size,size);
+        assert.ok(state.settings.title.includes(size+'×'+size));
+        assert.equal(competitionOfSettings(state.settings),'');
+        for(const t of state.teams)assert.equal(getSquad(t).lineup.length,size);
+        const plan=tournamentSchedule();
+        for(let item=plan.next();;item=plan.next()){
+            if(item.done){assert.ok(item.value);break;}
+            const m=item.value;
+            assert.equal(m.formatSize,size);
+            const test=new MatchSimulation(m);
+            if(count===0){
+                let steps=0;
+                while(!test.isOver){
+                    test.step();assert.ok(++steps<3000);
+                    for(const s of Object.values(test.sides)){
+                        const numbers=[...s.onPitch,...s.bench,...s.sentOff].map(p=>p.number);
+                        assert.equal(new Set(numbers).size,numbers.length);
+                        assert.ok(s.onPitch.length<=size);
+                    }
+                }
+                rotations=test.sides.team1.subsUsed+test.sides.team2.subsUsed;
+                assert.ok(rotations>=4);
+                // Финальный счёт изолированной проверки не входит в турнир.
+                m.score1=m.score2=0;m.leg1={t1:0,t2:0};m.currentLeg=1;
+            }
+            autoSimulateMatch(m);count++;
+            assert.ok(m.isFinished);
+            if(m.extraTime)extraPlayed++;
+            const copy=deserializeMatch(serializeMatch(m),id=>state.teams.find(t=>t.id===id));
+            assert.equal(copy.formatSize,size);
+        }
+    }
+    console.log('PASS',size,'4 competitions, fixtures',count,'extra time',extraPlayed,'rotations in first game',rotations);
+}

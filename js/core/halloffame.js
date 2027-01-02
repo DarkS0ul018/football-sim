@@ -22,6 +22,7 @@ function historyCompetition(entry) {
 }
 
 function competitionOfSettings(settings) {
+    if(settings.smallTournament)return ''; // Не записываем малые турниры в историю РПЛ и сборных.
     if (settings.ucl) return settings.euroCup || 'ucl';
     if (HISTORY_COMPETITIONS[settings.teamType] && isNationType(settings.teamType)) return settings.teamType;
     if (settings.competitionId) return settings.competitionId;

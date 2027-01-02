@@ -1,9 +1,11 @@
 // При каждом выпуске меняем версию. Новые файлы устанавливаются отдельно от работающей игры.
-const CACHE = 'football-sim-v78';
+const CACHE = 'football-sim-v79';
 const RUNTIME_CACHE = CACHE + '-runtime';
 const BASE = new URL(self.registration.scope);
 const ENTRY = new URL('index.html', BASE);
-const ASSETS = ['assets/offline.json', 'assets/match-flight.webp', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const ASSETS = [
+    ...['inter','oswald'].flatMap(face=>['cyrillic','latin-ext','latin'].map(set=>'assets/fonts/'+face+'-'+set+'.woff2')),
+    'assets/offline.json', 'assets/match-flight.webp', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
     'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'assets/stadium-tunnel.jpg',
     'assets/competitions/fnl.svg','assets/competitions/unl.svg', ...['ucl', 'uel', 'uecl', 'superuefa', 'worldcup', 'euro', 'copa', 'clubwc',
         'rpl', 'ruscup', 'superru', 'eng', 'esp', 'ita', 'ger', 'fra'].map(id => `assets/competitions/${id}.png`)];
@@ -82,8 +84,7 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     const insideGame = url.href.startsWith(BASE.href);
     if (insideGame && url.pathname.startsWith(BASE.pathname + 'downloads/')) return;
-    const font = ['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
-    if ((!insideGame && !font) || request.headers.has('authorization')) return;
+    if (!insideGame || request.headers.has('authorization')) return;
 
     event.respondWith((async () => {
         const shell = await caches.open(CACHE);
@@ -105,7 +106,7 @@ self.addEventListener('fetch', event => {
         const runtime = await caches.open(RUNTIME_CACHE);
         const key = insideGame ? url.origin + url.pathname : request;
         const cached = await runtime.match(key);
-        if (cached && (font || (insideGame && /\/assets\/(?:crests|flags)\//.test(url.pathname)))) return cached;
+        if (cached && /\/assets\/(?:crests|flags)\//.test(url.pathname)) return cached;
         try {
             const response = await fetch(request);
             if (response.ok || response.type === 'opaque') {

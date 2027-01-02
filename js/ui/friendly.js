@@ -69,6 +69,7 @@ function selectFormat(size){
     if(fmt.ground)rules.unshift(fmt.ground+' · '+fmt.len+' × '+fmt.wid+' м');
     if(fmt.futsal)rules.push('Ввод за 4 секунды · от ворот рукой · с 6-го фола за тайм удар без стенки · 1 тайм-аут');
     setText('format-rules',rules.join(' · '));
+    setText('friendly-tournament','Создать турнир '+size+'×'+size+' →');
     setText('friendly-duration',(fmt.half*2)+' минут · Возможна ничья · Без записи в историю турниров');
 }
 function initFriendly(){
@@ -80,6 +81,11 @@ function initFriendly(){
     $('btn-friendly').insertAdjacentHTML('afterbegin',icon('play',18));
     $('btn-friendly').onclick=openFriendly;
     $('friendly-back').onclick=goHome;
+    $('friendly-tournament').onclick=()=>{
+        setTournamentSize(friendly.size);
+        setSelect('game-mode',({watch:'simulator',duo:'duo',home:'career',away:'career'})[$('friendly-control').value]);
+        showScreen('setup');
+    };
     $('friendly-start').onclick=launchFriendly;
     $('friendly-kind').onchange=friendlyFilters;
     $('friendly-swap').onclick=()=>{

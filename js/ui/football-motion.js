@@ -351,8 +351,11 @@ const FootballMotion=(()=>{
             return {boot:boot(hit.action,max(0,at-hit.at)/hit.duration,hit.yaw,hit.left,hit.gap)};
         }
         const bump=player.el?.bump3d;
-        if(bump&&bump.at<=now&&at-bump.at<310){
-            return {bump:{...bump,weight:bump.force*sin(PI*smooth((at-bump.at)/310))}};
+        if(bump&&bump.at<=at&&at-bump.at<390){
+            // Резкий приём толчка, затем более медленный возврат в равновесие.
+            const elapsed=at-bump.at;
+            const load=smooth(elapsed/82)*(1-smooth((elapsed-82)/308));
+            return {bump:{...bump,weight:bump.force*load}};
         }
     }
 

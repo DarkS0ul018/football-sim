@@ -50,10 +50,17 @@ const url=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
                 };
             });
             await tap('#friendly-start');
-            await wait(()=>scene48.last===22&&document.querySelector('#field-viewport.in-3d canvas'));
+            await wait(()=>scene48.frames>0&&scene48.last===0&&document.querySelector('#field-viewport.before-walkout.in-3d canvas'));
+            assert.equal(await check(()=>scene48.vertices),0);
+            assert.ok(await page.locator('#match-opening .opening-pair').isVisible());
             assert.equal(await check(()=>document.documentElement.scrollWidth),width);
             await snap('preview');
             await tap('#btn-sim-match');
+            const preWalkout=await check(()=>({
+                fieldClear:!!pitch.opening||!!pitch.walkout,
+                held:!document.querySelector('.match-intro')||!!pitch.opening||!!pitch.walkout
+            }));
+            assert.ok(preWalkout.fieldClear&&preWalkout.held,'players appeared between opening and walkout');
             await tap('#btn-fullscreen');
             await wait(()=>isFieldFullscreen()&&pitch.walkout&&scene48.last>3);
             await page.waitForTimeout(540);

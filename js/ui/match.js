@@ -211,7 +211,7 @@ function renderManagePanel() {
     sw.querySelectorAll('button').forEach(b => b.onclick = () => { manageSide = b.dataset.side; manageOut = manageIn = null; renderManagePanel(); });
     $('manage-scroll').classList.toggle('small-team',!!sim.format.rolling);
     const rest=$('futsal-timeout');
-    rest.hidden=!sim.format.futsal;
+    rest.hidden=!sim.format.futsal||sim.phase!=='regular';
     if(!rest.hidden){
         rest.disabled=sim.breaks[side]!=='ready';
         rest.textContent={ready:'Запросить тайм-аут',pending:'Тайм-аут при нашем вводе',used:'Тайм-аут использован'}[sim.breaks[side]];
@@ -681,6 +681,7 @@ function openMatchScreen(match) {
         tactics.append(button);
     }
     window.confettiColors = null;
+    openStadiumShot(match,currentSim);
     renderMatchPreview(match, currentSim);
     showScreen('match');
 }
@@ -690,7 +691,8 @@ function beginMatch(runner) {
     restartSlotId = saveGame() ? currentSlotId : null;
     $('btn-press')?.remove(); $('btn-locker')?.remove();
     $('match-tactics-links').hidden = true;
-    hideMatchPreview();
+    // Сохраняем пустую арену до кадра, в котором запустится выход из тоннеля.
+    if(runner===instantResult)hideMatchPreview();
     setVisible(['btn-sim-match', 'btn-instant-match'], false);
     setMatchInProgress(true);
     runner(state.activeMatch);
@@ -698,6 +700,7 @@ function beginMatch(runner) {
 
 // ----- Живая симуляция -----
 function startSimulation(m) {
+    hideMatchPreview();
     let sim = currentSim;
     pitch.livePenalty = true; // пенальти — крупным планом (см. showPenaltyMoment)
     achCount('live');
@@ -842,7 +845,7 @@ function startSimulation(m) {
             playSound('whistle-end');
             stopCrowd();
             if (m.legs === 2 && lastSim.leg === 1) {
-                addMatchEvent(m, 90, 'half', `Конец 1-го матча: ${m.leg1.t1}:${m.leg1.t2}`, null);
+                addMatchEvent(m, lastSim.format.regulation, 'half', `Конец 1-го матча: ${m.leg1.t1}:${m.leg1.t2}`, null);
                 setBroadcastPhase('leg-break');
                 showInterlude(legBreakHtml(m, lastSim), 7000, () => {
                     sim = prepareLeg(m, 2);
@@ -903,7 +906,7 @@ function instantResult(m) {
     updateStatsDisplay(sim);
     updateScoreboard(m);
     setText('match-stage-info', legLabel(m, sim.leg));
-    setText('match-time', m.extraTime ? '120′' : gameFormat().half*2+'′');
+    setText('match-time', (m.extraTime?gameFormat().fullTime:gameFormat().regulation)+'′');
     later(() => concludeMatch(m, sim), 600);
 }
 
@@ -1142,12 +1145,12 @@ function scoreHeadHtml(m, t1, t2, note = '') {
 }
 
 function halftimeHtml(m, sim) {
-    return `<div class="il-kicker">Перерыв</div>${scoreHeadHtml(m, sim.score.t1, sim.score.t2, sim.phase === 'extra' ? '105 минут' : '1-й тайм')}${goalsListHtml(sim)}${statsLineHtml(sim)}${halftimeMapsHtml(sim)}`;
+    return `<div class="il-kicker">Перерыв</div>${scoreHeadHtml(m, sim.score.t1, sim.score.t2, sim.phase === 'extra' ? sim.minute+' мин' : '1-й тайм')}${goalsListHtml(sim)}${statsLineHtml(sim)}${halftimeMapsHtml(sim)}`;
 }
 
 function extraTimeHtml(m, sim) {
-    return `<div class="il-kicker">Дополнительное время</div>${scoreHeadHtml(m, m.aggregateScore.t1, m.aggregateScore.t2, 'ничья после 90 минут')}
-        <div class="il-text">Два тайма по 15 минут. Если ничья сохранится — серия пенальти.</div>`;
+    return `<div class="il-kicker">Дополнительное время</div>${scoreHeadHtml(m, m.aggregateScore.t1, m.aggregateScore.t2, 'ничья после '+sim.format.regulation+' мин')}
+        <div class="il-text">Два тайма по ${sim.format.extraHalf} минут.${sim.format.futsal?' Фолы второго тайма сохраняются. Тайм-аутов нет.':''} Если ничья сохранится — серия пенальти.</div>`;
 }
 
 function legBreakHtml(m, sim) {

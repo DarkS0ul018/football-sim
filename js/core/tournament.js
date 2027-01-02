@@ -129,6 +129,12 @@ function isTournamentDecider() {
 
 // teamsPool: [{ name, emoji, rating }]
 function createTournament(settings, teamsPool, userTeamName = null) {
+    if(!settings.quickMatch&&[5,7,8].includes(settings.formatSize)&&
+        ['groups','knockout','league','leaguePlayoff'].includes(settings.mode)&&!settings.seriesId){
+        const {formatSize:size,mode}=settings;
+        const kind={league:'Лига',groups:'Группы и плей-офф',leaguePlayoff:'Лига и плей-офф',knockout:'Кубок'}[mode];
+        settings={...settings,smallTournament:true,title:(size===5?'Футзал':'Футбол')+' '+size+'×'+size+' · '+kind};
+    }
     const unique = tournamentEntries(settings, teamsPool);
     const teams = unique.map((d, i) => new Team(i, d.name, d.emoji, d.rating));
     const groups = settings.presetGroups ? resolveTournamentLayout(settings.presetGroups, teams) : null;
