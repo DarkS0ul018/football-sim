@@ -135,8 +135,9 @@ const ArenaGL = (() => {
         const radius=4.5;
         const marginX=radius*Math.hypot(1,fx),marginY=radius*Math.hypot(1,lens);
         function visible(p){
-            const v=[p.x-eye[0],1-eye[1],p.z-eye[2]],z=dot(v,forward);
-            return z>=-radius&&Math.abs(dot(v,right))*fx<=z+marginX&&Math.abs(dot(v,vertical))*lens<=z+marginY;
+            const x=p.x-eye[0],y=1-eye[1],d=p.z-eye[2],z=x*forward[0]+y*forward[1]+d*forward[2];
+            return z>=-radius&&Math.abs(x*right[0]+y*right[1]+d*right[2])*fx<=z+marginX&&
+                Math.abs(x*vertical[0]+y*vertical[1]+d*vertical[2])*lens<=z+marginY;
         }
         return {forward,right,vertical,fx,visible};
     }
@@ -164,7 +165,7 @@ const ArenaGL = (() => {
             uniform bool architecture;
             uniform vec4 bounds;
             uniform float windSpeed;
-            uniform vec4 impact, support;
+            uniform vec4 impact, support, netState;
             uniform vec3 shadowRay, grade;
             uniform bool crowd;
             void main(){
@@ -214,9 +215,18 @@ const ArenaGL = (() => {
                     tex=vec2(-1.,0.);
                     // Полутень у головы светлее, ближе к бутсам сохраняется контраст.
                     color=vec4(.014,.028,.072,shadowRay.z*(1.-.24*smoothstep(.15,2.1,pos.y)));
-                }else if(uv.x>.82 && uv.y>.9 && abs(pos.x)>bounds.z){
-                    float delta=distance(pos.yz,impact.yz);
-                    p.x+=impact.x*impact.w*max(0.,1.-delta*.46)*max(0.,1.-abs(pos.z)*.26)*min(1.,pos.y*3.);
+                }else if(impact.x*pos.x>netState.y && uv.x>.82 && uv.y>.9 && impact.w>0.){
+                    // Фронт натяжения движется от точки попадания к стойкам.
+                    float depth=abs(pos.x)-netState.y;
+                    float back=netState.w;
+                    float delta=length(vec3(depth-back,pos.yz-impact.yz));
+                    float t=max(0.,netState.x-.063*delta);
+                    float envelope=exp(-5.3*t-1.42*delta)*impact.w;
+                    float pin=min(1.,pos.y/.45)*smoothstep(0.,back*.8,depth);
+                    float seam=clamp((netState.z-abs(pos.z))/.72,0.,1.);
+                    float wave=sin(t*21.)*envelope*pin;
+                    p.x+=impact.x*wave*seam;
+                    p.z+=sign(pos.z)*wave*.38*(1.-seam)*sin(depth/back*3.141593);
                 }
                 float z=dot(p,forward);
                 gl_Position=vec4(dot(p,right),dot(p,up),1.00334*z-0.80134,z);
@@ -258,7 +268,9 @@ const ArenaGL = (() => {
                     float energy=pool*pool*(.16*flood.x+flood.y);
                     gl_FragColor.rgb*=1.-.058*flood.x+energy;
                     if(surface.w>.5){
-                        float gleam=max(0.,1.-abs(offset.x)*5.)*pool;
+                        // Рассеянные отражения прожекторов на мокрых полосах газона.
+                        float column=max(0.,1.-abs(offset.x+offset.y*.115)*4.5);
+                        float gleam=pool*column*column*(.8+1.6*gl_FragColor.g);
                         gl_FragColor.rgb+=vec3(.69,.85,.96)*flood.z*(.04+gleam*.13);
                         gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.86,.95,1.),flood.w);
                     }
@@ -270,7 +282,7 @@ const ArenaGL = (() => {
         const attrs=['pos','tint','uv'].map(name=>gl.getAttribLocation(program,name));
         for(const a of attrs)gl.enableVertexAttribArray(a);
         const uniforms=['eye','right','up','forward'].map(name=>gl.getUniformLocation(program,name));
-        const impact=gl.getUniformLocation(program,'impact');
+        const impact=gl.getUniformLocation(program,'impact'),netState=gl.getUniformLocation(program,'netState');
         const crowd=gl.getUniformLocation(program,'crowd'),support=gl.getUniformLocation(program,'support');
         const bounds=gl.getUniformLocation(program,'bounds'),turfLight=gl.getUniformLocation(program,'turfLight');
         const flood=gl.getUniformLocation(program,'flood'),wind=gl.getUniformLocation(program,'windSpeed');
@@ -290,7 +302,7 @@ const ArenaGL = (() => {
         gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(.049,.103,.188,1);
         const architecture=gl.getUniformLocation(program,'architecture');
-        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl),particles=new Mesh(gl);
+        const stadium=new Mesh(gl),net=new Mesh(gl),players=new Mesh(gl),shadows=new Mesh(gl),fans=new Mesh(gl),particles=new Mesh(gl),turf=new Mesh(gl);
         let lighting;
         function bind(m){
             gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);
@@ -331,7 +343,7 @@ const ArenaGL = (() => {
             upload(stadium);upload(net);upload(fans);
             if(gl.getError()!==gl.NO_ERROR)throw Error('Не удалось загрузить стадион');
         }
-        function render({eye,aim,lens,hit,reaction,axes,lightShadows,softShadows,lights,exposure,shadowStrength=1,weather,ends=1}){
+        function render({eye,aim,lens,hit,netWave,reaction,axes,lightShadows,softShadows,lights,exposure,shadowStrength=1,weather,ends=1}){
             const {forward,right,vertical,fx}=axes||cameraAxes({eye,aim,lens},canvas);
             // Трибуны остаются на своих местах при смене ворот. Фигуры,
             // тени и мяч используют единую систему координат симуляции.
@@ -348,6 +360,7 @@ const ArenaGL = (() => {
             paint(fans);
             gl.uniform1i(crowd,0);gl.uniform1i(architecture,0);
             if(ends<0)orient(1);
+            if(turf.count){paint(turf,turf.changed);turf.changed=false;}
             gl.depthMask(false);paint(shadows,true);
             upload(players,true);
             // Силуэт строится из того же скелета. Трафарет исключает повторное
@@ -359,12 +372,12 @@ const ArenaGL = (() => {
                 for(const direction of lighting.shadows){
                     // Сэмплы расходятся пропорционально высоте точки, у стоп сходятся.
                     const [dx,dz,weight]=direction;
-                    const count=softShadows?3:1;
+                    const count=!softShadows?1:lighting.shadows.length>1?2:3;
                     const opacity=1-Math.pow(Math.max(0,1-weight*shadowStrength),1/count);
                     for(let i=0;i<count;i++){
-                        const shift=softShadows?(i-1)*.025:0;
+                        const shift=(i-(count-1)*.5)*(count===2?.036:.025);
                         gl.clear(gl.STENCIL_BUFFER_BIT);
-                        gl.uniform3f(shadowRay,dx-dz*shift,dz+dx*shift,opacity);
+                        gl.uniform3f(shadowRay,ends*(dx-dz*shift),ends*(dz+dx*shift),opacity);
                         paint(players);
                     }
                 }
@@ -372,7 +385,8 @@ const ArenaGL = (() => {
                 gl.uniform3f(shadowRay,0,0,0);
             }
             gl.depthMask(true);paint(players);
-            gl.uniform4fv(impact,hit||[0,0,0,0]);
+            if(hit&&netWave)gl.uniform4fv(netState,netWave);
+            gl.uniform4fv(impact,hit&&netWave?hit:[0,0,0,0]);
             gl.depthMask(false);paint(net);
             gl.uniform4f(impact,0,0,0,0);
             paint(particles,true);
@@ -382,7 +396,7 @@ const ArenaGL = (() => {
                 return [(1+dot(delta,right)*fx/z)*50,(1-dot(delta,vertical)*lens/z)*50];
             };
         }
-        return {stadium,net,players,shadows,fans,particles,setup,render};
+        return {stadium,net,players,shadows,fans,particles,turf,setup,render};
     }
     return {add,unit,cross,dot,rgb,white,create,cameraAxes};
 })();

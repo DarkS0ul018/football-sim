@@ -264,7 +264,7 @@ const Stadium = (() => {
         const rivalry=derbyTitle(match.team1,match.team2);
         const day=time==='day',m=g.stadium,net=g.net;
         m.reset();net.reset();g.fans.reset();
-        const fmt=MATCH_FORMATS[venue.formatSize];
+        const fmt=MATCH_FORMATS[venue.formatSize]||MATCH_FORMATS[11];
         const dark=rgb('#101f31'),steel=rgb('#516179'),rail=rgb('#b5c7d6'),blue=rgb('#38d7ff');
         const supporters=['team1','team2'].map(side=>getTeamColors(match[side]));
         let seed=1+Math.floor(design.hash*65535);
@@ -359,17 +359,11 @@ const Stadium = (() => {
                 m.rod([x,0,z],[x,2.5,z],.081,white);
                 m.rod([d,0,z],[d,2.2,z],.035,rail);
                 m.rod([d,2.2,z],[x,2.44,z],.035,white);
-                net.quad([x,2.44,z],[d,2.2,z],[d,0,z],[x,0,z],white,[1696,1860,112,140]);
                 const f=z>0?34:-34;
                 m.rod([x,0,f],[x,1.65,f],.038,white);
                 m.quad([x,1.65,f],[x+sign*.53,1.52,f+.14],[x+sign*.53,1.19,f+.14],[x,1.31,f],rgb('#ffb325'));
             }
-            // Задняя стенка прогибается локально в точке удара.
-            for(let i=0;i<24;i++)for(let j=0;j<10;j++){
-                const z=-r+i*r/12,h=2.2-j*.22;
-                net.quad([d,h,z],[d,h,z+r/12],[d,h-.22,z+r/12],[d,h-.22,z],white,[1696+i*14,1860+j*14,14,14]);
-            }
-            net.quad([x,2.44,-r],[x,2.44,r],[d,2.2,r],[d,2.2,-r],white,[1696,1860,336,112]);
+            MatchSurface.goal(net,fmt,sign);
         }
         // Сектора образуют замкнутую чашу со скошенными углами.
         const {tiers,roof,curve,gap,lower}=design;

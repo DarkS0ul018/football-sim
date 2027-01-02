@@ -40,7 +40,10 @@ const Footballers = (() => {
             sock:cut(sock,.4+.6*legs),bicep:cut(stretch,upper),sleeve:cut(sleeve,upper),
             arm:cut(arm,.48+.52*upper),upper};
     }
-    const beard=[[0,.019,.04,.65],[.19,.048,.077,.77],[.54,.066,.094,.86],[.8,.079,.106,.98],[1,.081,.109,1.08]];
+    // Щетина следует форме конкретной челюсти. Второй слой полигонов
+    // на подбородке давал мерцающие пятна при повороте к камере.
+    const bearded=faces.map(rows=>rows.map(([t,x,z,k=1])=>
+        [t,x,z,k*(t<.1?.54:t<.24?.74:1)]));
     const curls=[[0,.023,.027],[.48,.032,.036],[.83,.023,.021],[1,0,0]];
     const strand=[[0,.017,.024],[.35,.025,.026],[.72,.02,.018],[1,0,0]];
     const sheen=hair.map(c=>c.map(v=>v*1.16+.029));
@@ -51,7 +54,7 @@ const Footballers = (() => {
     const thigh=[[0,.094],[.46,.096,.101],[.68,.084,.088],[.85,.068,.078],[1,.058,.063]];
     const sock=[[0,.062],[.14,.067,.072],[.3,.07,.08],[.5,.061,.071],[.76,.044,.052],[.92,.039,.044],[1,.044,.047,.78]];
     const shoe=[[0,.04,.057],[.15,.048,.071],[.56,.061,.063],[.85,.068,.045],[.96,.048,.033],[1,0,0]];
-    const finger=[[0,.011],[.72,.012],[1,0]];
+    const finger=[[0,.011],[.52,.012],[.84,.01],[.96,.007],[1,0]];
     const sclera=rgb('#e1dbcf');
     const arm=[[0,.047,.05],[.21,.055,.057],[.47,.049,.048],[.83,.034,.036],[1,.033,.031]];
     const sleeve=[[0,.036,.039],[.16,.077,.075],[.35,.091,.088],[.69,.084,.085],[1,.077,.079,.88]];
@@ -59,6 +62,8 @@ const Footballers = (() => {
     const elbowCap=[[0,0],[.2,.044],[.38,.054],[.56,.058],[.74,.055],[.91,.034],[1,0]];
     const collar=[[0,.126,.089,.78],[.45,.115,.084],[1,.083,.073]];
     const thighHem=[[0,.097],[.24,.106,.114],[.72,.108,.115],[.93,.105,.11],[1,.106,.114,.76]];
+    const ear=[[0,.003,.006],[.24,.013,.017],[.59,.015,.021],[.87,.012,.017],[1,0,0]];
+    const nostril=[[0,0],[.36,.008,.008],[.73,.007,.006],[1,0]];
     const skinDetail=skin.map(c=>({lip:c.map((v,i)=>v*(i===0?.81:.59)),shade:c.map(v=>v*.76)}));
     const anklet=[[0,.048],[.32,.054,.062],[1,.048,.045]];
     const stretch=[[0,.071],[.39,.075,.078],[.66,.067,.066],[1,.049,.052]];
@@ -152,7 +157,30 @@ const Footballers = (() => {
             c.beginPath();c.moveTo(807,47);c.lineTo(852,47);c.lineTo(847,72);
             c.lineTo(830,80);c.lineTo(812,72);c.closePath();
             c.fillStyle=k.primary;c.fill();c.strokeStyle=k.text;c.lineWidth=3;c.stroke();
-            fill(817,54,24,5,k.text);fill(827,57,5,14,k.text);
+            const initials=k.name.split(/[\s-]+/).map(x=>x[0]).join('').slice(0,2);
+            c.font='900 22px Arial';c.fillStyle=k.text;c.textAlign='center';
+            c.fillText(initials,830,70,29);
+            // Вытачки под ключицами и дуги рельефа на груди.
+            for(const sign of [-1,1]){
+                const x=768;
+                for(let i=0;i<6;i++){
+                    c.beginPath();c.moveTo(x+sign*(20+i*5),8);
+                    c.quadraticCurveTo(x+sign*65,36+i*2,x+sign*(117+i*6),29+i*3);
+                    c.strokeStyle=i%2?'#ffffff30':'#00072221';c.lineWidth=2;c.stroke();
+                }
+                for(let i=0;i<4;i++){
+                    c.beginPath();c.moveTo(x+sign*(12+i*9),103+i*7);
+                    c.quadraticCurveTo(x+sign*71,124+i*6,x+sign*144,88+i*9);
+                    c.strokeStyle=i%2?'#05192e17':'#ffffff14';c.lineWidth=4;c.stroke();
+                }
+            }
+            const shadeSides=c.createLinearGradient(0,0,1024,0);
+            for(const u of [0,.5,1]){
+                if(u>0)shadeSides.addColorStop(u-.136,'#03122200');
+                shadeSides.addColorStop(u,'#03122252');
+                if(u<1)shadeSides.addColorStop(u+.136,'#03122200');
+            }
+            fill(0,0,1024,256,shadeSides);
             for(let j=0;j<3;j++)fill(691+9*j,60-j*4,5,6+j*4,k.text);
             const shade=c.createLinearGradient(0,0,0,256);
             shade.addColorStop(0,'#00041222');shade.addColorStop(.24,'#ffffff15');
@@ -462,7 +490,8 @@ const Footballers = (() => {
         };
         rig.head=face(0,.77,0);
         const headRight=add(face(1,.77,0),rig.head,-1);
-        m.body(face(0,.654,0),face(0,.894,0),faces[(variation>>>5)%faces.length],hue,headRight,p.portrait?18:11);
+        const jawModel=(variation>>>21)%5===1?bearded:faces;
+        m.body(face(0,.654,0),face(0,.894,0),jawModel[(variation>>>5)%faces.length],hue,headRight,p.portrait?18:11);
         const cut=(variation>>>7)%hairHeight.length;
         const dye=(variation>>>17)%hair.length;
         const hairColor=hair[dye];
@@ -472,7 +501,6 @@ const Footballers = (() => {
         if(p.entering||cheer||p.close){
             // Контур затылка, виски, щетина и отдельные пряди видны на крупных планах.
             m.body(face(0,.75,-.076),face(0,.846,-.063),[[0,.062,.032],[1,.103,.071]],hairColor,headRight,9);
-            if((variation>>>21)%5===1)m.body(face(0,.65,.006),face(0,.704,.004),beard,stubble[tone],headRight,16);
             if(p.portrait){
                 for(let i=-4;i<=4;i++){
                     const u=i*.017,v=.125*Math.sqrt(1-(u/.101)**2);
@@ -480,6 +508,7 @@ const Footballers = (() => {
                     m.body(face(u,h,v-.003),face(u+(swept?.011:0),.85,v-.012),hairline,i%3?hairColor:sheen[dye],headRight,5);
                 }
             }
+            const bridge=.126+.003*((variation>>>19)%6);
             if(p.portrait&&cut){
                 if(swept){
                     const way=cut===3?-1:1;
@@ -520,10 +549,12 @@ const Footballers = (() => {
                     m.rod(eye(.01,brow+.006,.115,.42),eye(.026,brow+.001,.115,.42),.0025,hairColor);
                 }else m.quad(face(u-.018,.797,.119),face(u+.018,.797,.119),
                     face(u+.018,.785,.119),face(u-.018,.785,.119),ink);
-                m.rod(face(sign*.093,.799,.007),face(sign*.092,.748,.007),.017,hue);
+                if(p.portrait){
+                    m.body(face(sign*.095,.745,.012),face(sign*.098,.803,.003),ear,hue,headRight,7);
+                    m.body(face(.004*sign,.75,bridge-.003),face(sign*.017,.742,bridge-.006),nostril,hue,headRight,6);
+                }else m.rod(face(sign*.093,.799,.007),face(sign*.092,.748,.007),.017,hue);
                 m.body(face(sign*.085,cut===0?.803:.783,-.019),face(sign*.084,.842,-.016),temple,hairColor,headRight,7);
             }
-            const bridge=.126+.003*((variation>>>19)%6);
             m.body(face(0,.79,.11),face(0,.746,bridge),nose,hue,headRight,p.portrait?11:6);
             if(p.portrait){
                 const {lip,shade}=skinDetail[tone];
@@ -713,22 +744,18 @@ const Footballers = (() => {
             m.rod(add(heel,[0,-.038,0]),add(add(toe,add(heel,toe,-1),.10),[0,-.024,0]),.026,ink);
             if(p.close){
                 // Отделка бутсы вращается вместе со стопой, включая опорную ногу.
-                const shoeAt=(t,u,y)=>add(add(add(heel,add(toe,heel,-1),t),right,u),[0,y,0]);
-                m.rod(shoeAt(.18,d*.047,-.021),shoeAt(.72,d*.063,.012),.009,seed%5===1?ink:white,5);
+                const axis=add(toe,heel,-1),up=unit(cross(axis,right));
+                const shoeAt=(t,u,y)=>add(add(add(heel,axis,t),right,u),up,y);
+                const piping=seed%5===1?ink:white;
+                m.rod(shoeAt(.18,d*.047,-.021),shoeAt(.72,d*.063,.012),.009,piping,5);
                 if(p.portrait){
                     for(const a of [-1,1])for(const t of [.16,.63,.79]){
-                        const stud=shoeAt(t,a*.035,-.036);
-                        m.rod(stud,add(stud,[0,-.013,0]),.009,ink,4);
+                        m.rod(shoeAt(t,a*.035,-.041),shoeAt(t,a*.035,-.057),.009,ink,4);
                     }
-                }
-                if(p.portrait)for(const t of [.38,.5,.62])
-                    m.rod(shoeAt(t,-.028,.051),shoeAt(t,.028,.051),.006,white,4);
-            }
-            if(p.portrait){
-                const sole=t=>add(add(heel,add(toe,heel,-1),t),[0,-.044,0]);
-                for(const t of [.18,.68,.78])for(const side of [-1,1]){
-                    const pin=add(sole(t),right,.033*side);
-                    m.rod(pin,add(pin,[0,-.018,0]),.009,ink,4);
+                    // Высота шнуровки повторяет профиль колодки.
+                    for(const t of [.36,.46,.56])for(const a of [-1,1])
+                        m.rod(shoeAt(t,a*.029,.059),shoeAt(t+.096,-a*.029,.056),.0037,piping,4);
+                    m.rod(shoeAt(.12,.046,.006),shoeAt(.1,-.046,.006),.008,kit.trim,5);
                 }
             }
             if(ankle[1]<.29){
@@ -822,10 +849,20 @@ const Footballers = (() => {
             }
             const cuff=add(shoulder,add(elbow,shoulder,-1),.64);
             const wrist=add(elbow,add(hand,elbow,-1),.88);
+            if(p.portrait){
+                // Двойной кант и нашивка плотно прилегают к движущемуся рукаву.
+                const axis=add(cuff,shoulder,-1);
+                const outside=unit(cross(front,axis));
+                const sign=ArenaGL.dot(outside,right)*d>0?1:-1;
+                const patch=(t,u,r)=>add(add(add(shoulder,axis,t),front,u),outside,sign*r*build.upper);
+                m.quad(patch(.24,-.032,.094),patch(.24,.032,.094),patch(.6,.026,.089),patch(.6,-.026,.089),kit.ink);
+                for(const t of [.34,.43,.52])m.rod(patch(t,-.017,.096),patch(t,.017,.096),.005,kit.jersey,4);
+                m.rod(patch(.74,0,0),patch(.80,0,0),.09*build.upper,kit.trim,12);
+            }
             if(p.close)m.body(body(d*.124*build.width,.49,0),add(shoulder,right,d*.061),clavicle,kit.sleeve,front,12);
             m.body(shoulder,elbow,build.bicep,gk?kit.jersey:hue,right,p.close?10:7);
             m.body(add(shoulder,add(shoulder,elbow,-1),.13),cuff,build.sleeve,kit.sleeve,right,9);
-            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.22),.078*build.upper,p.captain&&d===1?gold:kit.trim);
+            m.rod(cuff,add(cuff,add(elbow,cuff,-1),.22),.081*build.upper,p.captain&&d===1?gold:kit.trim,p.close?12:7);
             m.body(elbow,hand,build.arm,gk?kit.jersey:hue,right,p.close?10:7);
             if(p.close){
                 const axis=unit(add(hand,shoulder,-1));

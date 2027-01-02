@@ -45,13 +45,8 @@ const SmallArenas=(()=>{
                 m.rod([d,0,z],[d,back,z],.026,rail);
                 m.rod([x,h,z],[d,back,z],.026,white);
                 m.rod([x,0,z],[d,0,z],.028,white);
-                n.quad([x,h,z],[d,back,z],[d,0,z],[x,0,z],white,[1696,1860,98,140]);
             }
-            n.quad([x,h,-r],[x,h,r],[d,back,r],[d,back,-r],white,[1696,1860,336,84]);
-            for(let i=0;i<24;i++)for(let j=0;j<10;j++){
-                const v=(u,t)=>[d,back*(1-t/10),r*(u/12-1)];
-                n.quad(v(i,j),v(i+1,j),v(i+1,j+1),v(i,j+1),white,[1696+i*14,1860+j*14,14,14]);
-            }
+            MatchSurface.goal(n,f,s);
         }
     }
     function build(g,f,canvas,shirts,lighting,venue,stand){

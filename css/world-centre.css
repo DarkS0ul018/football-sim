@@ -140,3 +140,141 @@
     .w-rank-team .w-team{gap:4px}
     #world-dialog .w-ranking td:not(:first-child){white-space:nowrap}
 }
+
+/* Общий верхний блок трансляции остаётся читаемым в обеих темах. */
+#world-dialog{
+    --w-pad:clamp(12px,3vw,26px);
+    --w-navy:#091932;
+    --w-pale:#ccdef4;
+    --w-accent:#83edff;
+    --w-band:linear-gradient(112deg,#091932 4%,#102d50 62%,#0d455e);
+    --w-stripes:repeating-linear-gradient(118deg,transparent 0 16px,#94f6ff0b 16px 21px);
+    background:var(--surface);
+}
+#world-dialog .w-title{
+    background:var(--w-stripes),var(--w-band);
+    padding:12px var(--w-pad);margin-inline:calc(-1 * var(--w-pad));
+    color:#fff;flex-wrap:nowrap;box-shadow:0 1px 0 #738fa24a;
+}
+#world-dialog .w-title b {font-weight:680;line-height:1.04;letter-spacing:.018em}
+#world-dialog .w-title button{
+    display:flex;align-items:center;justify-content:center;gap:8px;flex:none;
+    color:#fff;background:#08152980;border:1px solid #749bad;border-radius:8px;min-width:40px;
+    min-height:40px;font-size:1.17rem;line-height:1
+}
+#world-dialog .w-title button span{font-size:.84rem}
+#world-dialog .w-title button:hover{background:#ffffff20}
+#world-dialog .w-sigil{
+    background:var(--w-accent);color:var(--w-navy);flex:none;
+    border-radius:5px;transform:skew(-9deg);box-shadow:-4px 0 #18829c
+}
+.w-sigil svg{transform:skew(9deg)}
+.w-season-label {color:var(--w-accent);font:600 1rem var(--font-display);white-space:nowrap;letter-spacing:.045em}
+#world-dialog>nav {
+    background:var(--w-navy);padding:0 var(--w-pad);margin:0 calc(-1 * var(--w-pad)) 15px;
+    border:0;border-radius:0;gap:2px;box-shadow:0 4px 14px #000b1d1c
+}
+#world-dialog>nav button{
+    position:relative;border:0;border-radius:0;color:var(--w-pale);
+    min-height:50px;box-shadow:none;padding-inline:0
+}
+#world-dialog>nav button:hover{color:white;background:#ffffff0b}
+#world-dialog>nav button.on{color:var(--w-accent);background:linear-gradient(0deg,#77e9ff25,transparent)}
+#world-dialog>nav button.on::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--w-accent)}
+#world-dialog :is(.w-start-stats,.w-week-title,.w-strip-title){font-variant-numeric:tabular-nums}
+#world-dialog .w-welcome{margin-top:16px;border-radius:10px}
+.w-start-stats{display:flex;flex-wrap:wrap;gap:clamp(13px,3vw,38px);padding:8px 0 13px}
+.w-start-stats span{font-size:.89rem}
+.w-start-stats b{display:block;color:var(--w-accent);font:650 2rem var(--font-display)}
+#world-dialog .cb-intro{margin:0 0 12px;padding:0;min-height:0}
+#world-dialog :is(.w-week,.cb-panel,.w-hero,.w-fixtures,.w-league-card,.w-prizes article,.w-round){border-radius:10px}
+#world-dialog .w-week{position:relative;overflow:hidden}
+#world-dialog .w-week:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent)}
+#world-dialog .w-week-title b{font:650 1.27rem var(--font-display);text-transform:uppercase}
+#world-dialog .w-dates [aria-current=date]{color:var(--accent-ink);background:var(--accent);border-color:transparent}
+#world-dialog .w-feature-wrap{border:1px solid #173452}
+#world-dialog .w-feature:after{background:var(--w-stripes)}
+#world-dialog .w-feature button[data-watch]{border-radius:7px;box-shadow:0 4px 24px #020f2b88}
+#world-dialog .w-fixture-label{padding:7px 13px;max-width:100%;margin:-5px 0 0;background:#081832d9;border-radius:7px;border:1px solid #abdcff35}
+#world-dialog .w-vs{font-size:clamp(1.15rem,2.1vw,1.9rem);color:white}
+#world-dialog .w-strip-title h3,#world-dialog .w-columns>section>h3{
+    font:650 1.17rem var(--font-display);letter-spacing:.035em;text-transform:uppercase;
+    color:var(--text);margin:0;padding:0;gap:8px
+}
+#world-dialog :is(.w-strip-title h3,.w-columns>section>h3):before{
+    content:"";width:6px;height:1.05em;transform:skew(-12deg);background:var(--accent)
+}
+#world-dialog .w-strip-title{margin:18px 0 9px;padding-left:2px}
+#world-dialog .w-columns>section>h3{margin:18px 0 9px}
+#world-dialog .w-league-card:not(.compact *){border-color:var(--world-edge)}
+#world-dialog .w-league-card:hover{border-color:var(--accent)}
+#world-dialog :is(.w-country,.w-standing){font-variant-numeric:tabular-nums}
+#world-dialog .w-standing i {font-size:.79rem}
+#world-dialog .w-scores{margin:0 0 16px}
+#world-dialog .w-score {
+    flex:0 0 192px;min-width:0;padding:0 0 7px;align-self:stretch;
+    border-radius:9px;overflow:hidden;border:1px solid var(--world-edge);background:var(--surface-2);
+    scroll-snap-align:start;text-align:left;line-height:1.24;font-size:.88rem
+}
+#world-dialog .w-score:hover{border-color:var(--accent)}
+.w-score-name{
+    display:block;padding:6px 10px;background:var(--w-band);color:#eaf7ff;font-size:.76rem;
+    margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.w-score-line{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center;gap:6px;padding:1px 7px 1px 10px}
+.w-score-line>b{
+    display:grid;place-items:center;min-height:24px;
+    color:var(--accent);background:var(--surface);border-radius:4px;
+    font:625 1rem var(--font-display);font-variant-numeric:tabular-nums
+}
+#world-dialog .w-score-line .w-team{min-width:0;gap:7px}
+.w-score-line .w-team span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#world-dialog .w-score .crest{display:grid;place-items:center;flex:none;width:21px;height:21px;padding:2px;border-radius:5px;background:#fff}
+#world-dialog .w-score .crest :is(svg,img){width:100%;height:100%;object-fit:contain}
+#world-dialog .w-fixtures h3,#world-dialog .w-ranking th,#world-dialog .w-ranking th:last-child{
+    background:var(--w-navy);color:#f3f9ff
+}
+#world-dialog .w-fixture>b{background:var(--w-navy);color:var(--w-accent);font:650 1.08rem var(--font-display);white-space:nowrap}
+#world-dialog .w-fixtures .cb-target{outline:2px solid var(--accent);outline-offset:-2px;border-radius:7px}
+#world-dialog .w-ranking tbody tr:first-child .w-rank-team i{color:var(--accent);font-weight:800}
+#world-dialog :is(.w-row,.w-ranking td,.w-fixture,.w-rank){font-variant-numeric:tabular-nums}
+#world-dialog :is(.w-ranking tr,.w-row):nth-child(even){background:color-mix(in srgb,var(--surface-2) 53%,transparent)}
+#world-dialog .w-page-players>.w-row{background:var(--w-navy);padding:4px 0;color:#fff;border-radius:6px 6px 0 0}
+#world-dialog .w-page-players>.w-row button:not(.on){color:var(--w-pale);background:transparent;border-color:transparent}
+#world-dialog .w-prizes article{border-top:3px solid var(--accent)}
+#world-dialog .w-prizes article>strong{font-size:1.03rem}
+#world-dialog :is(.w-filters select,.w-sim button,.w-dates button,.cb-panel button){border-radius:7px}
+@media(min-width:851px){
+    #world-dialog .w-feature button[data-watch]{min-width:min(330px,90%)}
+    #world-dialog .w-strip-title h3{font-size:1.29rem}
+}
+@media(max-width:680px){
+    #world-dialog{--w-pad:12px}
+    #world-dialog .w-title{padding-block:8px;gap:7px}
+    #world-dialog .w-title button{padding:3px 7px;font-size:1.42rem}
+    #world-dialog .w-title button span{display:none}
+    #world-dialog>nav {margin-bottom:10px;padding-inline:5px;gap:1px}
+    #world-dialog>nav button{min-height:48px}
+    #world-dialog .w-title b{font-size:clamp(1.03rem,5.25vw,1.36rem)}
+    .w-season-label{font-size:.83rem}
+    #world-dialog .cb-intro{font-size:.84rem;gap:6px;margin-bottom:9px}
+    #world-dialog .w-score{flex-basis:166px;font-size:.81rem}
+    #world-dialog .w-day{line-height:1.2}
+    #world-dialog .w-feature{gap:12px}
+    #world-dialog .w-fixture-label{padding:5px 8px}
+    #world-dialog .w-strip-title h3{font-size:1.06rem}
+}
+@media(max-width:350px){
+    #world-dialog>nav button{min-height:40px}
+    #world-dialog .w-title{gap:6px}
+    #world-dialog .w-start-stats{gap:9px}
+    #world-dialog .w-start-stats span{font-size:.8rem}
+}
+@media(prefers-reduced-motion:no-preference){
+    #world-dialog>nav .on:after{animation:worldUnderline .22s ease-out}
+    #world-dialog .w-content{animation:worldShow .19s ease-out}
+    #world-dialog .w-faceoff .w-crest-club{animation:worldShow .33s ease-out}
+    #world-dialog .w-progress i{animation:worldUnderline .36s ease-out;transform-origin:left}
+    @keyframes worldUnderline{from{transform:scaleX(0)}}
+    @keyframes worldShow{from{opacity:.68;transform:translateY(4px)}}
+}

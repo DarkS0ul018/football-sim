@@ -86,7 +86,37 @@ const WorldCentre=(()=>{
     const option=(id,name,selected)=>`<option value="${escapeHtml(String(id))}" ${id==selected?'selected':''}>${escapeHtml(name)}</option>`;
     const period=(s,n,offset=0)=>new Date(WorldPyramid.start(s)+((n-1)*7+offset)*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
     const caption=(s,n)=>'Неделя '+n+' · '+period(s,n);
-    const heading=`<div class="w-title"><span class="w-sigil">${icon('trophy',22)}</span><b>Футбольный мир</b>${button('close','Закрыть ×')}</div>`;
+    // В ленте только сыгранные матчи последней игровой недели или
+    // анонсы на старте сезона. Сначала по одной встрече из каждого турнира.
+    function scoreStrip(s){
+        let n=0,rounds=[];
+        for(const r of s.rounds){
+            if(r.week<n||r.week>s.week+1||!r.fixtures.some(m=>m.x!=null))continue;
+            if(r.week>n){n=r.week;rounds=[];}
+            rounds.push(r);
+        }
+        if(!n)rounds=s.rounds.filter(r=>r.week===s.week+1);
+        const games=rounds.flatMap(r=>r.fixtures.map((m,i)=>({r,m,i}))).filter(({m})=>!!n===(m.x!=null));
+        if(!games.length)return '';
+        games.sort((a,b)=>Number(mine(s,b.m))-Number(mine(s,a.m))||a.i-b.i||P.slot(b.r)-P.slot(a.r));
+        const title=n?'Результаты':'Ближайшие матчи';
+        const cards=games.slice(0,16).map(({r,m,i})=>{
+            const line=(name,value)=>'<span class="w-score-line">'+team(name)+'<b>'+value+'</b></span>';
+            const key=s.rounds.indexOf(r)+'-'+i;
+            return '<button type="button" class="w-score" data-score-game="'+key+'">'+
+                '<span class="w-score-name">'+clean(r.id)+(m.pens?' · пен. '+m.pens.join(':'):'')+'</span>'+
+                line(m.a,m.x??'–')+line(m.b,m.y??'–')+'</button>';
+        });
+        return '<section class="w-scores" aria-label="'+title+'"><div class="w-strip-title"><h3>'+title+
+            '</h3><span>Неделя '+(n||s.week+1)+'</span></div><div class="w-scroller">'+
+            '<button data-pan="-1" aria-label="Предыдущие матчи">‹</button>'+
+            '<div class="w-strip">'+cards.join('')+'</div><button data-pan="1" aria-label="Следующие матчи">›</button></div></section>';
+    }
+    function banner(s,all){
+        const label=all?'Все сезоны':W.season(s.year);
+        return heading.replace('</b>','</b><span class="w-season-label">'+label+'</span>');
+    }
+    const heading=`<div class="w-title"><span class="w-sigil">${icon('trophy',22)}</span><b>Футбольный мир</b><button type="button" aria-label="Закрыть" data-world="close"><span>Закрыть</span> ×</button></div>`;
     const hint='Мир сохраняется на устройстве. Для синхронизации закройте мир и откройте «Приложение → Сохранения». Файл мира переносится отдельно через «Штаб».';
     function error(e){
         console.error(e);
@@ -111,7 +141,8 @@ const WorldCentre=(()=>{
             if(!active){
                 dialog.innerHTML=heading+`<div class="w-hero w-welcome"><small>СЕЗОН 2026/27</small><h2>Весь сезон в одном календаре</h2>
                     <div class="w-flags">${Object.keys(countries).map(flag).join('')}</div>
-                    <p>18 дивизионов, 237 участников еврокубков и отборы сборных. Начните с летней квалификации или возглавьте клуб в разделе «Штаб». Сборные играют в свои международные окна.</p>
+                    <div class="w-start-stats"><span><b>12</b> стран</span><span><b>18</b> дивизионов</span><span><b>52</b> недели</span></div>
+                    <p>Начните с летней квалификации или возглавьте клуб в разделе «Штаб». В еврокубках участвуют 237 команд. Сборные играют в международные окна.</p>
                     ${button('start','Начать сезон','w-primary')}${button('upload','Загрузить мир')}<input id="w-file" type="file" accept=".json,application/json" hidden></div>
                     <p>В разделе «Штаб» можно возглавить клуб и сборную. Все матчи можно смотреть в эфире или рассчитать сразу. В архиве останутся результаты, голы, передачи и награды каждого сезона.</p><p>${hint}</p>`;
             }else render();
@@ -130,15 +161,16 @@ const WorldCentre=(()=>{
     const desk=WorldOffice({current:()=>active,team,button,option,pos,updateTeam,navigate:()=>{
         tab='office';shown=[active];filter='';render();
     }});
-    const cabinet=WorldCoachRoom({current:()=>active,desk,render,updateTeam,button,team,mark,watch,go:key=>{
+    function openGame(key){
         const i=Number(key.split('-')[0]),r=active.rounds[i];
-        tab='calendar';filter=r.id;week=r.week;shown=[active];render();
+        tab='calendar';calendarClub='';filter=r.id;week=r.week;shown=[active];render();
         const target=dialog.querySelector('[data-game="'+key+'"]');
         if(target){const note=target.nextElementSibling;
             const details=note?.matches('small')?note.nextElementSibling:note;
             if(details?.matches('details'))details.open=true;
             target.scrollIntoView({block:'center'});target.classList.add('cb-target');}
-    }});
+    }
+    const cabinet=WorldCoachRoom({current:()=>active,desk,render,updateTeam,button,team,mark,watch,go:openGame});
     function office(){return desk.render(active,teamsView);}
     function teamsView(){
         const s=active,club=s.coach.club,country=s.coach.country;
@@ -255,7 +287,7 @@ const WorldCentre=(()=>{
                 (item&&mine(s,item.m)?'<details class="wc-opponent"><summary>Стиль соперника</summary>'+desk.life.rival(control(s,item.m.a)?item.m.b:item.m.a)+'</details>':'')+
                 '</div>'+seasonControl(s,rounds)+'</div>'+leagueStrip(s);
         }
-        head+=desk.announcements(s)+desk.life.preview(s);
+        head+=scoreStrip(s)+desk.announcements(s)+desk.life.preview(s);
         if(done)return head+honours(shown);
         head+='<div class="w-actions w-duty">'+button('office','Штаб')+'<span>'+([s.coach.club,s.coach.country].filter(Boolean).map(escapeHtml).join(' · ')||'Наблюдатель · выберите клуб и сборную')+'</span></div>';
         const played=s.rounds.filter(r=>r.week===s.week);
@@ -537,7 +569,8 @@ const WorldCentre=(()=>{
             <select aria-label="Соревнование" id="w-comp">${tab==='tables'?'':option('','Все турниры',filter)}${options}</select></div>`;
         const content=tab==='office'?office():tab==='now'?cabinet.screen(active,overview):tab==='archive'?honours(shown):tab==='calendar'?calendar(s):tab==='tables'?tables(s):players(shown);
         const rail=tab==='tables'||tab==='calendar'?leagueStrip(s,true):'';
-        dialog.innerHTML=heading+`<nav aria-label="Разделы мира">${buttons}</nav>${rail}${filters}<div class="w-content">${content}</div>`;
+        dialog.innerHTML=banner(s,shown.length>1)+`<nav aria-label="Разделы мира">${buttons}</nav>${rail}${filters}<div class="w-content w-page-${tab}">${content}</div>`;
+        dialog.querySelector('nav .on').setAttribute('aria-current','page');
         const current=dialog.querySelector('.w-strip [aria-pressed=true]');
         if(current)current.parentElement.scrollLeft=current.offsetLeft-(current.parentElement.clientWidth-current.offsetWidth)/2;
         if(tab==='office')desk.dealPreview();
@@ -663,6 +696,7 @@ const WorldCentre=(()=>{
             rail.scrollBy({left:+el.dataset.pan*dx*Math.max(1,Math.floor(rail.clientWidth/dx)),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
             return;
         }
+        if(el.dataset.scoreGame)return openGame(el.dataset.scoreGame);
         if(el.dataset.league){
             filter=el.dataset.league;week=undefined;calendarClub='';
             if(tab!=='calendar')tab='tables';

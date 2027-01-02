@@ -86,6 +86,7 @@ const Telecast = (() => {
             point.x=p.x;point.y=p.y;
         }
     }
+    const surface=MatchSurface.create();
     let spin={turn:0};
     const button=$('btn-dimension');
     const observer=new ResizeObserver(()=>{dirty=true;if(matchReplay)repaintReplay(matchReplay);});
@@ -142,7 +143,7 @@ const Telecast = (() => {
         host?.classList.remove('in-3d','wide-air');
         canvas.remove();marker.remove();
         host=null;scene=null;view=null;
-        states.clear();quality.clear();last=0;lastPose=tickStart=null;
+        states.clear();surface.clear();quality.clear();last=0;lastPose=tickStart=null;
     }
     function restoreFlat(){
         if(!pitch.sim||matchReplay)return;
@@ -450,21 +451,24 @@ const Telecast = (() => {
             const contact=run?run.clip.frames.at(-1).ball:pitch.path[0]?.net?pitch.path[0]:pitch.restart?.returnFrom||b;
             const end=abs(X(contact.x));
             const k=clampv((range-approach)/max(1,end-approach),0,1);
-            ball.x+=dir*(L+format.depth-.24-end)*k;
+            if(!run&&contact.fromX!=null)spin.shotPower=abs(X(contact.fromX)-X(contact.x))/max(6,(contact.dur||450)*.046);
+            ball.x+=dir*(L+format.depth-.17-end)*k;
             if(abs(ball.x)>L-.3){
                 ball.z=clampv(ball.z,-r+.22,r-.22);
                 ball.h=min(ball.h,format.goalHeight-.46);
             }
-            if(k>.976){
-                spin.contact??=now;
-                const t=(now-spin.contact)/1000;
-                const wave=.68*Math.cos(t*18)*Math.exp(-t*5);
-                ball.x+=dir*wave*(1-abs(ball.z)*.26);
-                ball.h*=max(0,1-t*t*3);
-                ball.hit=[dir,ball.h+.2,ball.z,wave];
+            if(k>.997){
+                const frames=run?.clip.frames;
+                const prev=frames?.[frames.length-2];
+                const pace=prev?abs(X(prev.ball.x)-X(contact.x))/12:spin.shotPower??.67;
+                const elapsed=run?max(0,(run.elapsed-run.duration)/1000):max(0,matchClock-(spin.contact??=matchClock));
+                const bump=MatchSurface.impact(format,dir,ball.h+.16,ball.z,elapsed,pace,reduced.matches);
+                ball.x=bump.x;ball.h=bump.h;ball.hit=bump.hit;ball.netTime=elapsed;
+            }else if(!run&&pitch.restart?.returnFrom){
+                ball.x-=dir*format.depth*.45*k;
             }else spin.contact=null;
         }else{
-            spin.contact=null;
+            spin.contact=spin.shotPower=null;
             if(b.post&&range>L*49/52.5){
                 const k=clampv((range*105/format.len-49)/2.66,0,1);
                 ball.x+=dir*(.008*format.len-.2)*k;
@@ -523,11 +527,13 @@ const Telecast = (() => {
         cameraFrame.softShadows=rich&&!cameraFrame.wide&&(range<26||!!run||!!pitch.walkout);
         cameraFrame.ends=run?.ends??pitch.ends;
         cameraFrame.hit=ball.hit;
+        if(ball.hit)cameraFrame.netWave=[ball.netTime,format.len/2,format.goalWidth/2,format.depth];
         cameraFrame.reaction=atmosphere(dt,run,ball);
         const weather=run?run.clip.weather??(pitch.sim?.match===run.match?pitch.sim.weather:'clear'):pitch.sim.weather;
-        const clock=run?run.sample.fraction*run.duration/1000:matchClock;
+        const clock=run?max(run.sample.fraction*run.duration,run.sample.fraction===1?run.elapsed:0)/1000:matchClock;
         BroadcastEffects.conditions(cameraFrame,weather,venue.time,format,clock,reduced.matches);
         BroadcastEffects.particles(gpu.particles,cameraFrame,clock,economy||compact&&!rich,reduced.matches,format);
+        surface.update(gpu,cameraFrame,format,players,run,clock,compact&&!rich,economy,reduced.matches);
         const fieldHeight=host.clientHeight;
         let head,caption='';
         detailLevels(players,cameraFrame);

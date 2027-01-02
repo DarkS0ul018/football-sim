@@ -39,7 +39,7 @@ function addGoalClip(sim, ev, frames, score, synthetic = false) {
     const minute = ev.plus ? `${ev.minute}+${ev.plus}′` : `${ev.minute}′`;
     const label = replayGoalLabel(ev.shotType,ev.style);
     const clip = {
-        ev, frames, score, synthetic, weather:sim.weather, leg: sim.leg, side: ev.side, team: ev.team, minute,
+        ev, frames, score, type:ev.shotType, synthetic, weather:sim.weather, leg: sim.leg, side: ev.side, team: ev.team, minute,
         label, player: ev.player?.name, assist: ev.assister ? `${assistLabel(ev.setPiece)} · ${ev.assister.name}` : ''
     };
     highlights.goals.push(clip);
@@ -297,7 +297,7 @@ function protocolReplay(match, entry, score) {
     }
     return {
         frames: frames || reconstructGoalFrames(entry.path, entry.pen ? 'penalty' : entry.type, !!entry.a, side),
-        score, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[display],doubleSave:entry.doubleSave,
+        score, type:entry.pen ? 'penalty' : entry.type, weather:entry.weather, synthetic: !frames, leg: entry.leg, side, team: match[display],doubleSave:entry.doubleSave,
         minute: `${entry.min}${entry.plus ? '+' + entry.plus : ''}′`,
         label: entry.label || replayGoalLabel(entry.pen ? 'penalty' : entry.type,entry.style), player: entry.p,
         assist: entry.a ? `${assistLabel(entry.sp)} · ${entry.a}` : ''
